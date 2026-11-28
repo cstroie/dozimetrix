@@ -38,7 +38,10 @@ def test_di_per_room_and_protocol(session):
 
 
 def test_stand_in_di_when_the_device_sends_none(session):
+    from sqlalchemy import select
+
     from dozimetrix.api.data import _stand_in_di
+    from dozimetrix.db.models import ExposureBand
 
     dev = Device(display_name="DR 2", identity_key="ei-2", is_local=True)
     session.add(dev)
@@ -54,6 +57,20 @@ def test_stand_in_di_when_the_device_sends_none(session):
                               target_exposure_index=300),
                         Event(protocol="Rare", mas=1.0)])
     session.add(cur)
+    session.flush()
+    for st in session.scalars(select(Study).where(Study.study_uid.like("h.%"))):
+        for ev in st.events:  # the history: 25 in the patient's band, plus one 20 mAs in another
+            session.add(ExposureBand(event_id=ev.id, study_id=st.id, projection="PA",
+                                     weight_eu="w2"))
+    other = Study(study_uid="h.other", device_id=dev.id, modality="DX", source_kind="test",
+                  study_datetime=WHEN - dt.timedelta(days=2),
+                  events=[Event(protocol="Torace PA", mas=20.0)])
+    session.add(other)
+    session.flush()
+    session.add(ExposureBand(event_id=other.events[0].id, study_id=other.id, projection="PA",
+                             weight_eu="w5"))
+    for e in cur.events:
+        session.add(ExposureBand(event_id=e.id, study_id=cur.id, projection="PA", weight_eu="w2"))
     session.flush()
     low, calc, rare = (({}, e) for e in cur.events)
     _stand_in_di(session, cur, low[1], low[0])

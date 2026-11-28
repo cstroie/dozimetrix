@@ -10,7 +10,7 @@ from sqlalchemy import and_, asc, desc, func, literal, select
 from sqlalchemy.orm import Session
 
 from .. import modality_profiles
-from ..db.models import Device, Event, Patient, SizeSource, Study
+from ..db.models import Device, Event, ExposureBand, Patient, SizeSource, Study
 from ..hybrid import label as modality_label
 from ..patient_age import format_age
 from ..qa import Factors, factor_at
@@ -543,12 +543,30 @@ def _stand_in_di(session: Session, s: Study, e: Event, r: dict) -> None:
     if (r.get("deviation_index") is not None or not e.mas or e.mas <= 0 or not e.protocol
             or e.is_localizer or s.study_datetime is None):
         return
+    # only within the exposure's own size band: the one its protocol name states, else the patient's
+    # weight band (the age band for a patient of unknown weight); no band known, no comparison
+    band = session.get(ExposureBand, e.id)
+    if band is None:
+        return
+    if band.name_kind:
+        same = and_(ExposureBand.name_kind == band.name_kind, ExposureBand.name_lo == band.name_lo,
+                    ExposureBand.name_hi.is_(None) if band.name_hi is None
+                    else ExposureBand.name_hi == band.name_hi)
+    elif band.weight_eu:
+        same = and_(ExposureBand.name_kind.is_(None), ExposureBand.weight_eu == band.weight_eu)
+    elif band.age_eu:
+        same = and_(ExposureBand.name_kind.is_(None), ExposureBand.weight_eu.is_(None),
+                    ExposureBand.age_eu == band.age_eu)
+    else:
+        return
     since = s.study_datetime - dt.timedelta(days=MAS_HISTORY_DAYS)
     hist = sorted(session.scalars(
         select(Event.mas).join(Study, Study.id == Event.study_id)
+        .join(ExposureBand, ExposureBand.event_id == Event.id)
         .where(Study.device_id == s.device_id, Event.protocol == e.protocol, Event.mas > 0,
                Study.study_datetime >= since, Study.study_datetime <= s.study_datetime,
-               Event.id != e.id)))
+               Event.id != e.id, ExposureBand.exam_code_id == band.exam_code_id,
+               ExposureBand.projection == band.projection, same)))
     if len(hist) < MAS_MIN_N:
         return
     mid = len(hist) // 2
