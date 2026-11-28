@@ -35,3 +35,30 @@ def test_di_per_room_and_protocol(session):
     out = io.BytesIO()
     exposure.write_csv(rep, out)
     assert out.getvalue().decode("utf-8-sig").startswith("room,protocol,exposures")
+
+
+def test_stand_in_di_when_the_device_sends_none(session):
+    from dozimetrix.api.data import _stand_in_di
+
+    dev = Device(display_name="DR 2", identity_key="ei-2", is_local=True)
+    session.add(dev)
+    session.flush()
+    for i in range(25):  # the history: median 4 mAs
+        session.add(Study(study_uid=f"h.{i}", device_id=dev.id, modality="DX",
+                          study_datetime=WHEN - dt.timedelta(days=i + 1), source_kind="test",
+                          events=[Event(protocol="Torace PA", mas=4.0)]))
+    cur = Study(study_uid="cur", device_id=dev.id, modality="DX", study_datetime=WHEN,
+                source_kind="test",
+                events=[Event(protocol="Torace PA", mas=0.9),
+                        Event(protocol="Torace PA", mas=4.0, exposure_index=300,
+                              target_exposure_index=300),
+                        Event(protocol="Rare", mas=1.0)])
+    session.add(cur)
+    session.flush()
+    low, calc, rare = (({}, e) for e in cur.events)
+    _stand_in_di(session, cur, low[1], low[0])
+    _stand_in_di(session, cur, calc[1], calc[0])
+    _stand_in_di(session, cur, rare[1], rare[0])
+    assert low[0]["mas_index"]["value"] == -6.5 and low[0]["mas_index"]["n"] == 26
+    assert calc[0]["deviation_index"] == 0.0 and calc[0]["deviation_index_source"] == "calculated"
+    assert "mas_index" not in rare[0]  # too little history to judge by

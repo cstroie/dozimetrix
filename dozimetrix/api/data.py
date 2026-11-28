@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import math
 from collections import Counter, defaultdict
 
 from sqlalchemy import and_, asc, desc, func, literal, select
@@ -520,7 +521,40 @@ def _with_references(session: Session, s: Study, events: list, rows: list[dict])
             value = drl.get((nat, band, "dap")) if nat else None
             r["drl"] = {"dap": value, "source": {"dap": f"OMS 838/2025 {nat}"} if value else {},
                         "code": nat}
+            _stand_in_di(session, s, e, r)
     return rows
+
+
+MAS_HISTORY_DAYS, MAS_MIN_N = 365, 20
+
+
+def _stand_in_di(session: Session, s: Study, e: Event, r: dict) -> None:
+    """A device that sends no DI: first 10·log10(EI / target) when the EI and its target are there
+    (``deviation_index_source`` "calculated"); else, as a coarse stand-in, 10·log10 of the exposure's
+    mAs over the median mAs of the same device and protocol in the past year (``mas_index``). The mAs
+    is not the detector dose (kV, patient size and the AEC enter), so it only flags outliers."""
+    from ..reports.exposure import deviation_index
+
+    if r.get("deviation_index") is None:
+        di = deviation_index(None, e.exposure_index, e.target_exposure_index)
+        if di is not None:
+            r["deviation_index"], r["deviation_index_source"] = _r(di, 2), "calculated"
+            return
+    if (r.get("deviation_index") is not None or not e.mas or e.mas <= 0 or not e.protocol
+            or e.is_localizer or s.study_datetime is None):
+        return
+    since = s.study_datetime - dt.timedelta(days=MAS_HISTORY_DAYS)
+    hist = sorted(session.scalars(
+        select(Event.mas).join(Study, Study.id == Event.study_id)
+        .where(Study.device_id == s.device_id, Event.protocol == e.protocol, Event.mas > 0,
+               Study.study_datetime >= since, Study.study_datetime <= s.study_datetime,
+               Event.id != e.id)))
+    if len(hist) < MAS_MIN_N:
+        return
+    mid = len(hist) // 2
+    median = hist[mid] if len(hist) % 2 else (hist[mid - 1] + hist[mid]) / 2
+    r["mas_index"] = {"value": _r(10 * math.log10(e.mas / median), 1), "median_mas": _r(median, 2),
+                      "n": len(hist)}
 
 
 def _effective_doses(session: Session, s: Study, rows: list[dict]) -> list[dict]:

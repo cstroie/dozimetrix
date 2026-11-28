@@ -323,15 +323,23 @@ function rxColumns() {
     { key: 'deviation_index', label: 'DI', align: 'right', render: diCell },
     { key: 'sid_cm', label: 'SID', unit: 'cm', align: 'right' },
     { key: 'exam', label: 'Exam', render: (e) => e.exam || '' },
-    { key: 'drl', label: 'DAP / DRL', align: 'right', render: (e) => (e.drl?.dap ? h('span', { title: `${e.drl.code}: DRL ${dap(e.drl.dap)} ${dapUnit()} per projection (retakes add up)` }, ratioTag(e.dap_gycm2, e.drl.dap, e.deviation_index)) : '') },
+    { key: 'drl', label: 'DAP / DRL', align: 'right', render: (e) => (e.drl?.dap ? h('span', { title: `${e.drl.code}: DRL ${dap(e.drl.dap)} ${dapUnit()} per projection (retakes add up)` }, ratioTag(e.dap_gycm2, e.drl.dap, diOf(e))) : '') },
   ];
 }
 
 // |DI| > 3: the detector dose is outside the target (IEC 62494-1); flagged, not alarmed
 function diCell(e) {
-  if (e.deviation_index == null) return '';
-  return Math.abs(e.deviation_index) > 3 ? h('span', { class: 'tag warn', title: '|DI| > 3: exposure outside the target' }, num(e.deviation_index, 1)) : num(e.deviation_index, 1);
+  if (e.deviation_index != null) {
+    const calc = e.deviation_index_source === 'calculated' ? ' (calculated from EI and its target)' : '';
+    return Math.abs(e.deviation_index) > 3 ? h('span', { class: 'tag warn', title: `|DI| > 3: exposure outside the target${calc}` }, num(e.deviation_index, 1)) : h('span', { title: calc.trim() || null }, num(e.deviation_index, 1));
+  }
+  const m = e.mas_index;  // no DI from the device: mAs against this device's and protocol's own median
+  if (!m) return '';
+  const title = `no DI reported. mAs vs the median of ${m.n} exposures of this protocol on this device (${num(m.median_mas, 2)} mAs): a stand-in, not the detector dose`;
+  return h('span', { class: Math.abs(m.value) > 3 ? 'tag warn' : '', title }, `≈ ${num(m.value, 1)}`);
 }
+// the DI the page judges by: the device's (or calculated), else the mAs stand-in
+const diOf = (e) => e.deviation_index ?? e.mas_index?.value ?? null;
 
 function mgColumns() {
   return [
@@ -424,11 +432,11 @@ export function renderStudy(page, s, { revealButton, ackAlert }) {
     readout('Effective dose (est.)', eSum ? num(eSum, 2) : '—', eSum ? 'mSv' : '', eSum ? 'from the activity, by coefficient' : 'no coefficient for this agent'),
   ] : [
     readout('Total DAP', dap(T.dap_gycm2, 3), dapUnit(), `${ev.length} exposures`),
-    drlReadout(topRatio(ev, (e) => e.dap_gycm2, (e) => e.drl?.dap), 'DAP', ev.filter((e) => e.deviation_index != null && e.deviation_index < -3).length),
+    drlReadout(topRatio(ev, (e) => e.dap_gycm2, (e) => e.drl?.dap), 'DAP', ev.filter((e) => diOf(e) != null && diOf(e) < -3).length),
     readout('Highest ESD', vals(ev, 'esd_mgy').length ? num(Math.max(...vals(ev, 'esd_mgy')), 2) : '—', vals(ev, 'esd_mgy').length ? 'mGy' : '', 'entrance surface dose'),
     readout('Projections', views.length ? views.join(', ') : '—', '', `SID ${range(ev, 'sid_cm') || '—'} cm`, { sm: true }),
     readout('kV · mAs', range(ev, 'kvp') || '—', 'kV', `mAs ${range(ev, 'mas', 1) || '—'} · total ${num(sumOf(ev, 'mas'), 1)}`, { sm: true }),
-    readout('Exposure index', range(ev, 'exposure_index') || '—', '', dis.length ? `DI ${range(ev, 'deviation_index', 1)}${diOut ? ` · ${diOut} outside ±3` : ''}` : 'no deviation index', { hot: diOut > 0 }),
+    readout('Exposure index', range(ev, 'exposure_index') || '—', '', dis.length ? `DI ${range(ev, 'deviation_index', 1)}${diOut ? ` · ${diOut} outside ±3` : ''}` : (ev.some((e) => e.mas_index) ? `no DI reported · mAs vs median ≈ ${range(ev.map((e) => ({ v: e.mas_index?.value })), 'v', 1)} dB${ev.some((e) => e.mas_index && Math.abs(e.mas_index.value) > 3) ? ' · outlier' : ''}` : 'no deviation index'), { hot: diOut > 0 || ev.some((e) => e.mas_index && Math.abs(e.mas_index.value) > 3) }),
   ];
   // estimates beside the reported values: the CT effective dose (population estimate), the conceptus
   // screening of a pregnant patient, the DAP corrected by the QA register's calibration, centering
