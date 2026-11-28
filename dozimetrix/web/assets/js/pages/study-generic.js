@@ -20,11 +20,15 @@ const SYSTEMS = { 'ro-nom-ct': 'Nomenclator CT', 'ro-nom-rx': 'Nomenclator radio
   'ro-insp-1255-xa': 'INSP 1255 intervențional', 'ro-insp-1255-dental': 'INSP 1255 dentar',
   'ro-insp-1255-nm': 'INSP 1255 MN diagnostic', 'ro-insp-1255-nm-hybrid': 'INSP 1255 MN hibride' };
 
-function ratioTag(value, ref) {
+// `di`: the exposure's deviation index. Below -3 the detector was underexposed, so a low ratio to the DRL
+// is no sign of good practice: it is shown as info, not ok, and says so.
+function ratioTag(value, ref, di) {
   if (value == null || !ref) return '';
   const r = value / ref;
-  const cls = r > 1.5 ? 'alert' : r > 1 ? 'warn' : 'ok';
-  return h('span', { class: `tag ${cls}`, title: `${smart(value)} / DRL ${smart(ref)}` }, `${num(r, 2)}×`);
+  const under = di != null && di < -3 && r <= 1;
+  const cls = r > 1.5 ? 'alert' : r > 1 ? 'warn' : under ? 'info' : 'ok';
+  const title = `${smart(value)} / DRL ${smart(ref)}${under ? ` · DI ${num(di, 1)}: underexposed, the low dose is not a sign of optimisation` : ''}`;
+  return h('span', { class: `tag ${cls}`, title }, `${num(r, 2)}×`);
 }
 
 function readout(label, value, unit, sub, opts = {}) {
@@ -52,10 +56,11 @@ function topRatio(ev, value, ref) {  // the event furthest above (or nearest to)
   }
   return best;
 }
-function drlReadout(best, what) {
+function drlReadout(best, what, under = 0) {
   if (!best) return readout(`${what} / DRL`, '—', '', 'no DRL for this exam');
   const pct = Math.round(best.q * 100);
-  return readout(`${what} / DRL`, `${pct}%`, '', `highest: ${best.e.protocol || best.e.projection || best.e.view || `#${best.e.no ?? ''}`}${best.e.drl?.code ? ` · ${best.e.drl.code}` : ''}`, { hot: best.q > 1 });
+  const note = under && best.q <= 1 ? ` · ${under} underexposed (DI < −3): low dose, not optimisation` : '';
+  return readout(`${what} / DRL`, `${pct}%`, '', `highest: ${best.e.protocol || best.e.projection || best.e.view || `#${best.e.no ?? ''}`}${best.e.drl?.code ? ` · ${best.e.drl.code}` : ''}${note}`, { hot: best.q > 1 });
 }
 
 // ---------------------------------------------------------------- timeline chart
@@ -318,7 +323,7 @@ function rxColumns() {
     { key: 'deviation_index', label: 'DI', align: 'right', render: diCell },
     { key: 'sid_cm', label: 'SID', unit: 'cm', align: 'right' },
     { key: 'exam', label: 'Exam', render: (e) => e.exam || '' },
-    { key: 'drl', label: 'DAP / DRL', align: 'right', render: (e) => (e.drl?.dap ? h('span', { title: `${e.drl.code}: DRL ${dap(e.drl.dap)} ${dapUnit()} per projection (retakes add up)` }, ratioTag(e.dap_gycm2, e.drl.dap)) : '') },
+    { key: 'drl', label: 'DAP / DRL', align: 'right', render: (e) => (e.drl?.dap ? h('span', { title: `${e.drl.code}: DRL ${dap(e.drl.dap)} ${dapUnit()} per projection (retakes add up)` }, ratioTag(e.dap_gycm2, e.drl.dap, e.deviation_index)) : '') },
   ];
 }
 
@@ -419,7 +424,7 @@ export function renderStudy(page, s, { revealButton, ackAlert }) {
     readout('Effective dose (est.)', eSum ? num(eSum, 2) : '—', eSum ? 'mSv' : '', eSum ? 'from the activity, by coefficient' : 'no coefficient for this agent'),
   ] : [
     readout('Total DAP', dap(T.dap_gycm2, 3), dapUnit(), `${ev.length} exposures`),
-    drlReadout(topRatio(ev, (e) => e.dap_gycm2, (e) => e.drl?.dap), 'DAP'),
+    drlReadout(topRatio(ev, (e) => e.dap_gycm2, (e) => e.drl?.dap), 'DAP', ev.filter((e) => e.deviation_index != null && e.deviation_index < -3).length),
     readout('Highest ESD', vals(ev, 'esd_mgy').length ? num(Math.max(...vals(ev, 'esd_mgy')), 2) : '—', vals(ev, 'esd_mgy').length ? 'mGy' : '', 'entrance surface dose'),
     readout('Projections', views.length ? views.join(', ') : '—', '', `SID ${range(ev, 'sid_cm') || '—'} cm`, { sm: true }),
     readout('kV · mAs', range(ev, 'kvp') || '—', 'kV', `mAs ${range(ev, 'mas', 1) || '—'} · total ${num(sumOf(ev, 'mas'), 1)}`, { sm: true }),
