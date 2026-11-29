@@ -15,8 +15,15 @@ Object.assign(globalThis, {
   customElements: { define() {}, get() {} }, HTMLElement: class {}, location: { search: '', href: 'http://x/', origin: 'http://x' },
   matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener() {}, Node: class {},
   fetch: async () => ({ ok: true, json: async () => ({}) }),
+  history: { replaceState() {}, pushState() {} },
+  EventSource: class { addEventListener() {} close() {} },
 });
 globalThis.window = globalThis;
+// Pages start polling timers when they load; unref them so the test process can exit.
+for (const name of ['setInterval', 'setTimeout']) {
+  const real = globalThis[name];
+  globalThis[name] = (...args) => { const t = real(...args); t?.unref?.(); return t; };
+}
 
 for (const f of fs.readdirSync(pages).filter((x) => x.endsWith('.js')).sort()) {
   test(`page module loads: ${f}`, async () => {
