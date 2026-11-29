@@ -19,6 +19,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import (
     FileResponse,
     HTMLResponse,
@@ -367,6 +368,9 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
     maker = make_sessionmaker(engine)
     secret = secret or load_or_create_secret(settings.secret_file)
     app = FastAPI(title="Dozimetrix", docs_url="/api/docs", redoc_url="/api/redoc", openapi_url="/api/openapi.json")
+    # Compress text responses for slow links (ECharts: 1 MB -> 330 KB); Starlette leaves the live
+    # event stream (text/event-stream) uncompressed, so events are not held back in a buffer.
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.state.secret = secret
     app.state.settings = settings
     app.state.fixed_now = now  # tests only

@@ -231,6 +231,8 @@ def test_overview_and_pages(client):
     assert page.status_code == 200 and 'data-api="http://testserver"' in page.text
     css = client.get("/assets/css/tokens.css")
     assert css.status_code == 200 and css.headers["cache-control"] == "no-cache"  # revalidated
+    js = client.get("/assets/js/core/api.js", headers={"Accept-Encoding": "gzip"})
+    assert js.headers.get("content-encoding") == "gzip"  # compressed for slow links
     assert client.get("/api/lookup", params={"q": "A1"}).json() == []  # min 3 chars
     assert client.get("/api/lookup", params={"q": "P-ABC"}).json() == []  # too short
     assert client.get("/api/lookup", params={"q": "P-ABCDE"}).json()[0]["accession"] == "A1"
@@ -1212,6 +1214,7 @@ def test_live_stream_sends_current_state_per_topic(client, monkeypatch):
     login(client, "viewer", "viewer-pass-1")
     r = client.get("/api/live?topics=dicom,his")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
+    assert "content-encoding" not in r.headers  # never gzip-buffered
     assert r.text.startswith("retry: ") and "event: dicom" in r.text
     assert "event: his" not in r.text  # HIS state is for admins
     login(client, "boss", "boss-pass-123")
