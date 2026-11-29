@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # Dozimetrix: one image for every role (web, DICOM receiver, query/retrieve, HIS worker).
 # See docs/deploy.md, "Docker". Configuration: /etc/dozimetrix/dozimetrix.toml (mounted);
 # data and the site secret: /var/lib/dozimetrix (a volume: back it up).
@@ -16,11 +17,11 @@ WORKDIR /opt/dozimetrix
 COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY dozimetrix ./dozimetrix
 # Install exactly the versions in uv.lock (the 30-day quarantine applies), then the app itself.
-COPY --from=ghcr.io/astral-sh/uv:0.8.6 /uv /usr/local/bin/uv
-RUN uv export --locked --no-dev --no-emit-project -o /tmp/requirements.txt \
+RUN --mount=from=ghcr.io/astral-sh/uv:0.8.6,source=/uv,target=/bin/uv \
+    uv export --locked --no-dev --no-emit-project -o /tmp/requirements.txt \
     && pip install -r /tmp/requirements.txt \
     && pip install --no-deps . \
-    && rm -rf /opt/dozimetrix/dozimetrix /root/.cache /tmp/requirements.txt /usr/local/bin/uv
+    && rm -rf /opt/dozimetrix/dozimetrix /root/.cache /tmp/requirements.txt
 
 COPY deploy/docker/entrypoint.sh /usr/local/bin/dozimetrix-entrypoint
 RUN chmod 0755 /usr/local/bin/dozimetrix-entrypoint
