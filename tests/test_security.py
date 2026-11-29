@@ -59,7 +59,9 @@ class TestSessions:
     def test_tampered_token_rejected(self):
         token = sign_session(self.secret, 1, 1.0)
         body, mac = token.rsplit(".", 1)
-        tampered = body + "." + mac[:-1] + ("a" if mac[-1] != "a" else "b")
+        # change the first character: the last one carries 2 spare bits, so changing it can
+        # decode to the same bytes and the token would not be tampered at all
+        tampered = body + "." + ("a" if mac[0] != "a" else "b") + mac[1:]
         assert read_session(self.secret, tampered) is None
 
     def test_wrong_secret_rejected(self):

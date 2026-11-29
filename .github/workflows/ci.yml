@@ -75,7 +75,7 @@ jobs:
       - name: Run JS tests
         run: |
           cd dozimetrix/web/tests && node --test modules.test.mjs query.test.mjs modscope.test.mjs
-          cd ../../tests/js && node --test query_parity.test.mjs
+          cd ../../../tests/js && node --test query_parity.test.mjs
 
   docker-build:
     runs-on: ubuntu-latest
