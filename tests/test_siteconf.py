@@ -13,7 +13,7 @@ class TestSiteConf:
     def setup_method(self):
         engine = create_engine("sqlite:///:memory:")
         maker = make_sessionmaker(engine)
-        with maker() as s:
+        with maker() as _s:
             from dozimetrix.db.models import Base
             Base.metadata.create_all(engine)
         self.maker = maker
@@ -73,7 +73,7 @@ class TestSiteConf:
             assert days == 45
 
     def test_spool_retention_falls_back_to_config(self):
-        with self.maker() as s:
+        with self.maker() as _s:
             days = siteconf.spool_retention(self.maker, 7)
             assert days == 7
 

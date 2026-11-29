@@ -1,6 +1,7 @@
 """Web hardening: headers, login throttle, session revocation, same-origin writes, size caps."""
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from dozimetrix.api.app import create_app
@@ -144,7 +145,7 @@ def test_throttle_is_per_address_and_name():
 
     for _ in range(3):
         t.fail(req("1.1.1.1"), "login", "boss")
-    with pytest.raises(Exception):
+    with pytest.raises(HTTPException):
         t.check(req("1.1.1.1"), "login", "boss")
     t.check(req("2.2.2.2"), "login", "boss")  # a stranger's failures do not lock the real user
 

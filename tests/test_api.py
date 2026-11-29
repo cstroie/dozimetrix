@@ -231,6 +231,8 @@ def test_overview_and_pages(client):
     assert page.status_code == 200 and 'data-api="http://testserver"' in page.text
     css = client.get("/assets/css/tokens.css")
     assert css.status_code == 200 and css.headers["cache-control"] == "no-cache"  # revalidated
+    js = client.get("/assets/js/core/api.js", headers={"Accept-Encoding": "gzip"})
+    assert js.headers.get("content-encoding") == "gzip"  # compressed for slow links
     assert client.get("/api/lookup", params={"q": "A1"}).json() == []  # min 3 chars
     assert client.get("/api/lookup", params={"q": "P-ABC"}).json() == []  # too short
     assert client.get("/api/lookup", params={"q": "P-ABCDE"}).json()[0]["accession"] == "A1"
@@ -1212,6 +1214,7 @@ def test_live_stream_sends_current_state_per_topic(client, monkeypatch):
     login(client, "viewer", "viewer-pass-1")
     r = client.get("/api/live?topics=dicom,his")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
+    assert "content-encoding" not in r.headers  # never gzip-buffered
     assert r.text.startswith("retry: ") and "event: dicom" in r.text
     assert "event: his" not in r.text  # HIS state is for admins
     login(client, "boss", "boss-pass-123")
@@ -1272,7 +1275,8 @@ def test_size_bands_by_protocol_name(client):
         s.flush()
         n = 0
         for name, daps in [("W035 Torace a.p. 5-15Kg", [0.01, 0.02, 0.03]), ("T035 Torace a.p. 5-15 Kg", [0.04]),
-                           ("W001a Craniu a.p. 1-6 ani", [0.1, 0.2, 0.3]), ("W008 Sinusuri", [0.5, 0.6, 0.7]), ("W080 Abdomen a.p. 5-20 Kg", [0.8, 0.9, 1.0])]:
+                           ("W001a Craniu a.p. 1-6 ani", [0.1, 0.2, 0.3]), ("W008 Sinusuri", [0.5, 0.6, 0.7]),
+                           ("W080 Abdomen a.p. 5-20 Kg", [0.8, 0.9, 1.0])]:
             for dap in daps:
                 n += 1
                 s.add(Study(study_uid=f"9.9.{n}", accession=f"SB{n}", modality="DX", device_id=d.id,
@@ -1347,7 +1351,8 @@ def test_size_bands_several_devices(client):
             for j, dap in enumerate([0.01 * (i + 1), 0.02 * (i + 1), 0.03 * (i + 1)]):
                 s.add(Study(study_uid=f"6.6.{i}.{j}", accession=f"M{i}{j}", modality="DX", device_id=d.id,
                             study_datetime=NOW - dt.timedelta(days=1), source_kind="test", n_events=1,
-                            events=[Event(protocol="W035 Torace a.p. 5-15Kg" if i == 0 else "T035 Thorax a.p. 5-15Kg", dap=dap)]))
+                            events=[Event(protocol="W035 Torace a.p. 5-15Kg" if i == 0
+                                                   else "T035 Thorax a.p. 5-15Kg", dap=dap)]))
         s.flush()
         classify.run(s, list(s.scalars(select(Study.id).where(Study.device_id.in_(ids)))))  # Torace = Thorax
         s.commit()

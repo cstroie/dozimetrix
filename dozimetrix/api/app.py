@@ -19,6 +19,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import (
     FileResponse,
     HTMLResponse,
@@ -75,7 +76,7 @@ LIVE_RETRY_MS = 5000
 LIVE_MAX_TOPICS = 20
 LIVE_MAX_STREAMS = 8  # per user: a few tabs, each with one stream
 LIVE_RECHECK_S = 30
-LIVE_MAX_S = 600  # a stream ends after 10 min and the browser reopens it: no stale sockets  # old name -> page (DICOM, HIS and more now)
+LIVE_MAX_S = 600  # a stream ends after 10 min and the browser reopens it: no stale sockets
 
 
 _HOST_IPS_TTL_S = 60.0
@@ -367,6 +368,9 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
     maker = make_sessionmaker(engine)
     secret = secret or load_or_create_secret(settings.secret_file)
     app = FastAPI(title="Dozimetrix", docs_url="/api/docs", redoc_url="/api/redoc", openapi_url="/api/openapi.json")
+    # Compress text responses for slow links (ECharts: 1 MB -> 330 KB); Starlette leaves the live
+    # event stream (text/event-stream) uncompressed, so events are not held back in a buffer.
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.state.secret = secret
     app.state.settings = settings
     app.state.fixed_now = now  # tests only
@@ -1482,10 +1486,11 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         today = clock().date()
         done = qr.done_days(session)
         days = [(today - _dt.timedelta(days=i)).isoformat() for i in range(119, -1, -1)]
+        web_port = request.url.port or (443 if request.url.scheme == "https" else 80)
         return {
             "local": {"aet": settings.dicom_aet, "port": settings.dicom_port,
                       "bind": settings.dicom_bind, "ips": _host_ips(),
-                      "web": f"{request.url.hostname}:{request.url.port or (443 if request.url.scheme == 'https' else 80)}",
+                      "web": f"{request.url.hostname}:{web_port}",
                       "web_listen": f"{settings.web_host}:{settings.web_port}",
                       "allowed": nodes.allowed_senders(session, settings.dicom_allowed_aets)
                       if is_admin else []},

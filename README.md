@@ -23,6 +23,17 @@ Dozimetrix is a modern alternative to [OpenREM](https://openrem.org/) and can im
 - A lightweight web UI with ECharts.
 - Few dependencies by design.
 
+## Not a medical device
+
+Dozimetrix supports dose monitoring and optimisation. It is not a certified medical device and must
+not be the only basis for a clinical decision about an individual patient. Check its numbers against
+the modality before acting on them.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [AI_DISCLOSURE.md](AI_DISCLOSURE.md):
+this project is written with AI assistance, and that file says how the output is checked.
+
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). Third-party components: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

@@ -20,9 +20,8 @@ import subprocess
 import sys
 import time
 from contextlib import contextmanager
-from pathlib import Path
 from dataclasses import dataclass, field
-from typing import Any
+from pathlib import Path
 
 from sqlalchemy.orm import Session
 
@@ -74,7 +73,7 @@ class JobState:
         }
 
     @classmethod
-    def from_dict(cls, data: dict) -> "JobState":
+    def from_dict(cls, data: dict) -> JobState:
         return cls(
             job=data.get("job", ""),
             options=data.get("options", {}),
