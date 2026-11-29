@@ -1,0 +1,45 @@
+# Contributing
+
+Thanks for helping. Dozimetrix handles patient dose data, so correctness and privacy come first.
+
+## Setup
+
+```sh
+uv sync --locked --extra dev --extra ocr
+uv run ruff check .
+uv run pytest -q                       # SQLite; set DOZIMETRIX_TEST_DB_URL to test MariaDB
+cd dozimetrix/web/tests && node --test modules.test.mjs query.test.mjs modscope.test.mjs
+```
+
+## Rules for a change
+
+- **Small and focused.** One concern per commit; the message says *why*, not only what.
+- **Tests.** New behaviour comes with a test; a bug fix comes with a test that failed before.
+- **Style.** `ruff check` must pass (rules in `pyproject.toml`, 120 columns). We do not run
+  `ruff format` over the tree, to keep `git blame` useful; match the style of the file you edit.
+- **Comments** explain intent or a non-obvious constraint, not what the next line does.
+- **No new runtime dependency** without discussion in an issue first. A dependency must be
+  well maintained, widely used, more than a year old as a project, and permissively licensed.
+  The UI uses no framework or build step; keep it that way.
+- **Accessibility.** UI changes keep keyboard access, visible focus and WCAG 2.2 AA contrast, and
+  never show a status by colour alone (see `docs/design-rules.md`).
+- **No patient data** in issues, tests or fixtures. Use `tests/dicom_factory.py` to make DICOM.
+
+## Dependencies
+
+Versions are pinned in `uv.lock`. `exclude-newer` in `pyproject.toml` holds new releases back for
+30 days; move it forward once a month (to today minus 30 days), run `uv lock --upgrade`, the tests
+and `uv run python tools/licenses.py`, and commit the three files together.
+
+A security fix that cannot wait 30 days: upgrade that one package with
+`uv lock --upgrade-package <name> --exclude-newer <now>` and say why in the commit message.
+
+## AI-assisted contributions
+
+Welcome, under the same rules. Credit the assistant with a `Co-Authored-By` trailer, and read,
+run and understand every line before you submit it. See `AI_DISCLOSURE.md`.
+
+## Reviews
+
+Besides review of each pull request, a security review and a correctness review of the month's
+changes run once a month; findings become issues, and the date is logged in `docs/quality-audit.md`.
