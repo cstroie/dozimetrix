@@ -1,0 +1,8 @@
+version: 2
+updates:
+  # Python packages are moved forward monthly by hand (30-day quarantine, see CONTRIBUTING.md);
+  # Dependabot only watches the pinned GitHub Actions.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
