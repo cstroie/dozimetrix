@@ -29,8 +29,10 @@ code. An AI trailer records assistance; it does not move responsibility.
 - The same gates as any change: `ruff check`, the Python test suite on SQLite and MariaDB, and the
   browser-module tests (see `CONTRIBUTING.md`). CI must be green before merge.
 - Dependencies are locked (`uv.lock`) and held back 30 days after release (`exclude-newer` in
-  `pyproject.toml`), so a hallucinated or freshly hijacked package cannot slip in unnoticed.
-- Adversarial reviews: a security review and a correctness review of the month's changes, run monthly;
-  findings go to GitHub issues and the dates are logged in `docs/quality-audit.md`.
+  `pyproject.toml`). This reduces, but does not remove, the risk of a hallucinated, typosquatted or
+  freshly hijacked package; a new runtime dependency also needs review (`CONTRIBUTING.md`).
+- Adversarial reviews (planned, first run due January 2027): a security review and a correctness
+  review of each month's changes; findings go to GitHub issues and the dates are logged in
+  `docs/quality-audit.md`.
 
 See `docs/ai-criticism.md` for the usual objections to AI-assisted projects and how this one answers them.

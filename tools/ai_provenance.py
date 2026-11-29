@@ -33,7 +33,9 @@ def table() -> str:
             s = stats[name]
             s[0] += 1
             s[1], s[2] = min(s[1], day), max(s[2], day)
-    rows = [f"Commits in history: {total}; with an AI co-author trailer: {assisted}.", "",
+    head = subprocess.run(["git", "log", "-1", "--format=%h %as"], cwd=ROOT, capture_output=True, text=True,
+                          check=True).stdout.split()
+    rows = [f"As of commit {head[0]} ({head[1]}): {total} commits, {assisted} with an AI co-author trailer.", "",
             "| Model / tool (as credited) | Commits | First | Last |", "|---|---|---|---|"]
     rows += [f"| {n} | {c} | {a} | {b} |" for n, (c, a, b) in sorted(stats.items(), key=lambda kv: -kv[1][0])]
     return "\n".join(rows)

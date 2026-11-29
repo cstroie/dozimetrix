@@ -31,8 +31,11 @@ Versions are pinned in `uv.lock`. `exclude-newer` in `pyproject.toml` holds new 
 30 days; move it forward once a month (to today minus 30 days), run `uv lock --upgrade`, the tests
 and `uv run python tools/licenses.py`, and commit the three files together.
 
-A security fix that cannot wait 30 days: upgrade that one package with
-`uv lock --upgrade-package <name> --exclude-newer <now>` and say why in the commit message.
+A security fix that cannot wait 30 days: exempt that one package in `pyproject.toml`, under
+`[tool.uv]`, e.g. `exclude-newer-package = { cryptography = "2026-12-01T00:00:00Z" }`, then
+`uv lock --upgrade-package cryptography`; name the advisory in the commit message, and drop the
+exemption at the next monthly move. (A command-line `--exclude-newer` is not recorded in
+`pyproject.toml`, so CI's `uv sync --locked` would reject the lock.)
 
 ## AI-assisted contributions
 
@@ -42,4 +45,4 @@ run and understand every line before you submit it. See `AI_DISCLOSURE.md`.
 ## Reviews
 
 Besides review of each pull request, a security review and a correctness review of the month's
-changes run once a month; findings become issues, and the date is logged in `docs/quality-audit.md`.
+changes are planned once a month (first due January 2027); findings become issues, and the date is logged in `docs/quality-audit.md`.
