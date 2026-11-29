@@ -18,7 +18,7 @@ AI-assisted projects look for. Each row: what was found (with evidence), what wa
 | Regulatory | No "not a medical device" statement | Added to README | — |
 | Maintainability | Largest files: `api/app.py` 3,305 lines, `cli.py` 1,845, `api/data.py` 1,034; `web/assets/js/pages/charts.js` 55 KB | — | Split `app.py` into FastAPI routers by area; split `charts.js` |
 | Formatting | 169 of 217 Python files differ from `ruff format` | Deliberately not reformatted (blame history) | — |
-| Tests | 904 Python tests pass in 4 min on SQLite; MariaDB job; 4 JS test files | — | Coverage not measured; add `pytest-cov` report |
+| Tests | 904 Python tests pass in 4 min on SQLite; MariaDB job; 4 JS test files | — | Coverage not measured; add `pytest-cov` report. `web/tests/modules.test.mjs` hangs under Node 24 (passes its siblings; CI runs Node 20): investigate |
 | Bandwidth | ECharts (1 MB, ~330 KB gzipped) already loads only on `charts.html` and `study.html`. No HTTP compression; static files `Cache-Control: no-cache` (a 304 revalidation per file per load) | — | Add `GZipMiddleware` (or compress at the proxy); versioned asset URLs with long cache |
 | Accessibility | HTML shells are rendered by JS components that set ~250 ARIA attributes; `:focus-visible` styles exist | — | No skip link; no `prefers-reduced-motion`; contrast and colour-blind palette not yet measured (axe-core run on the sample UI) |
 | Responsive / one screen | Not measured | — | Screenshots at 360/768/1366/1920 px per page |
