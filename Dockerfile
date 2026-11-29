@@ -7,10 +7,20 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 
 RUN useradd --system --home-dir /var/lib/dozimetrix --create-home --uid 10001 dozimetrix
 
+LABEL org.opencontainers.image.title="Dozimetrix" \
+      org.opencontainers.image.description="Patient radiation exposure monitoring for medical imaging" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.source="https://github.com/cstroie/dozimetrix"
+
 WORKDIR /opt/dozimetrix
-COPY pyproject.toml README.md LICENSE ./
+COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY dozimetrix ./dozimetrix
-RUN pip install . && rm -rf /opt/dozimetrix/dozimetrix /root/.cache
+# Install exactly the versions in uv.lock (the 30-day quarantine applies), then the app itself.
+COPY --from=ghcr.io/astral-sh/uv:0.8.6 /uv /usr/local/bin/uv
+RUN uv export --locked --no-dev --no-emit-project -o /tmp/requirements.txt \
+    && pip install -r /tmp/requirements.txt \
+    && pip install --no-deps . \
+    && rm -rf /opt/dozimetrix/dozimetrix /root/.cache /tmp/requirements.txt /usr/local/bin/uv
 
 COPY deploy/docker/entrypoint.sh /usr/local/bin/dozimetrix-entrypoint
 RUN chmod 0755 /usr/local/bin/dozimetrix-entrypoint

@@ -9,3 +9,8 @@ tests
 *.sqlite3
 .env
 deploy/docker/*.local.toml
+build
+*.egg-info
+.pytest_cache
+.ruff_cache
+.claude

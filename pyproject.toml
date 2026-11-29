@@ -52,3 +52,5 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM"]
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Body"]
 
+[tool.uv]
+exclude-newer = "2026-10-30T00:00:00Z"  # 30-day package quarantine: move forward monthly (CONTRIBUTING.md)
