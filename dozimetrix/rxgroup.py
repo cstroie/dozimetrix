@@ -1,4 +1,5 @@
-"""One vocabulary for radiography exposures across devices: anatomy, projection, size band (stored per exposure in `exposure_band`, see `update`).
+"""One vocabulary for radiography exposures across devices: anatomy, projection, size band
+(stored per exposure in `exposure_band`, see `update`).
 
 Devices name the same exam differently ("W001a Craniu a.p. 1-6 ani", "T001a Skull a.p. 1-6
 ani", "CRANIU", "X035 Pulmonara 0-5 kg"), so a chart that groups by the raw protocol name
@@ -134,7 +135,8 @@ class Describer:
         for kind, bands in self.bands.items():
             for b in bands:
                 if kind == "weight":
-                    lo, hi = (b.lower if b.lower is not None else 0.0), (b.upper if b.upper is not None else rxprotocols.INF)
+                    lo = b.lower if b.lower is not None else 0.0
+                    hi = b.upper if b.upper is not None else rxprotocols.INF
                 else:
                     lo = _months(b.lower, b.lower_unit) if b.lower is not None else 0.0
                     hi = _months(b.upper, b.upper_unit) if b.upper is not None else rxprotocols.INF
@@ -279,7 +281,8 @@ def update(session: Session, study_ids: Iterable[int] | None = None, describer: 
                 w = None  # a weight taken from the growth chart says nothing about this patient
             cid, code, meaning = codes.get(eid, (None, None, None))
             b = d.compute(proto, view, (code, meaning) if code else None, age, w)
-            rows.append({"event_id": eid, "study_id": sid, "exam_code_id": cid, "projection": (b.projection or None) and b.projection[:8],
+            rows.append({"event_id": eid, "study_id": sid, "exam_code_id": cid,
+                         "projection": (b.projection or None) and b.projection[:8],
                          "name_kind": b.name_kind, "name_lo": b.name_lo, "name_hi": b.name_hi,
                          "name_label": b.name_label, "age_eu": b.age_eu, "weight_eu": b.weight_eu,
                          "age_nat": b.age_nat, "computed_at": now})

@@ -132,7 +132,7 @@ def device_names(session: Session) -> dict[int, str]:
     devs = {i: (m, name, station) for i, m, name, station in session.execute(
         select(Device.id, Device.merged_into_id, Device.display_name, Device.station_name))}
     out = {}
-    for i, (merged, name, station) in devs.items():
+    for i, (merged, _name, _station) in devs.items():
         pid, (_, pname, pstation) = (merged, devs[merged]) if merged in devs else (i, devs[i])
         out[i] = pname or pstation or f"Device {pid}"
     return out
@@ -786,7 +786,7 @@ def group_rows(session: Session, q: str, now: dt.datetime, group: str,
         d = rxgroup.Describer(session)
         rx = (d, rxgroup.fetch(session, d, [(r[1], r[7 + 2], r[8], r[4], r[3], r[7]) for r in rows]))
     out = []
-    for sid, eid, did, w, age, st, desc_, wsrc, view, proto, t, *vals in rows:
+    for sid, eid, did, w, age, st, desc_, _wsrc, _view, proto, t, *vals in rows:
         pid = phys.get(did, did)
         r = {"protocol": proto or desc_ or "(none)", "device_id": pid, "device": names.get(pid),
              "weight": w, "age": age_years(age), "time": iso_min(t or st), "drl": {}}
@@ -848,7 +848,7 @@ def size_bands(session: Session, q: str, now: dt.datetime, device_ids: list[int]
     cells: dict[tuple, dict] = {}
     unparsed: dict[str, int] = {}
     other_kind = hidden = 0
-    for proto, dap, sid, eid, age, w, wsrc, view, did in rows:
+    for proto, dap, sid, eid, age, _w, _wsrc, _view, did in rows:
         b = bands_of[eid]
         if desc.kind_of(b) != kind:
             other_kind += 1  # a weight exam is not charted by age, nor an age exam by weight

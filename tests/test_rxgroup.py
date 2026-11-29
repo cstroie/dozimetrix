@@ -106,10 +106,12 @@ def test_an_exam_has_one_size_type(session):
 
 def test_bands_outside_the_scheme(session):
     d, code = _describer(session)
-    ab = code("RG-AB")
-    assert d.is_standard("weight", 5, 15) and d.is_standard("weight", 0, 5) and d.is_standard("weight", 110, rxprotocols_inf())
+    code("RG-AB")
+    assert d.is_standard("weight", 5, 15) and d.is_standard("weight", 0, 5)
+    assert d.is_standard("weight", 110, rxprotocols_inf())
     assert not d.is_standard("weight", 0, 15) and not d.is_standard("weight", 50, rxprotocols_inf())
-    assert d.is_standard("age", 12, 72) and d.is_standard("age", 0, 3) and not d.is_standard("age", 72, rxprotocols_inf())
+    assert d.is_standard("age", 12, 72) and d.is_standard("age", 0, 3)
+    assert not d.is_standard("age", 72, rxprotocols_inf())
     odd = "X060a Antebrat a.p. >50 Kg"
     keep = d.describe(odd, None, code("RG-MSAB"), 3000, 60, "weight", "keep")
     assert (keep.label, keep.source) == (">50 kg", "name")
