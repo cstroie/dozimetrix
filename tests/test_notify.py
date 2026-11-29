@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import http.server
+import threading
 from datetime import datetime
 from unittest.mock import MagicMock, patch
 
@@ -169,57 +171,77 @@ class TestSendEmail:
         mock_conn.login.assert_called_once_with("u", "p")
 
 
+class _Ntfy(http.server.BaseHTTPRequestHandler):
+    """A real HTTP endpoint: urlopen's own behaviour on errors and redirects is what a
+    mocked urlopen cannot show."""
+
+    def log_message(self, *a):
+        pass
+
+    def _answer(self, code, location=None):
+        self.server.got.append((self.command, self.path, dict(self.headers),
+                                self.rfile.read(int(self.headers.get("Content-Length") or 0))))
+        self.send_response(code)
+        if location:
+            self.send_header("Location", location)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_POST(self):
+        self._answer({"/fail": 500, "/moved": 301}.get(self.path, 200),
+                     "/topic" if self.path == "/moved" else None)
+
+    def do_GET(self):
+        self._answer(200)
+
+
+@pytest.fixture
+def ntfy_server():
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Ntfy)
+    srv.got = []
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        yield srv, f"http://127.0.0.1:{srv.server_address[1]}"
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
 class TestSendNtfy:
-    def setup_method(self):
-        self.cfg = notify.NotifySettings(
-            ntfy_url="https://ntfy.sh/dozimetrix-alerts",
-            ntfy_token="secret-token",
-            base_url="https://dose.org",
-        )
-        self.msg = notify.Message(
-            title="[Dozimetrix] ALERT: High DAP",
-            body="Test body",
-            link="https://dose.org/study.html?id=10",
-            urgent=True,
-        )
+    msg = notify.Message(title="[Dozimetrix] ALERT: Doză țintă", body="Test body ă",
+                         link="https://dose.org/study.html?id=10", urgent=True)
 
-    @patch("dozimetrix.notify.urllib.request.urlopen")
-    def test_send_ntfy_success(self, mock_urlopen):
-        mock_resp = MagicMock()
-        mock_resp.status = 200
-        mock_urlopen.return_value.__enter__.return_value = mock_resp
-
-        notify.send_ntfy(self.cfg, self.msg)
-
-        mock_urlopen.assert_called_once()
-        req = mock_urlopen.call_args[0][0]
-        assert req.full_url == "https://ntfy.sh/dozimetrix-alerts"
-        assert req.method == "POST"
-        assert req.headers["Authorization"] == "Bearer secret-token"
-        assert req.headers["Priority"] == "high"
-        assert req.headers["Tags"] == "rotating_light"
-        assert req.headers["Click"] == "https://dose.org/study.html?id=10"
-
-    @patch("dozimetrix.notify.urllib.request.urlopen")
-    def test_send_ntfy_failure_raises(self, mock_urlopen):
-        mock_resp = MagicMock()
-        mock_resp.status = 500
-        mock_urlopen.return_value.__enter__.return_value = mock_resp
-
-        with pytest.raises(RuntimeError, match="ntfy answered 500"):
-            notify.send_ntfy(self.cfg, self.msg)
-
-    @patch("dozimetrix.notify.urllib.request.urlopen")
-    def test_send_ntfy_no_token(self, mock_urlopen):
-        mock_resp = MagicMock()
-        mock_resp.status = 200
-        mock_urlopen.return_value.__enter__.return_value = mock_resp
-
-        cfg = notify.NotifySettings(ntfy_url="https://ntfy.sh/topic")
+    def test_send_ntfy_success(self, ntfy_server):
+        srv, base = ntfy_server
+        cfg = notify.NotifySettings(ntfy_url=f"{base}/topic", ntfy_token="secret-token")
         notify.send_ntfy(cfg, self.msg)
+        ((method, path, headers, body),) = srv.got
+        assert (method, path) == ("POST", "/topic")
+        assert body.decode("utf-8") == "Test body ă"
+        assert headers["Authorization"] == "Bearer secret-token"
+        assert headers["Priority"] == "high"
+        assert headers["Tags"] == "rotating_light"
+        assert headers["Click"] == "https://dose.org/study.html?id=10"
+        # non-ASCII titles go out as UTF-8 bytes in a latin-1 header (ntfy reads them back)
+        assert headers["Title"].encode("latin-1").decode("utf-8") == self.msg.title
 
-        req = mock_urlopen.call_args[0][0]
-        assert "Authorization" not in req.headers
+    def test_send_ntfy_failure_raises(self, ntfy_server):
+        # real urlopen raises HTTPError on a 5xx; a mock returning status 500 hid that
+        _srv, base = ntfy_server
+        with pytest.raises(RuntimeError, match="ntfy answered 500"):
+            notify.send_ntfy(notify.NotifySettings(ntfy_url=f"{base}/fail"), self.msg)
+
+    def test_send_ntfy_redirect_is_not_success(self, ntfy_server):
+        # urllib would follow the 301 with a body-less GET, get 200, and report it sent
+        srv, base = ntfy_server
+        with pytest.raises(RuntimeError, match="ntfy answered 301"):
+            notify.send_ntfy(notify.NotifySettings(ntfy_url=f"{base}/moved"), self.msg)
+        assert [m for m, *_ in srv.got] == ["POST"]
+
+    def test_send_ntfy_no_token(self, ntfy_server):
+        srv, base = ntfy_server
+        notify.send_ntfy(notify.NotifySettings(ntfy_url=f"{base}/topic"), self.msg)
+        assert "Authorization" not in srv.got[0][2]
 
 
 class TestSendTest:

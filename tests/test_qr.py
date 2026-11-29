@@ -394,3 +394,22 @@ def test_old_header_estimates_are_improved_by_a_second_read(env):
         assert not stats2.counts
     finally:
         pacs.stop()
+
+
+@pytest.mark.parametrize("extra, why", [
+    (["--from", "2025-11-07", "--to", "2025-11-06"], "is after --to"),
+    (["--to", "2025-11-06"], "--to needs --from"),
+    (["--days", "0"], "--days must be at least 1")])
+def test_qr_rejects_empty_or_partial_ranges(tmp_path, monkeypatch, capsys, extra, why):
+    """A range with no days would print "finished" and exit 0: a timer looks healthy."""
+    from dozimetrix import cli
+
+    calls = []
+    monkeypatch.setattr(qr, "run_day", lambda *a, **k: calls.append(a))
+    url = f"sqlite:///{tmp_path / 'p.sqlite3'}"
+    upgrade(url)
+    cfg = tmp_path / "dozimetrix.toml"
+    cfg.write_text(f'[security]\nsecret_file = "{tmp_path / "secret"}"\n')
+    rc = cli.main(["--config", str(cfg), "qr", "--url", url, "--host", "h", "--aec", "P",
+                   *extra])
+    assert rc == 2 and why in capsys.readouterr().out and not calls

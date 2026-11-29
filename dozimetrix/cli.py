@@ -1292,11 +1292,21 @@ def _cmd_qr(args: argparse.Namespace) -> int:
         print("retrieve mode must be 'get' or 'move'")
         return 2
     today = dt.date.today()
+    if args.date_to and not args.date_from:
+        print("--to needs --from")
+        return 2
     if args.date_from:
         start = dt.date.fromisoformat(args.date_from)
         end = dt.date.fromisoformat(args.date_to) if args.date_to else today
     else:
-        start, end = today - dt.timedelta(days=(args.days or s.qr_days) - 1), today
+        days = s.qr_days if args.days is None else args.days
+        if days < 1:
+            print("--days must be at least 1")
+            return 2
+        start, end = today - dt.timedelta(days=days - 1), today
+    if start > end:  # an empty range would "finish" with nothing done and exit 0
+        print(f"--from {start} is after --to {end}")
+        return 2
     worker = SpoolWorker(Spool(s.spool_dir), maker, _secret(), keep=s.keep_received)
 
     def drain() -> int:

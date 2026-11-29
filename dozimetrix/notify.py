@@ -32,6 +32,7 @@ import logging
 import re
 import smtplib
 import ssl
+import urllib.error
 import urllib.request
 from collections import Counter
 from dataclasses import dataclass, field
@@ -182,9 +183,24 @@ def send_ntfy(cfg: NotifySettings, m: Message) -> None:
         headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(cfg.ntfy_url, data=m.body.encode("utf-8"), headers=headers,
                                  method="POST")
-    with urllib.request.urlopen(req, timeout=cfg.timeout) as r:  # noqa: S310 – configured URL
-        if r.status >= 300:
-            raise RuntimeError(f"ntfy answered {r.status}")
+    try:
+        with _NO_REDIRECT.open(req, timeout=cfg.timeout) as r:
+            if r.status >= 300:
+                raise RuntimeError(f"ntfy answered {r.status}")
+    except urllib.error.HTTPError as e:  # urllib raises on 4xx / 5xx (and refused redirects)
+        raise RuntimeError(f"ntfy answered {e.code}") from e
+
+
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    """urllib follows a 301 / 302 to a POST by sending a GET without the body: the server
+    answers 200 and the message is lost while reported sent (an http -> https redirect, a
+    moved topic). Refused, the 3xx is raised and the configured URL can be corrected."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_NO_REDIRECT = urllib.request.build_opener(_RefuseRedirect)
 
 
 SENDERS = {"email": send_email, "ntfy": send_ntfy}

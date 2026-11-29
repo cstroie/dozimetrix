@@ -22,6 +22,27 @@ def test_name_band_and_family():
     assert protocols.family("CT_CAP_N_1_6_ANI") == "ct cap"
 
 
+Y = 365.25
+
+
+def test_band_mismatch_margin_follows_the_unit_written():
+    # a months range gets a month of margin, however wide: 0-12 months is 13 months wide
+    assert protocols.band_mismatch("CT 0_12_LUNI", 1.5 * Y, None) == "18.0 mo outside 0–13 mo"
+    assert protocols.band_mismatch("CT 0_12_LUNI", 13.5 * Y / 12, None) is None
+    assert protocols.band_mismatch("CT 3_12_LUNI", 0.5 * Y, None) is None
+    # a years range gets half a year, however narrow: 1_1_ANI is one year wide
+    assert protocols.band_mismatch("CT 1_1_ANI", 2.3 * Y, None) is None
+    assert protocols.band_mismatch("CT 1_1_ANI", 2.6 * Y, None) == "2.6 y outside 1–2 y"
+    # adult / child words, weight with its 10 % + 1 kg margin, nothing known
+    assert protocols.band_mismatch("CT ADULT", 10 * Y, None) == "10.0 y outside 18–130 y"
+    assert protocols.band_mismatch("CT PED", 17.8 * Y, None) is None
+    assert protocols.band_mismatch("Torace 15_30 kg", None, 34) is None
+    assert protocols.band_mismatch("Torace 15_30 kg", None, 40) == "40 kg outside 15–30 kg"
+    assert protocols.band_mismatch("Torace 15_30 kg", None, 40, weight_known=False) is None
+    assert protocols.band_mismatch("CT 6_1_ANI", 30 * Y, None) is None  # inverted: no range
+    assert protocols.band_mismatch("CEREBRAL", 30 * Y, 80) is None
+
+
 @pytest.fixture
 def data(session):
     load_all(session)
@@ -89,3 +110,15 @@ def test_monitoring_left_out(session, data):
     assert "monitoring" not in names and "scan aborted" not in names
     (head,) = [r for r in out["rows"] if r["protocol"] == "head" and r["band"] == "age:1-6y"]
     assert head["n"] == 2  # the fixture's and this one
+
+
+def test_compare_national_grid(session, data):
+    out = protocols.compare(session, [], "CT-CAP", grid="national", min_n=1, by_device=False)
+    assert out["parameter"] == "age"
+    assert {r["band"] for r in out["rows"]} == {"age:1-4y"}
+    by = {r["protocol"]: r for r in out["rows"]}
+    assert by["ct cap n 1 6 ani"]["n_from_name"] == 1  # the name's band, national groups
+    assert [r["protocol"] for r in sorted(out["rows"], key=lambda r: r["rank"])] == [
+        "ct cap n 1 6 ani", "head k", "head", "cerebral"]
+    with pytest.raises(protocols.ProtocolsError):
+        protocols.compare(session, [], "CT-CAP", grid="nope")
