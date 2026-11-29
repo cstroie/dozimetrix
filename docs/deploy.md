@@ -219,15 +219,22 @@ An alternative to the plain install: one image for every role, plus MariaDB.
 
 ```sh
 cp deploy/docker/dozimetrix.toml deploy/docker/dozimetrix.local.toml   # edit: password, [pacs]
+chmod 0644 deploy/docker/dozimetrix.local.toml   # the container runs as uid 10001 and must read it
 printf 'MARIADB_PASSWORD=...\nMARIADB_ROOT_PASSWORD=...\n' > .env         # same password as the toml
+chmod 0600 .env
 docker compose up -d db web receive
 docker compose logs web | grep 'setup token'   # then open /setup (first-run wizard)
-docker compose --profile qr up -d qr     # query/retrieve every hour (needs [pacs])
+#   or: docker compose exec web cat /var/lib/dozimetrix/setup-token
+docker compose --profile qr up -d qr     # query/retrieve every [qr] interval (needs [pacs])
 docker compose --profile his up -d his   # HIS worker (needs a HIS server)
 ```
-- `web` migrates and seeds on start, then serves on 127.0.0.1:8104 (put an HTTPS reverse proxy in front). `receive` listens on 11112.
+- `web` migrates and seeds on start, then serves on 127.0.0.1:8104 (put an HTTPS reverse proxy in front). `receive`, `qr` and `his` wait until `web` is healthy (schema ready). `receive` listens on 11112.
+- Every role runs `dozimetrix --config /etc/dozimetrix/dozimetrix.toml`: the mounted toml is the only configuration. `.env` only gives MariaDB its passwords; the database password must also be in the toml's `url`.
+- Before starting, the entrypoint stops with a message (see `docker compose logs web`) when the toml is missing or not readable by uid 10001, when its `url` still has `CHANGE-ME`, or when `/var/lib/dozimetrix` is not writable (a bind mount instead of the named volume: `chown 10001` the host folder).
+- Upgrade: `git pull && docker compose build && docker compose up -d` (the `web` container migrates on start).
 - The volume `dozimetrix-data` holds the site secret, the spool and the growth tables (`docker compose run --rm web growth install`). Back it up together with `dozimetrix-db`.
-- The image build has not been tested here (no Docker on the development host); the same install steps were checked in a clean virtual environment.
+- The image build has not been tested here (no Docker on the development host); the same install steps were checked in a clean virtual environment, the entrypoint's checks with `dash`.
+- Backups: no timer inside Docker. Install `backup.conf` with `MODE=docker` and call `deploy/backup/dozimetrix-backup` from the host's root cron or a systemd timer (see Backup and restore).
 
 ## Backup and restore
 

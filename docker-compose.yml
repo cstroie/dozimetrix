@@ -1,5 +1,6 @@
 # Dozimetrix with MariaDB. Before the first start:
-#   cp deploy/docker/dozimetrix.toml deploy/docker/dozimetrix.local.toml   # edit it
+#   cp deploy/docker/dozimetrix.toml deploy/docker/dozimetrix.local.toml   # edit it: the url's
+#   password = MARIADB_PASSWORD below; chmod 0644 it (the container runs as uid 10001)
 #   create a .env file with MARIADB_PASSWORD=... and MARIADB_ROOT_PASSWORD=...
 #   docker compose up -d db web receive
 #   docker compose logs web | grep 'setup token'   then open /setup (first-run wizard)
@@ -35,6 +36,13 @@ services:
   web:
     <<: *dozimetrix
     command: ["serve"]
+    # healthy = migrated, seeded and serving: the other roles wait for it
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; urllib.request.urlopen('http://127.0.0.1:8104/login', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 120s
+      retries: 5
     ports:
       - "127.0.0.1:8104:8104"   # behind an HTTPS reverse proxy on the host
 
@@ -44,21 +52,23 @@ services:
     ports:
       - "11112:11112"
     depends_on:
-      - web
+      web:
+        condition: service_healthy
 
   qr:
     <<: *dozimetrix
-    command: ["sh", "-c", "while true; do dozimetrix qr --days 2; sleep 3600; done"]
-    entrypoint: []
+    command: ["qr", "--loop"]   # every [qr] interval seconds over the last [qr] days
     depends_on:
-      - web
+      web:
+        condition: service_healthy
     profiles: ["qr"]
 
   his:
     <<: *dozimetrix
     command: ["his", "run"]
     depends_on:
-      - web
+      web:
+        condition: service_healthy
     profiles: ["his"]
 
 volumes:
