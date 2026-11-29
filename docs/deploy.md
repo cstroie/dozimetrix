@@ -23,14 +23,19 @@ is the difference between 25 ms and 10 s per page of results.
 
 **First-run wizard.** On an empty database every page leads to `/setup`. The web service prints a one-time setup token (a 4-digit PIN; a new one is issued after 10 wrong tries) to its log and writes it to `<data_dir>/setup-token` (0600); entering it proves access to the server. The wizard checks the installation, can create the schema and load the seed data, creates the first administrator (all roles, signed in at once), and then asks for the site name, a PACS node (with C-ECHO) and the growth tables. An admin can open `/setup` again later. The manual steps below do the same from the command line.
 
+`install.sh` does all of this (see [INSTALL.md](../INSTALL.md)); by hand, as your own user, from a
+git checkout in `/opt/dozimetrix` (Dozimetrix is not published on PyPI):
+
 ```sh
-python3.12 -m venv /opt/dozimetrix/.venv
-/opt/dozimetrix/.venv/bin/pip install dozimetrix        # or: pip install -e <checkout>
-cp deploy/dozimetrix.toml.example /etc/dozimetrix/dozimetrix.toml   # edit it
-sudo -u dozimetrix dozimetrix --config /etc/dozimetrix/dozimetrix.toml migrate
-sudo -u dozimetrix dozimetrix --config /etc/dozimetrix/dozimetrix.toml seed
-sudo -u dozimetrix dozimetrix --config /etc/dozimetrix/dozimetrix.toml user set admin --roles viewer,exporter,pid,importer,admin
+git clone https://github.com/cstroie/dozimetrix.git /opt/dozimetrix && cd /opt/dozimetrix
+python3.12 -m venv .venv && .venv/bin/pip install -e .   # a Python outside /home
+sudo install -m 0640 -o root -g dozimetrix deploy/dozimetrix.toml.example /etc/dozimetrix/dozimetrix.toml   # edit it
+D="sudo -u dozimetrix /opt/dozimetrix/.venv/bin/dozimetrix --config /etc/dozimetrix/dozimetrix.toml"
+$D migrate && $D seed
+$D user set admin --roles viewer,exporter,pid,importer,admin
 ```
+Commands against the installed system run as the service account: as another user the config
+in `/etc/dozimetrix` cannot be read, and `dozimetrix` stops with an error saying so.
 The site secret (`secret_file`) is created on first use. Back it up: pseudonyms and
 sessions depend on it.
 

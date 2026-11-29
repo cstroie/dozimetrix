@@ -52,7 +52,7 @@ def test_first_run(tmp_path, monkeypatch):
     assert c.get("/api/setup/status").json()["done"]
     # a second admin cannot be created through the wizard, and strangers can't see it
     assert c.post("/api/setup/admin", json={**short, "password": "long-enough-2",
-                                            "username": "x"}).status_code == 400
+                                            "username": "x"}).status_code == 409
     c.cookies.clear()
     assert c.get("/api/setup/status").status_code == 401
     assert c.get("/setup", follow_redirects=False).headers["location"] == "/login"

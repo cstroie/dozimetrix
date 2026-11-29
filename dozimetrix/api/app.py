@@ -521,6 +521,8 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
     def setup_admin(body: SetupAdminIn, request: Request, response: Response,
                     session: Session = Depends(db)):
         throttle.check(request, "setup")
+        if not first_run.needs_admin(session):  # not a token problem: say what it is
+            raise HTTPException(409, "an account already exists: sign in at /login")
         _setup(lambda: _token_ok(request, session, body.token))
         user = _setup(lambda: first_run.create_admin(session, body.model_dump()))
         _audit(session, request, user, "setup.admin", user.username)

@@ -9,6 +9,8 @@ variable changes anything.
 
 from __future__ import annotations
 
+import getpass
+import os
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -69,13 +71,38 @@ _explicit: Path | None = None  # set by --config
 def set_config_path(path: str | Path | None) -> None:
     """Use this file (it must exist) instead of searching the usual places."""
     global _explicit
-    if path and not Path(path).expanduser().is_file():
+    if path and not _usable(Path(path).expanduser()):
         raise FileNotFoundError(f"config file not found: {path}")
     _explicit = Path(path).expanduser() if path else None
 
 
 def _config_dir() -> Path:
     return Path.home() / ".config" / "dozimetrix"
+
+
+class ConfigError(RuntimeError):
+    """A config file exists but cannot be read: never fall back to another one."""
+
+
+def _usable(path: Path) -> bool:
+    """True when `path` is a readable file, False when there is none. A file that exists but
+    cannot be read (typically /etc/dozimetrix/dozimetrix.toml, 0640 root:dozimetrix, read by
+    another user) raises: silently using the next candidate would mean another database and
+    another secret."""
+    try:
+        if not path.is_file():
+            # is_file() also says False when a parent folder cannot be entered: tell them apart
+            parent = path.parent
+            if parent.is_dir() and not os.access(parent, os.X_OK):
+                raise PermissionError
+            return False
+        with path.open("rb"):
+            return True
+    except PermissionError:
+        raise ConfigError(
+            f"{path} exists but this user ({getpass.getuser()}) cannot read it. Run the command "
+            f"as the service account (sudo -u dozimetrix /opt/dozimetrix/.venv/bin/dozimetrix ...) "
+            f"or give --config explicitly") from None
 
 
 def _candidate_files() -> list[Path]:
@@ -88,7 +115,7 @@ def _candidate_files() -> list[Path]:
 def load_settings() -> Settings:
     s = Settings()
     for path in _candidate_files():
-        if path.is_file():
+        if _usable(path):
             with path.open("rb") as fh:
                 raw = tomllib.load(fh)
             db = raw.get("database", {})

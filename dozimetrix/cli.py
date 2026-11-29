@@ -7,7 +7,7 @@ import contextlib
 import sys
 
 from . import __version__
-from .config import load_settings, set_config_path
+from .config import ConfigError, load_settings, set_config_path
 
 
 def _check_recent_backup(settings, url: str, args: argparse.Namespace) -> None:
@@ -1411,6 +1411,8 @@ def _cmd_info(_args: argparse.Namespace) -> int:
     print(f"Dozimetrix {__version__}")
     print(f"config file : {s.source or '(none)'}")
     print(f"database    : {_redact(s.database_url)}")
+    print(f"data folder : {s.data_dir}")
+    print(f"secret file : {s.secret_file}")
     return 0
 
 
@@ -1819,7 +1821,12 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         set_config_path(args.config)
-    except FileNotFoundError as e:
+    except (FileNotFoundError, ConfigError) as e:
+        print(f"dozimetrix: {e}", file=sys.stderr)
+        return 2
+    try:
+        load_settings()  # an unreadable config file stops here, before any command runs
+    except ConfigError as e:
         print(f"dozimetrix: {e}", file=sys.stderr)
         return 2
     _setup_process(args)

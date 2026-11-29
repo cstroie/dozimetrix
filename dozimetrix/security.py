@@ -23,6 +23,21 @@ _SCRYPT = {"n": 2**14, "r": 8, "p": 1, "dklen": 32}
 
 
 def load_or_create_secret(path: Path, create: bool = True) -> bytes:
+    try:
+        return _load_or_create_secret(path, create)
+    except PermissionError:
+        import getpass
+        raise PermissionError(
+            f"the site secret {path} cannot be read or created by the user {getpass.getuser()}: "
+            f"run as the service account (sudo -u dozimetrix ...) or fix the owner/mode of "
+            f"{path.parent} (the secret must stay 0600, owned by the service account)") from None
+
+
+def _load_or_create_secret(path: Path, create: bool) -> bytes:
+    # never create a new secret next to one that exists but cannot be seen: pseudonyms and
+    # sessions would silently change (exists() says False when the folder cannot be entered)
+    if path.parent.is_dir() and not os.access(path.parent, os.X_OK):
+        raise PermissionError(path)
     if path.exists():
         data = path.read_bytes().strip()
         key = base64.b64decode(data)
