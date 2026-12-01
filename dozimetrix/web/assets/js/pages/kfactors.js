@@ -6,7 +6,7 @@
 
 import '../components/dx-shell.js';
 import { adminTabs } from '../components/admin-tabs.js';
-import { h, clear, toast, pageHead } from '../core/dom.js';
+import { h, clear, loadingPanel, toast, pageHead } from '../core/dom.js';
 import { confirmDialog } from '../core/confirm.js';
 import { ctKFactors, saveCtKFactors } from '../core/api.js';
 import { dataTable } from '../core/tables.js';
@@ -28,7 +28,7 @@ function parse(text) {
 }
 
 async function load() {
-  clear(host).append(h('p', { class: 'muted' }, 'Loading…'));
+  clear(host).append(loadingPanel());
   let r;
   try { r = await ctKFactors(); } catch (e) { clear(host).append(h('p', { class: 'error' }, e.message)); return; }
   const area = h('textarea', { class: 'input mono', rows: 10, style: { width: '100%', height: 'auto', 'min-height': 'calc(10lh + 1.5rem)', padding: '6px 8px' }, spellcheck: false, 'aria-label': 'Coefficients as CSV' },

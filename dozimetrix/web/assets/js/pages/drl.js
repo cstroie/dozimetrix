@@ -4,7 +4,7 @@
 
 import '../components/dx-shell.js';
 import '../components/dx-query-bar.js';
-import { h, clear, append, toast } from '../core/dom.js';
+import { h, clear, loading, append, toast } from '../core/dom.js';
 import { scopeWarnings } from '../core/query.js';
 import { num, smart, shown, shownUnit } from '../core/format.js';
 import { drlSets, drlCompare, drlDownloadUrl } from '../core/api.js';
@@ -115,7 +115,7 @@ let last = null;
 async function load() {
   syncUrl();
   const table = document.getElementById('drl-table');
-  clear(table).append(h('tbody', {}, h('tr', {}, h('td', {}, 'Loading…'))));
+  clear(table).append(h('tbody', {}, h('tr', {}, h('td', { colspan: 99 }, loading()))));
   try {
     last = await drlCompare({ q: state.q, set: state.set, by: state.by, min_n: state.minN, estimated: state.estimated });
   } catch (e) {

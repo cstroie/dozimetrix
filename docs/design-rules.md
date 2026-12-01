@@ -8,7 +8,7 @@ screen, when the two disagree.** The format follows the Reporion project's rules
 generic rules were taken over.
 
 Sections: [Principles](#principles) · [Buttons](#buttons) · [Confirming a risky action](#confirming-a-risky-action) ·
-[Icon-only controls](#icon-only-controls) · [Breakpoints](#breakpoints) · [Long content](#long-content) ·
+[Icon-only controls](#icon-only-controls) · [Breakpoints](#breakpoints) · [Long content](#long-content) · [Loading](#loading) ·
 [Dense data and text size](#dense-data-and-text-size) · [Utilities and inline style](#utilities-and-inline-style)
 
 ## Principles
@@ -90,6 +90,19 @@ page: `.panel-scroll` (max 320 px, sticky header, full length in print). Used fo
 panels' summary tables and a repeat alert's list of earlier studies, which is also sorted most
 recent first. Paged grids (`dx-data-grid`) page instead. Chart panels may limit what they draw
 with a **Top** option (the busiest N groups); the summary table and the CSV keep everything.
+
+## Loading
+
+Decided 2026-12-01. While data is on its way, show the busy state **where the data will appear**,
+never a bare "Loading…" line: `loading(text)` / `loadingPanel(text)` from `core/dom.js` (a spinner
+and a short line, `role="status"`).
+
+- A page or block whose whole content is coming: `loadingPanel()`, an empty card (min 160 px) in its
+  place, so the layout does not jump when the data lands.
+- A table: one full-width row, `h('td', { colspan: 99 }, loading())`.
+- A chart that redraws: `loading()` with class `overlay` over its `.ws-body`; the title stays.
+- Inline spots (a sub-row, a detail line): `loading()` as is.
+- An error replaces the busy state in the same place.
 
 ## Dense data and text size
 

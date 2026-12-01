@@ -4,7 +4,7 @@
 
 import '../components/dx-shell.js';
 import { doseTabs } from '../components/admin-tabs.js';
-import { h, clear } from '../core/dom.js';
+import { h, clear, loading } from '../core/dom.js';
 import { drlSets, drlSet } from '../core/api.js';
 import { shownUnit } from '../core/format.js';
 
@@ -57,7 +57,7 @@ async function render() {
   };
 
   const load = async () => {
-    clear(meta).append('Loading…');
+    clear(meta).append(loading());
     try { current = await drlSet(pick.value); } catch (e) { clear(meta).append(h('span', { class: 'error' }, e.message)); return; }
     clear(meta).append(
       h('div', {}, h('strong', {}, 'Source: '), current.source || '—'),

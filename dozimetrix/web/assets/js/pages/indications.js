@@ -4,7 +4,7 @@
 
 import '../components/dx-shell.js';
 import { adminTabs } from '../components/admin-tabs.js';
-import { h, clear, section, toast } from '../core/dom.js';
+import { h, clear, loadingPanel, section, toast } from '../core/dom.js';
 import { num } from '../core/format.js';
 import { indicationReview, decideIndication, codes } from '../core/api.js';
 
@@ -21,7 +21,7 @@ async function decide(text, code) {
 }
 
 async function load() {
-  clear(page).append(adminTabs('indications.html'), h('p', { class: 'muted' }, 'Loading…'));
+  clear(page).append(adminTabs('indications.html'), loadingPanel());
   let r;
   try {
     [r, vocab] = await Promise.all([indicationReview(), vocab.length ? vocab : codes('ro-nom-indications')]);

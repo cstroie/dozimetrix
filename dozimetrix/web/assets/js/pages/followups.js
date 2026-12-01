@@ -5,7 +5,7 @@
 
 import '../components/dx-shell.js';
 import { registerTabs } from '../components/admin-tabs.js';
-import { h, clear, toast, pageHead } from '../core/dom.js';
+import { h, clear, loadingPanel, toast, pageHead } from '../core/dom.js';
 import { promptDialog } from '../core/confirm.js';
 import { isAdmin, followups, updateFollowup, followupLetterHref } from '../core/api.js';
 import { dataTable, kpiRow, tag, when } from '../core/tables.js';
@@ -43,7 +43,7 @@ async function load() {
   const u = new URL(location.href);
   u.search = status === 'pending' ? '' : `?status=${status}`;
   history.replaceState(null, '', u);
-  clear(out).append(h('p', { class: 'muted' }, 'Loading…'));
+  clear(out).append(loadingPanel());
   let r;
   try { r = await followups(status); } catch (e) { clear(out).append(h('p', { class: 'error' }, e.message)); return; }
   clear(out).append(

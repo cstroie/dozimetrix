@@ -5,7 +5,7 @@
 import '../components/dx-shell.js';
 import { registerTabs } from '../components/admin-tabs.js';
 import { confirmDialog } from '../core/confirm.js';
-import { h, clear, append, section as block, toast } from '../core/dom.js';  // `section` is a local name here
+import { h, clear, loadingPanel, append, section as block, toast } from '../core/dom.js';  // `section` is a local name here
 import { num, smart, shown, shownUnit } from '../core/format.js';
 import { t } from '../core/i18n.js';
 import { prefs } from '../core/prefs.js';
@@ -125,7 +125,7 @@ const specState = { id: null, params: {} };
 
 async function loadSpecs() {
   const host = document.getElementById('specs');
-  clear(host).append(h('p', { class: 'muted' }, t('rep.loading')));
+  clear(host).append(loadingPanel(t('rep.loading')));
   let list;
   try { list = await exportList(); } catch (e) { clear(host).append(h('p', { class: 'error' }, e.message)); return; }
   const lang = document.documentElement.lang === 'ro' ? 'ro' : 'en';
@@ -170,7 +170,7 @@ async function loadSpecs() {
   };
   const out = h('div', { id: 'spec-out' });
   async function preview() {
-    clear(out).append(h('p', { class: 'muted' }, t('rep.loading')));
+    clear(out).append(loadingPanel(t('rep.loading')));
     try { drawSpec(out, await exportRun(spec.id, p), lang); } catch (e) { clear(out).append(h('p', { class: 'error' }, e.message)); }
   }
   clear(host).append(
@@ -205,7 +205,7 @@ function drawSpec(host, r, lang) {
 // Art. 12: 20 patients per examination and device, February and March, due 15 April.
 async function loadArt12() {
   const host = document.getElementById('art12');
-  clear(host).append(h('p', { class: 'muted' }, t('rep.loading')));
+  clear(host).append(loadingPanel(t('rep.loading')));
   let r;
   try { r = await art12Report({ year: state.year }); } catch (e) { clear(host).append(h('p', { class: 'error' }, e.message)); return; }
   clear(host).append(h('p', { class: 'muted small' }, t('rep.art12.window').replace('{from}', r.window[0]).replace('{to}', r.window[1]).replace('{n}', r.per_sheet)));
@@ -222,7 +222,7 @@ async function loadArt12() {
 
 async function loadTrend() {
   const host = document.getElementById('trend');
-  clear(host).append(h('p', { class: 'muted' }, t('rep.loading')));
+  clear(host).append(loadingPanel(t('rep.loading')));
   let r;
   try { r = await drlTrend({ year: state.year, quarter: state.quarter }); } catch (e) { clear(host).append(h('p', { class: 'error' }, e.message)); return; }
   const cell = (x, u) => {
@@ -243,7 +243,7 @@ async function loadTrend() {
 
 async function loadOperators() {
   const host = document.getElementById('operators');
-  clear(host).append(h('p', { class: 'muted' }, t('rep.loading')));
+  clear(host).append(loadingPanel(t('rep.loading')));
   let r;
   try { r = await operatorReport({ year: state.year, quarter: state.quarter }); } catch (e) { clear(host).append(h('p', { class: 'error' }, e.message)); return; }
   const pct = (x) => `${num(x * 100, 0)} %`;
@@ -279,7 +279,7 @@ async function loadOperators() {
 
 async function loadGrid() {
   const host = document.getElementById('grid');
-  clear(host).append(h('p', { class: 'muted' }, t('rep.loading')));
+  clear(host).append(loadingPanel(t('rep.loading')));
   let r;
   try { r = await gridReport({ year: state.year, quarter: state.quarter, estimated: state.estimated }); } catch (e) { clear(host).append(h('p', { class: 'error' }, e.message)); return; }
   const tone = { below: 'ok', above: 'warn', well_above: 'alert', insufficient: '' };
@@ -364,7 +364,7 @@ async function loadPlan() {
 async function load() {
   loadPlan();
   const host = document.getElementById('rep');
-  clear(host).append(h('p', { class: 'muted' }, t('rep.loading')));
+  clear(host).append(loadingPanel(t('rep.loading')));
   let r;
   try {
     r = await inspReport({ year: state.year, quarter: state.quarter, q: 'origin:local' });
