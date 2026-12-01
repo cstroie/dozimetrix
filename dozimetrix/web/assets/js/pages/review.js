@@ -4,7 +4,7 @@
 
 import '../components/dx-shell.js';
 import { adminTabs } from '../components/admin-tabs.js';
-import { h, clear, section, toast } from '../core/dom.js';
+import { h, clear, loading, section, toast } from '../core/dom.js';
 import { num } from '../core/format.js';
 import { classificationSummary, unclassified, mappings, codes, decideMapping } from '../core/api.js';
 
@@ -68,7 +68,7 @@ async function render() {
 
 async function loadTodo() {
   const table = document.getElementById('todo');
-  clear(table).append(h('tbody', {}, h('tr', {}, h('td', {}, 'Loading…'))));
+  clear(table).append(h('tbody', {}, h('tr', {}, h('td', { colspan: 99 }, loading()))));
   const fam = family;
   const [items, list] = await Promise.all([unclassified(fam, 100), codeList(fam)]);
   if (fam !== family) return;

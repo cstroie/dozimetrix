@@ -3,7 +3,7 @@
 // and who acknowledged are kept on the alert and in the audit log.
 
 import '../components/dx-shell.js';
-import { h, clear, append, toast } from '../core/dom.js';
+import { h, clear, loading, append, toast } from '../core/dom.js';
 import { num, smart, dap, dapUnit, mgy } from '../core/format.js';
 import { alertList, alertStudies, alertSummary, ackAlerts, studyHref, modalities, openIncident } from '../core/api.js';
 import { prefs } from '../core/prefs.js';
@@ -54,7 +54,7 @@ function select(label, key, options) {
 // The patient's studies behind a repeat / cumulative alert, as a sub-row under the alert.
 async function toggleStudies(tr, a) {
   if (tr.nextElementSibling?.classList.contains('exposures')) { tr.nextElementSibling.remove(); return; }
-  const cell = h('td', { colspan: 7 }, h('span', { class: 'muted small' }, 'Loading…'));
+  const cell = h('td', { colspan: 7 }, loading());
   const sub = h('tr', { class: 'exposures' }, cell);
   tr.after(sub);
   try {

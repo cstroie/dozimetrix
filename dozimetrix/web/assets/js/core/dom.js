@@ -70,6 +70,19 @@ export function panel(title, { sub = null, actions = null, id = null, cls = '' }
     h('header', { class: 'panel-head' }, headGroup(title, sub, 2, id), h('span', { class: 'spacer' }), actions), ...body);
 }
 
+/**
+ * The busy state, placed where the data will appear: a spinner and a short line, announced
+ * politely to screen readers. `loadingPanel()` is the same inside an empty card, for a page
+ * or block whose whole content is still on its way, so the layout does not jump when it lands.
+ */
+export function loading(text = 'Loading…', { cls = '' } = {}) {
+  return h('div', { class: `loading ${cls}`.trim(), role: 'status', 'aria-live': 'polite' },
+    h('span', { class: 'spinner', 'aria-hidden': 'true' }), h('span', {}, text));
+}
+export function loadingPanel(text) {
+  return h('section', { class: 'panel loading-panel', 'aria-busy': 'true' }, loading(text));
+}
+
 export function clear(el) {
   while (el.firstChild) el.firstChild.remove();
   return el;

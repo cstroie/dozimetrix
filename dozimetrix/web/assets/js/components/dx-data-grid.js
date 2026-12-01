@@ -57,8 +57,8 @@ class DtDataGrid extends HTMLElement {
       h('div', { class: 'panel-head' }, h('span', { class: 'count-line' }, this.countEl, h('span', { class: 'muted' }, this.getAttribute('noun') || '')),
         h('span', { class: 'spacer' }), h('span', { class: 'menu-wrap' }, colBtn, this.colMenu), this.densitySeg, actions),
       h('div', { class: 'grid-scroll' }, this.table, this.status),
-      h('div', { class: 'grid-foot' }, this.pageInfo, h('span', { class: 'spacer' }), h('span', { class: 'muted' }, t('studies.keys')),
-        this.prevBtn, this.pageNo, this.nextBtn));
+      h('div', { class: 'grid-foot' }, this.pageInfo, h('span', { class: 'spacer' }), h('span', { class: 'muted keys-hint' }, t('studies.keys')),
+        h('span', { class: 'pager' }, this.prevBtn, this.pageNo, this.nextBtn)));
   }
 
   setDensity(d) {

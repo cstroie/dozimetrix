@@ -6,7 +6,7 @@
 import '../components/dx-shell.js';
 import '../components/dx-query-bar.js';
 import '../components/dx-data-grid.js';
-import { h, toast, panelHead } from '../core/dom.js';
+import { h, toast, loading, panelHead } from '../core/dom.js';
 import { confirmDialog, promptDialog } from '../core/confirm.js';
 import { t } from '../core/i18n.js';
 import { num, smart, dap, dapUnit, mmss, dateTime, patientSummary } from '../core/format.js';
@@ -412,7 +412,7 @@ const eventCache = new Map();
 function ctEvents(s) {
   const ref = s.id ?? s.accession;
   const grid = h('div', { class: 'evb', role: 'table', 'aria-label': t('overview.events') },
-    h('span', { class: 'muted', style: { 'grid-column': '1 / -1' } }, t('state.loading')));
+    loading(t('state.loading'), { cls: 'span-all' }));
   if (!eventCache.has(ref)) eventCache.set(ref, study(ref).then((d) => d.events || []));
   eventCache.get(ref).then((events) => {
     const rows = events.filter((e) => e.dlp != null || e.ctdivol != null);

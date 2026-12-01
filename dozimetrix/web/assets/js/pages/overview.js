@@ -1,7 +1,7 @@
 // Overview: studies per modality, alert queue, device feed health, exam lookup.
 
 import '../components/dx-shell.js';
-import { h, append, clear, toast, panelHead, pageHead } from '../core/dom.js';
+import { h, append, loading, clear, toast, panelHead, pageHead } from '../core/dom.js';
 import { t } from '../core/i18n.js';
 import { num, ago, dateTime } from '../core/format.js';
 import { live } from '../core/live.js';
@@ -104,7 +104,7 @@ function feedHealth(feeds, now) {
 }
 
 // background services (live): redrawn in place by the `services` topic
-const servicesBody = h('div', { class: 'services' }, h('p', { class: 'muted', style: { padding: '0 12px 10px' } }, t('state.loading')));
+const servicesBody = h('div', { class: 'services' }, loading(t('state.loading')));
 const SVC_TAG = { ok: ['ok', 'running'], warn: ['warn', 'check'], alert: ['alert', 'down'], idle: ['', 'idle'] };
 
 function sinceText(at) {

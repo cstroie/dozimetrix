@@ -5,7 +5,7 @@
 
 import '../components/dx-shell.js';
 import { registerTabs } from '../components/admin-tabs.js';
-import { h, clear, section, toast, pageHead } from '../core/dom.js';
+import { h, clear, loadingPanel, section, toast, pageHead } from '../core/dom.js';
 import { promptDialog } from '../core/confirm.js';
 import { isAdmin, incidents, incident, openIncident, updateIncident } from '../core/api.js';
 import { dataTable, kpiRow, tag, when, field } from '../core/tables.js';
@@ -29,7 +29,7 @@ function newForm() {
 }
 
 async function loadList() {
-  clear(list).append(h('p', { class: 'muted' }, 'Loading…'));
+  clear(list).append(loadingPanel());
   let r;
   try { r = await incidents(status); } catch (e) { clear(list).append(h('p', { class: 'error' }, e.message)); return; }
   clear(list).append(

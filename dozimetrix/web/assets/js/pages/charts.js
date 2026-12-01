@@ -8,7 +8,7 @@ import '../components/dx-shell.js';
 import '../components/dx-query-bar.js';
 import '../components/dx-chart.js';
 import { baseOption } from '../components/dx-chart.js';
-import { h, clear, toast, esc } from '../core/dom.js';
+import { h, clear, loading, toast, esc } from '../core/dom.js';
 import { splitModality, retab, panelWarnings, groupsOfModalities } from '../core/query.js';
 import { t } from '../core/i18n.js';
 import { num, smart, dapUnit, DAP_UNITS } from '../core/format.js';
@@ -311,7 +311,7 @@ function buildDots(cfg) {
       legend: { ...base.legend, data: devIds.map((d) => devices[deviceIndex(d)]?.display_name) },
       grid: { left: 8, right: 24, top: 34, bottom: 40, containLabel: true },
       tooltip: { ...base.tooltip, trigger: 'item', formatter: (p) => `${esc(p.seriesName)}<br>${smart(p.value[2])} ${esc(metric.unit)} · ${num(p.value[0])}% of DRL${p.value[3] ? ` (${esc(p.value[3])})` : ''}` },
-      xAxis: { type: 'value', min: 0, max: 200, name: `% of applicable DRL (${metric.label}, exam + age/weight group)`, nameLocation: 'middle', nameGap: 24, ...base._axis, axisLine: { ...base._axis.axisLine, onZero: false } },
+      xAxis: { type: 'value', min: 0, max: 200, name: `% of applicable DRL (${metric.label})`, nameLocation: 'middle', nameGap: 24, ...base._axis, axisLine: { ...base._axis.axisLine, onZero: false } },
       yAxis: [
         { type: 'value', min: -0.5, max: protos.length - 0.5, inverse: true, show: false },
         { type: 'category', data: protos, inverse: true, position: 'left', ...base._axis, axisTick: { show: false }, splitLine: { show: false },
@@ -564,12 +564,12 @@ function renderPanel(cfg, index) {
     h('button', { class: 'grip', type: 'button', draggable: 'true', 'aria-label': 'Drag to move panel', title: 'Drag to move',
       ondragstart: (e) => { e.dataTransfer.setData('text/plain', String(index)); panel.classList.add('dragging'); },
       ondragend: () => panel.classList.remove('dragging') }, '⋮⋮'),
-    h('h3', {}, server ? TYPES[cfg.type] : `${g.label} · ${built?.title || TYPES[cfg.type]}`), h('span', { class: 'spacer' }),
+    h('h3', {}, server ? TYPES[cfg.type] : `${g.label} · ${built?.title || TYPES[cfg.type]}`), h('span', { class: 'ws-tools' },
     h('button', { class: 'btn xs', type: 'button', 'aria-label': 'Move panel earlier', title: 'Move earlier', disabled: index === 0, onclick: () => move(index, index - 1) }, '←'),
     h('button', { class: 'btn xs', type: 'button', 'aria-label': 'Move panel later', title: 'Move later', disabled: index === ws.panels.length - 1, onclick: () => move(index, index + 1) }, '→'),
     h('button', { class: 'btn xs', type: 'button', onclick: () => chart.downloadPNG(slug(built?.title)) }, 'PNG'),
     h('button', { class: 'btn xs', type: 'button', onclick: () => chart.downloadCSV(slug(built?.title)) }, 'CSV'),
-    h('button', { class: 'btn xs', type: 'button', 'aria-label': 'Remove panel', title: 'Remove panel', onclick: () => { ws.panels.splice(index, 1); saveWs(); renderAll(); } }, '×')),
+    h('button', { class: 'btn xs', type: 'button', 'aria-label': 'Remove panel', title: 'Remove panel', onclick: () => { ws.panels.splice(index, 1); saveWs(); renderAll(); } }, '×'))),
   h('div', { class: 'ws-opts' }, opts),
   server ? h('div', { class: 'ws-body' }, chart, h('div', { class: 'srv-summary' }))
     : h('div', { class: 'ws-body' }, built ? chart : h('p', { class: 'muted' },
@@ -581,15 +581,18 @@ function renderPanel(cfg, index) {
   }
   if (server) {
     const head = panel.querySelector('h3');
-    head.textContent = 'Loading…';
+    const busy = loading();
+    busy.classList.add('overlay');
+    panel.querySelector('.ws-body').append(busy);
     buildServer(cfg, curQ()).then((b) => {
+      busy.remove();
       head.textContent = b.title;
       if (b.height) chart.setAttribute('height', b.height);
       chart.csv = b.csv;
       chart.draw(b.option);
       if (b.mountControls) b.mountControls(panel.querySelector('.ws-opts'), update);
       panel.querySelector('.srv-summary').replaceChildren(serverSummary(b.summary, b.unit) || '');
-    }).catch((err) => { head.textContent = TYPES[cfg.type]; chart.replaceWith(h('p', { class: 'error' }, err.message)); });
+    }).catch((err) => { busy.remove(); head.textContent = TYPES[cfg.type]; chart.replaceWith(h('p', { class: 'error' }, err.message)); });
   }
   return panel;
 }

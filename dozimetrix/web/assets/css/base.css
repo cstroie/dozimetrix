@@ -87,7 +87,13 @@ kbd { font: var(--fs-xs) var(--font-mono); border: 1px solid var(--line-2); bord
   .rail { order: 2; flex: 1 1 100%; flex-direction: row; justify-content: space-around; position: sticky; bottom: 0; z-index: 30; background: var(--panel); border-right: 0; border-top: 1px solid var(--line); padding: 4px 0 calc(4px + env(safe-area-inset-bottom)); }
   .rail .logo { display: none; }
   .rail a[aria-current="page"]::before { display: none; }
-  .content { order: 1; }
+  .content { order: 1; flex: 1 0 auto; }
+}
+/* a column on a phone: with a wrapping row, a short page split the spare height between the
+   content line and the bottom bar's line (align-content: stretch), so the bar grew tall */
+@media (max-width: 575.98px) {
+  .shell { flex-direction: column; flex-wrap: nowrap; }
+  .rail { flex: none; }
 }
 
 /* ---------- primitives ---------- */
@@ -132,7 +138,7 @@ kbd { font: var(--fs-xs) var(--font-mono); border: 1px solid var(--line-2); bord
 
 .input { height: 30px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--bg); color: var(--text); }
 .input.mono { font-family: var(--font-mono); }
-select.input { padding: 0 4px; }
+select.input { padding: 0 4px; max-width: 100%; text-overflow: ellipsis; }
 .field { display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-xs); color: var(--muted); }
 
 .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
