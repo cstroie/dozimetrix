@@ -5,7 +5,7 @@
 
 import '../components/dx-shell.js';
 import { doseTabs } from '../components/admin-tabs.js';
-import { h, clear, section } from '../core/dom.js';
+import { h, clear, loadingPanel, section } from '../core/dom.js';
 import { num } from '../core/format.js';
 import { codes, protocolsCompare } from '../core/api.js';
 
@@ -60,7 +60,7 @@ function table(rows, byDevice) {
 
 async function run() {
   const host = document.getElementById('result');
-  clear(host).append(h('p', { class: 'muted' }, 'Computing…'));
+  clear(host).append(loadingPanel('Computing…'));
   let r;
   try { r = await protocolsCompare(state); } catch (e) { clear(host).append(h('p', { class: 'error' }, e.message)); return; }
   const groups = new Map();

@@ -9,7 +9,7 @@ import { indicationRow } from '../components/indication.js';
 import '../components/dx-data-grid.js';
 import '../components/dx-chart.js';
 import { baseOption } from '../components/dx-chart.js';
-import { h, toast, esc, panelHead, pageHead } from '../core/dom.js';
+import { h, toast, loading, esc, panelHead, pageHead } from '../core/dom.js';
 import { hisPanel, weightNote } from '../components/his-panel.js';
 import { t } from '../core/i18n.js';
 import { num, dap, dapUnit, mgy, mmss, clock, DAP_UNITS } from '../core/format.js';
@@ -294,7 +294,7 @@ async function render() {
 
 /** Skin dose map (model estimate): the body surface unfolded around the body axis. */
 function skinPanel(s) {
-  const host = h('div', { class: 'panel-body' }, h('p', { class: 'muted' }, 'Computing the estimate…'));
+  const host = h('div', { class: 'panel-body' }, loading('Computing the estimate…'));
   const panel = h('section', { class: 'panel', 'aria-labelledby': 'h-sk' },
     panelHead(t('study.skin'), { id: 'h-sk' }, h('span', { class: 'tag warn' }, 'estimate')), host);
   if (isSample) { host.replaceChildren(h('p', { class: 'muted' }, 'The skin dose map needs the server.')); return panel; }

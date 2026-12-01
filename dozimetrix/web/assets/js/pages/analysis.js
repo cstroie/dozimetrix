@@ -5,7 +5,7 @@
 // shows its tables with a CSV download. Read-only; the explanations are the reports' own.
 
 import '../components/dx-shell.js';
-import { h, clear, section, pageHead } from '../core/dom.js';
+import { h, clear, loadingPanel, section, pageHead } from '../core/dom.js';
 import { num } from '../core/format.js';
 import { analysisReport, analysisUrl } from '../core/api.js';
 import { dataTable, kpiRow, tag, field } from '../core/tables.js';
@@ -119,7 +119,7 @@ async function run() {
   u.search = new URLSearchParams({ r: state.name, ...(state.q ? { q: state.q } : {}), ...(state.year ? { year: state.year, quarter: state.quarter } : {}), ...(state.change ? { change: state.change } : {}) }).toString();
   history.replaceState(null, '', u);
   if (def.form && !state.change) { clear(out).append(h('p', { class: 'muted' }, 'Choose the date of the change.')); return; }
-  clear(out).append(h('p', { class: 'muted' }, 'Computing…'));
+  clear(out).append(loadingPanel('Computing…'));
   let r;
   try { r = await analysisReport(state.name, params()); } catch (e) { clear(out).append(h('p', { class: 'error' }, e.message)); return; }
   clear(out).append(

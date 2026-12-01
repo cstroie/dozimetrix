@@ -6,7 +6,7 @@ import { confirmDialog } from '../core/confirm.js';
 import '../components/dx-shell.js';
 import '../components/dx-query-bar.js';
 import { adminTabs } from '../components/admin-tabs.js';
-import { h, clear, section, toast } from '../core/dom.js';
+import { h, clear, loadingPanel, section, toast } from '../core/dom.js';
 import { num, smart, shown, shownUnit } from '../core/format.js';
 import { localDrlPropose, adoptLocalDrl, deleteDrlSet, localDrlReview, localDrlReviewUrl, drlSets } from '../core/api.js';
 
@@ -63,7 +63,7 @@ async function render() {
 
 async function propose() {
   const host = document.getElementById('proposal');
-  clear(host).append(h('p', { class: 'muted' }, 'Computing…'));
+  clear(host).append(loadingPanel('Computing…'));
   let r;
   try { r = await localDrlPropose(state); } catch (e) { clear(host).append(h('p', { class: 'error' }, e.message)); return; }
   const rows = r.rows;
@@ -132,7 +132,7 @@ async function loadSets() {
 async function review(set) {
   const host = document.getElementById('review');
   const run = async () => {
-    out.replaceChildren(h('p', { class: 'muted' }, 'Computing…'));
+    out.replaceChildren(loadingPanel('Computing…'));
     const params = { set: set.key, q: state.q, start: state.start, end: state.end, min_n: state.min_n };
     let r;
     try { r = await localDrlReview(params); } catch (e) { out.replaceChildren(h('p', { class: 'error' }, e.message)); return; }

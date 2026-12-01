@@ -5,7 +5,7 @@
 
 import { confirmDialog } from '../core/confirm.js';
 import '../components/dx-shell.js';
-import { h, clear, section, toast } from '../core/dom.js';
+import { h, clear, loadingPanel, section, toast } from '../core/dom.js';
 import { num, shown, shownUnit } from '../core/format.js';
 import { uploadSurvey, surveyUploads, deleteSurveyUpload, nameInstitution, surveyNational, surveyNationalUrl } from '../core/api.js';
 
@@ -73,7 +73,7 @@ function statsBar() {
 
 async function loadNational() {
   const host = document.getElementById('national');
-  clear(host).append(h('p', { class: 'muted' }, 'Computing…'));
+  clear(host).append(loadingPanel('Computing…'));
   let r;
   try { r = await surveyNational(state); } catch (e) { clear(host).append(h('p', { class: 'error' }, e.message)); return; }
   const tag = (s) => (s ? h('span', { class: `tag ${TONE[s]}` }, s.replace('_', ' ')) : '');
