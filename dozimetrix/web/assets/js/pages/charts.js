@@ -8,7 +8,7 @@ import '../components/dx-shell.js';
 import '../components/dx-query-bar.js';
 import '../components/dx-chart.js';
 import { baseOption } from '../components/dx-chart.js';
-import { h, clear, loading, toast, esc } from '../core/dom.js';
+import { h, clear, loading, loadingPanel, toast, esc } from '../core/dom.js';
 import { splitModality, retab, panelWarnings, groupsOfModalities } from '../core/query.js';
 import { t } from '../core/i18n.js';
 import { num, smart, dapUnit, DAP_UNITS } from '../core/format.js';
@@ -638,6 +638,10 @@ async function loadRows() {
   // one request per modality group the browser panels use
   const groups = [...new Set(ws.panels.filter((p) => !(p.type in SERVER_TYPES)).map(groupOf))];
   for (const k of Object.keys(rowsBy)) delete rowsBy[k];
+  // busy where the charts will be: over each panel already drawn, or one card while there are none
+  const bodies = gridHost.querySelectorAll('.ws-panel .ws-body');
+  if (bodies.length) bodies.forEach((b) => b.append(loading(undefined, { cls: 'overlay' })));
+  else clear(gridHost).append(h('div', { class: 'span-all' }, loadingPanel()));
   const got = await Promise.all(groups.map((k) => groupRows(k, curQ()).catch(() => [])));
   groups.forEach((k, i) => { rowsBy[k] = got[i].map(toShown); });
   renderAll();
@@ -695,6 +699,7 @@ async function syncWorkspaces() {
 }
 
 async function init() {
+  page.replaceChildren(loadingPanel());  // workspaces and devices come first; the page is not blank meanwhile
   await syncWorkspaces().catch(() => {});  // the server copy is a convenience: the page works without it
   let user;
   [devices, drlSet, shared, user] = await Promise.all([physicalDevices(), drl(),
