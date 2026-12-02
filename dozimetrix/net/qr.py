@@ -296,19 +296,15 @@ def sample_images(sops: list[str], k: int = CTDI_SAMPLES) -> list[str]:
     return [sops[i] for i in picks]
 
 
-def image_values(node: Node, study_uid: str, series_uid: str, sops: list[str]) -> list[dict]:
-    """Z position (mm), CTDIvol and acquisition time of some images of a series, fetched
-    into memory (not the spool) over one association, in the order given."""
-    got: dict[str, dict] = {}
+def fetch_images(node: Node, study_uid: str, series_uid: str, sops: list[str]) -> list:
+    """Some images of a series, fetched into memory (not the spool) over one association,
+    in the order given (the ones the PACS did not deliver left out)."""
+    got: dict[str, object] = {}
 
     def on_store(event) -> int:
         ds = event.dataset
-        pos = ds.get("ImagePositionPatient")
-        z = float(pos[2]) if pos is not None and len(pos) == 3 else None
-        ctdivol = ds.get("CTDIvol")
-        got[str(event.request.AffectedSOPInstanceUID)] = {
-            "z": z, "ctdivol": float(ctdivol) if ctdivol not in (None, "") else None,
-            "time": str(ds.get("AcquisitionTime") or "") or None}
+        ds.file_meta = event.file_meta
+        got[str(event.request.AffectedSOPInstanceUID)] = ds
         return 0x0000
 
     ae, roles = _get_ae(node)
@@ -316,15 +312,34 @@ def image_values(node: Node, study_uid: str, series_uid: str, sops: list[str]) -
                          evt_handlers=[(evt.EVT_C_STORE, on_store)])
     if not assoc.is_established:
         raise ConnectionError("C-GET association refused")
+    done = False
     try:
         for sop in sops:
             q = Dataset()
             _level(q, study_uid, series_uid, {series_uid: sop})
             for _status, _ident in assoc.send_c_get(q, GET):
                 pass
+        done = True
     finally:
-        assoc.release()
+        if done:
+            assoc.release()
+        else:  # interrupted (e.g. a deadline): do not wait on a stalled PACS
+            assoc.abort()
     return [got[s] for s in sops if s in got]
+
+
+def values_of(ds) -> dict:
+    """Z position (mm), CTDIvol and acquisition time of one image."""
+    pos = ds.get("ImagePositionPatient")
+    z = float(pos[2]) if pos is not None and len(pos) == 3 else None
+    ctdivol = ds.get("CTDIvol")
+    return {"z": z, "ctdivol": float(ctdivol) if ctdivol not in (None, "") else None,
+            "time": str(ds.get("AcquisitionTime") or "") or None}
+
+
+def image_values(node: Node, study_uid: str, series_uid: str, sops: list[str]) -> list[dict]:
+    """``values_of`` some images of a series, fetched into memory."""
+    return [values_of(ds) for ds in fetch_images(node, study_uid, series_uid, sops)]
 
 
 # ---------------------------------------------------------------------------- C-GET

@@ -1260,6 +1260,32 @@ def _cmd_receive(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_ct_regroup(args: argparse.Namespace) -> int:
+    import datetime as dt
+
+    from . import regroup
+    from .db.session import make_engine, make_sessionmaker
+    from .net import qr
+
+    s = load_settings()
+    if not (s.pacs_host and s.pacs_aet):
+        print("no PACS configured ([pacs] host and aet)")
+        return 2
+    maker = make_sessionmaker(make_engine(args.url or s.database_url))
+    node = qr.Node(s.pacs_host, s.pacs_port, s.pacs_aet, s.dicom_aet)
+    start = dt.date.fromisoformat(args.date_from)
+    end = dt.date.fromisoformat(args.date_to) if args.date_to else dt.date.today()
+    if args.validate:
+        summary = regroup.validate(maker, node, start, end, args.validate)
+    else:
+        summary = regroup.dry_run(maker, node, start, end)
+    if args.csv:
+        regroup.write_csv(summary, args.csv)
+        print(f"written {args.csv}")
+    print(summary.line())
+    return 0
+
+
 def _cmd_qr(args: argparse.Namespace) -> int:
     import datetime as dt
     import logging
@@ -1760,6 +1786,17 @@ def build_parser() -> argparse.ArgumentParser:
                         "(default [qr] interval, 720)")
     q.add_argument("--url")
     q.set_defaults(func=_cmd_qr)
+
+    rg = sub.add_parser("ct-regroup", help="CT studies estimated from image headers: read the "
+                        "headers again and show how the reconstructions of one scan regroup "
+                        "(dry run: writes nothing to the database)")
+    rg.add_argument("--from", dest="date_from", required=True, help="first study date")
+    rg.add_argument("--to", dest="date_to", help="last study date (default today)")
+    rg.add_argument("--validate", type=int, metavar="N",
+                    help="instead: N studies WITH a dose report, header estimate vs report")
+    rg.add_argument("--csv", help="write one row per study to this file")
+    rg.add_argument("--url")
+    rg.set_defaults(func=_cmd_ct_regroup)
 
     i = sub.add_parser("info", help="show configuration")
     i.set_defaults(func=_cmd_info)
