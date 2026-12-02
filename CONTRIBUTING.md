@@ -29,7 +29,12 @@ cd dozimetrix/web/tests && node --test modules.test.mjs query.test.mjs modscope.
 
 Versions are pinned in `uv.lock`. `exclude-newer` in `pyproject.toml` holds new releases back for
 30 days; move it forward once a month (to today minus 30 days), run `uv lock --upgrade`, the tests
-and `uv run python tools/licenses.py`, and commit the three files together.
+and `uv run python tools/licenses.py`, regenerate `requirements.lock` (what `install.sh` and plain
+pip installs use, with hashes; CI checks it matches):
+
+    uv export --locked --no-dev --no-emit-project --extra ocr --no-header -q -o requirements.lock
+
+and commit the four files together. Do the same after any other change to `uv.lock`.
 
 A security fix that cannot wait 30 days: exempt that one package in `pyproject.toml`, under
 `[tool.uv]`, e.g. `exclude-newer-package = { cryptography = "2026-12-01T00:00:00Z" }`, then

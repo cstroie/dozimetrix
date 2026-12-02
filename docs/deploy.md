@@ -28,7 +28,8 @@ git checkout in `/opt/dozimetrix` (Dozimetrix is not published on PyPI):
 
 ```sh
 git clone https://github.com/cstroie/dozimetrix.git /opt/dozimetrix && cd /opt/dozimetrix
-python3.12 -m venv .venv && .venv/bin/pip install -e .   # a Python outside /home
+python3.12 -m venv .venv && .venv/bin/pip install --require-hashes -r requirements.lock \
+  && .venv/bin/pip install --no-deps -e .   # the locked versions; a Python outside /home
 sudo install -m 0640 -o root -g dozimetrix deploy/dozimetrix.toml.example /etc/dozimetrix/dozimetrix.toml   # edit it
 D="sudo -u dozimetrix /opt/dozimetrix/.venv/bin/dozimetrix --config /etc/dozimetrix/dozimetrix.toml"
 $D migrate && $D seed

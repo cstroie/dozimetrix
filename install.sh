@@ -366,10 +366,12 @@ if [[ -e "$APP_HOME/.venv" ]]; then
 fi
 [[ -x "$APP_HOME/.venv/bin/python" ]] || run "${AS_OWNER[@]}" "$PY" -m venv "$APP_HOME/.venv"
 run "${AS_OWNER[@]}" "$APP_HOME/.venv/bin/pip" install -q --upgrade pip
+# exactly the versions (and hashes) of uv.lock, exported to requirements.lock; then the app alone
+run "${AS_OWNER[@]}" "$APP_HOME/.venv/bin/pip" install -q --require-hashes -r "$SRC/requirements.lock"
 if (( EDITABLE )); then
-    run "${AS_OWNER[@]}" "$APP_HOME/.venv/bin/pip" install -q --upgrade -e "${SRC}${PIP_EXTRA}"
+    run "${AS_OWNER[@]}" "$APP_HOME/.venv/bin/pip" install -q --no-deps -e "${SRC}${PIP_EXTRA}"
 else
-    run $SUDO "$APP_HOME/.venv/bin/pip" install -q --upgrade "${SRC}${PIP_EXTRA}"
+    run $SUDO "$APP_HOME/.venv/bin/pip" install -q --no-deps "${SRC}${PIP_EXTRA}"
     # the unit files and the backup scripts expect $APP_HOME/deploy
     run $SUDO rm -rf "$APP_HOME/deploy"
     run $SUDO cp -r "$SRC/deploy" "$APP_HOME/deploy"

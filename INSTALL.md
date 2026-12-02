@@ -82,7 +82,7 @@ configuration, the secret and the database are kept. By hand it is:
 
 ```sh
 cd /opt/dozimetrix && git pull
-.venv/bin/pip install -e .            # only when pyproject.toml's dependencies changed
+.venv/bin/pip install --require-hashes -r requirements.lock   # when requirements.lock changed
 sudo -u dozimetrix .venv/bin/dozimetrix --config /etc/dozimetrix/dozimetrix.toml migrate
 sudo -u dozimetrix .venv/bin/dozimetrix --config /etc/dozimetrix/dozimetrix.toml seed
 sudo systemctl restart dozimetrix-web dozimetrix-receive      # and dozimetrix-qr / -his if used
@@ -188,7 +188,8 @@ sudo install -d -m 0750 -o root -g dozimetrix /etc/dozimetrix
 sudo install -d -m 0700 -o dozimetrix -g dozimetrix /var/lib/dozimetrix /var/lib/dozimetrix/spool
 sudo install -d -o "$USER" -g "$USER" /opt/dozimetrix
 git clone https://github.com/cstroie/dozimetrix.git /opt/dozimetrix && cd /opt/dozimetrix
-python3.12 -m venv .venv && .venv/bin/pip install -e .   # as yourself; python3.12 outside /home
+python3.12 -m venv .venv && .venv/bin/pip install --require-hashes -r requirements.lock \
+  && .venv/bin/pip install --no-deps -e .   # as yourself; python3.12 outside /home
 ```
 ```sql
 CREATE DATABASE dozimetrix CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

@@ -25,6 +25,8 @@ jobs:
         run: uv sync --locked --extra dev --extra ocr
       - name: Run ruff
         run: uv run ruff check .
+      - name: Check requirements.lock matches uv.lock
+        run: uv export --locked --no-dev --no-emit-project --extra ocr --no-header -q | diff requirements.lock -
       - name: Check THIRD_PARTY_LICENSES.md is current
         run: uv run python tools/licenses.py --check
       - name: Run pytest (with coverage)
