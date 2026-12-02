@@ -79,6 +79,14 @@ def _s(v, n: int = 255) -> str | None:
     return v[:n] or None
 
 
+def _multi(v) -> list:
+    """A DICOM value as a list, whether it holds one value, several or none."""
+    if v is None:
+        return []
+    v = getattr(v, "value", v)
+    return list(v) if isinstance(v, (list, tuple)) or type(v).__name__ == "MultiValue" else [v]
+
+
 def _f(v) -> float | None:
     try:
         if v is None or v == "":
@@ -88,6 +96,11 @@ def _f(v) -> float | None:
         return float(v)
     except (TypeError, ValueError):
         return None
+
+
+def _i(v) -> int | None:
+    f = _f(v)
+    return int(f) if f is not None and f == int(f) else None
 
 
 def _dgy_to_mgy(v) -> float | None:
@@ -640,6 +653,38 @@ def mark_series_last_z(ds, z: float) -> None:
     ds.private_block(PRIVATE_GROUP, PRIVATE_CREATOR, create=True).add_new(0x02, "DS", f"{z:.4f}")
 
 
+def _private(ds, element: int):
+    try:
+        v = ds.private_block(PRIVATE_GROUP, PRIVATE_CREATOR)[element].value
+        return v if v not in (None, "") else None
+    except (KeyError, ValueError, TypeError):
+        return None
+
+
+def series_last_ctdivol(ds) -> float | None:
+    """CTDIvol of the series' last image, when Q/R recorded it (private tag): with tube
+    current modulation every image carries its own, so one image is not the series'."""
+    return _f(_private(ds, 0x03))
+
+
+def series_last_time(ds) -> str | None:
+    """Acquisition time (DICOM TM) of the series' last image, when Q/R recorded it."""
+    v = _private(ds, 0x04)
+    return str(v) if v else None
+
+
+def mark_series_last(ds, z: float | None = None, ctdivol: float | None = None,
+                     time: str | None = None) -> None:
+    """Record what the series' last image says, on its first image (the one the parser reads)."""
+    block = ds.private_block(PRIVATE_GROUP, PRIVATE_CREATOR, create=True)
+    if z is not None:
+        block.add_new(0x02, "DS", f"{z:.4f}")
+    if ctdivol is not None:
+        block.add_new(0x03, "DS", f"{ctdivol:.6g}")
+    if time:
+        block.add_new(0x04, "TM", str(time))
+
+
 def _image_z(ds) -> float | None:
     pos = ds.get("ImagePositionPatient")
     try:
@@ -653,6 +698,55 @@ def _image_z(ds) -> float | None:
 # Aquilion PRIME cardiac CTA against the console's own DLP (237 mm irradiated for 209 mm
 # reconstructed with a 40 mm beam: 0.7 x collimation); to be refitted on more studies.
 OVERRANGE_PER_COLLIMATION = 0.7
+
+
+def ct_estimate(members: list[dict], collimation: float | None, spiral: bool) -> dict:
+    """CTDIvol, scan length and DLP of one irradiation from its reconstructions.
+
+    Each member is one reconstructed series: ``z`` (first and last image position, mm),
+    ``thickness_mm`` and ``ctdivol`` (the CTDIvol samples its images gave). The length is
+    the union of the members' ranges (each image covers half a slice either side) plus the
+    helical overrange, counted once; the CTDIvol is the mean of all samples (with tube
+    current modulation the images of one scan differ). Members without a z range are
+    ignored for the length.
+    """
+    lo = hi = None
+    for m in members:
+        if not m.get("z"):
+            continue
+        half = abs(m.get("thickness_mm") or 0.0) / 2
+        a, b = min(m["z"]) - half, max(m["z"]) + half
+        lo, hi = (a, b) if lo is None else (min(lo, a), max(hi, b))
+    samples = [c for m in members for c in (m.get("ctdivol") or []) if c]
+    ctdivol = sum(samples) / len(samples) if samples else None
+    recon = hi - lo if lo is not None else None
+    over = OVERRANGE_PER_COLLIMATION * collimation if recon is not None and spiral \
+        and collimation else 0.0
+    length = recon + over if recon is not None else None
+    return {"ctdivol": ctdivol, "recon_length_mm": recon, "overrange_mm": over or None,
+            "scan_length_mm": length,
+            "dlp": ctdivol * length / 10 if ctdivol and length else None}
+
+
+def _seconds(t: str | None) -> float | None:
+    """A DICOM TM as seconds since midnight."""
+    m = re.fullmatch(r"(\d{2})(\d{2})?(\d{2}(?:\.\d+)?)?", (t or "").strip())
+    if not m:
+        return None
+    return int(m[1]) * 3600 + int(m[2] or 0) * 60 + float(m[3] or 0)
+
+
+def _time_range(first: dt.datetime | None, last: str | None) -> list[str] | None:
+    """First and last image acquisition times of a series, as ISO datetimes."""
+    if first is None:
+        return None
+    s = _seconds(last)
+    if s is None:
+        return [first.isoformat(), first.isoformat()]
+    end = dt.datetime.combine(first.date(), dt.time()) + dt.timedelta(seconds=s)
+    if end < first - dt.timedelta(hours=12):  # the scan crossed midnight
+        end += dt.timedelta(days=1)
+    return sorted([first.isoformat(), end.isoformat()])
 
 
 _NO_AGENT = {"", "NONE", "NO", "N", "NATIV", "NATIVE", "-", "0"}
@@ -690,16 +784,26 @@ def parse_ct_header(ds) -> ParsedObject | None:
     spacing = _f(ds.get("SpacingBetweenSlices")) or _f(ds.get("SliceThickness"))
     thickness = _f(ds.get("SliceThickness"))
     z0, z1 = _image_z(ds), series_last_z(ds)
-    method, recon, over = "count_x_thickness", None, 0.0
-    if z0 is not None and z1 is not None:
-        # the true z range of the reconstruction: first to last image position plus one
-        # slice (the series' image count x thickness is wrong when the images overlap)
-        recon = abs(z1 - z0) + (abs(thickness) if thickness else 0.0)
-        length, method = recon, "z_extent"
-    else:
-        length = n * abs(spacing) if n and spacing else None
     pitch = _f(ds.get("SpiralPitchFactor"))
     etype = _scan_type(ds, itype, pitch)
+    collimation = _f(ds.get("TotalCollimationWidth"))
+    # with tube current modulation each image has its own CTDIvol: the first and the last
+    # image (Q/R fetches both) give a mean, not one end of the scan
+    samples = [c for c in (ctdivol, series_last_ctdivol(ds)) if c]
+    member = {"series_uid": _s(ds.get("SeriesInstanceUID"), 64),
+              "kernel": _s(ds.get("ConvolutionKernel"), 64), "thickness_mm": thickness,
+              "z": [z0, z1] if z0 is not None and z1 is not None else None,
+              "ctdivol": samples}
+    if member["z"]:
+        # the true z range of the reconstruction: first to last image position plus one
+        # slice (the series' image count x thickness is wrong when the images overlap)
+        est = ct_estimate([member], collimation, etype == "spiral")
+        method, recon, over = "z_extent", est["recon_length_mm"], est["overrange_mm"] or 0.0
+        length, ctdivol = est["scan_length_mm"], est["ctdivol"]
+    else:
+        method, recon, over = "count_x_thickness", None, 0.0
+        length = n * abs(spacing) if n and spacing else None
+        ctdivol = sum(samples) / len(samples)
     seq = ds.get("CTDIPhantomTypeCodeSequence")
     phantom = None
     if seq:
@@ -709,10 +813,8 @@ def parse_ct_header(ds) -> ParsedObject | None:
     when = parse_dt(_s(ds.get("AcquisitionDateTime"))) or \
         _datetime(ds.get("AcquisitionDate"), ds.get("AcquisitionTime")) or study["study_datetime"]
     t = _f(ds.get("ExposureTime"))
-    collimation = _f(ds.get("TotalCollimationWidth"))
-    if method == "z_extent" and etype == "spiral" and collimation:
-        over = OVERRANGE_PER_COLLIMATION * collimation
-        length += over
+    ieu = sorted({str(u) for u in _multi(ds.get("IrradiationEventUID")) if str(u).strip()})
+    acq = ds.get("AcquisitionNumber")
     event = {
         "event_uid": _s(ds.get("SeriesInstanceUID"), 64), "event_datetime": when,
         "event_type": etype,
@@ -730,7 +832,15 @@ def parse_ct_header(ds) -> ParsedObject | None:
                        "dlp_estimated": length is not None,
                        "series_instances": n, "slice_spacing_mm": spacing,
                        "dlp_method": method, "recon_length_mm": recon,
-                       "overrange_mm": over or None},
+                       "overrange_mm": over or None,
+                       # what tells one irradiation from another (see ingest.merge)
+                       "irradiation_event_uids": ieu or None,
+                       "frame_of_reference_uid": _s(ds.get("FrameOfReferenceUID"), 64),
+                       "acquisition_number": _i(acq),
+                       "data_collection_diameter_mm": _f(ds.get("DataCollectionDiameter")),
+                       "z_range": sorted(member["z"]) if member["z"] else None,
+                       "acquisition_time_range": _time_range(when, series_last_time(ds)),
+                       "reconstructions": [member]},
     }
     return ParsedObject("ct_header", str(ds.SOPInstanceUID), str(ds.SOPClassUID),
                         study=study, patient=patient, device=device, events=[event])

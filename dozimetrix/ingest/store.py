@@ -244,8 +244,11 @@ class Store:
             self.session.add(Event(study_id=study.id, **ev))
         if plan.delete:
             self.stats["header_events_replaced"] += len(plan.delete)
-        if plan.update:
-            self.stats["header_estimates_improved"] += len(plan.update)
+        if len(plan.update) > plan.reconstructions_merged:
+            self.stats["header_estimates_improved"] += \
+                len(plan.update) - plan.reconstructions_merged
+        if plan.reconstructions_merged:
+            self.stats["reconstructions_merged"] += plan.reconstructions_merged
         if plan.duplicate_exposures:
             self.stats["duplicate_exposures"] += plan.duplicate_exposures
         added = len(plan.add)

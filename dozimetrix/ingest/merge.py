@@ -14,15 +14,23 @@ Image headers never override a dose report; a dose report replaces the header ev
 the study (except the radiopharmaceutical administrations of a PET/CT, which only headers
 carry, unless the report is a projection one); a better header estimate updates the old
 one in place.
+
+A CT scan reconstructed several times (soft tissue, lung, bone kernels; head and neck
+cut from one spiral) gives one series per reconstruction but a single irradiation: the
+header events of those series are folded into one (``same_irradiation``), else the dose
+would be counted once per reconstruction.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from .parse import ct_estimate
+
 # a CT header estimate replaces one ranked lower (same series)
 DLP_METHOD_RANK = {"count_x_thickness": 1, "z_extent": 2, "legacy_ge_nctdiw": 3}
 DEFAULT_DLP_METHOD = "count_x_thickness"  # header events stored before the method was noted
+Z_SLACK_MM = 1.0  # reconstructions of one scan that only adjoin in z
 UPGRADED_FIELDS = ("ctdivol", "dlp", "scan_length_mm", "ct_phantom_cm", "extra_json")
 
 HEADER_KINDS = ("header", "ct_header")
@@ -84,6 +92,7 @@ class MergePlan:
     update: list = field(default_factory=list)  # (existing event, {field: value})
     add: list[dict] = field(default_factory=list)
     duplicate_exposures: int = 0
+    reconstructions_merged: int = 0  # incoming series folded into an existing irradiation
 
 
 def plan_merge(existing: list, incoming: list[dict], kind: str,
@@ -108,6 +117,19 @@ def plan_merge(existing: list, incoming: list[dict], kind: str,
             old = by_uid.get(ev.get("event_uid"))
             if old is not None and source(old) == "header" and _rank(ev) > _rank(old):
                 plan.update.append((old, {k: ev[k] for k in UPGRADED_FIELDS if k in ev}))
+        # another reconstruction of a scan already stored: fold it in, add nothing (a
+        # series folded before is replaced by its newer reading)
+        folded = []
+        for ev in incoming:
+            if ev.get("event_uid") in by_uid:
+                continue
+            old = next((e for e in existing
+                        if source(e) == "header" and same_irradiation(e, ev)), None)
+            if old is not None:
+                plan.update.append((old, fold(old, ev)))
+                plan.reconstructions_merged += 1
+                folded.append(ev)
+        incoming = [ev for ev in incoming if not any(ev is f for f in folded)]
 
     projection = kind in PROJECTION_KINDS
     uids = {_get(e, "event_uid") for e in existing if _get(e, "event_uid")}
@@ -125,3 +147,69 @@ def plan_merge(existing: list, incoming: list[dict], kind: str,
         uids.add(ev.get("event_uid"))
         sigs.add(signature(ev))
     return plan
+
+
+# ------------------------------------------------------------------- reconstructions
+
+
+def _members_of(e) -> list[dict]:
+    return list(_extra(e).get("reconstructions") or [])
+
+
+def _overlap(a, b) -> bool:
+    """Two [first, last] ranges (numbers, or ISO datetimes) share a point."""
+    return bool(a and b) and min(a) <= max(b) and min(b) <= max(a)
+
+
+def same_irradiation(a, b) -> bool:
+    """Two CT header events (series) from one irradiation, i.e. reconstructions of a scan.
+
+    The Irradiation Event UID decides when both carry it. Without it (e.g. Siemens image
+    headers) the series must share the frame of reference, the acquisition number (when
+    both have one), the scan type, kVp, pitch, collimation and data collection diameter,
+    and overlap in z and in acquisition time: the time keeps apart the phases of a
+    contrast study, which share everything else. CTDIvol is not compared: with tube current
+    modulation it differs image by image. A missing value means "not the same": events
+    stored before these were recorded are never folded.
+    """
+    xa, xb = _extra(a), _extra(b)
+    ia, ib = xa.get("irradiation_event_uids"), xb.get("irradiation_event_uids")
+    if ia and ib:
+        return bool(set(ia) & set(ib))
+    if _get(a, "event_type") != _get(b, "event_type") or _get(a, "event_type") == "localizer":
+        return False
+    fa, fb = xa.get("frame_of_reference_uid"), xb.get("frame_of_reference_uid")
+    if not fa or fa != fb:
+        return False
+    na, nb = xa.get("acquisition_number"), xb.get("acquisition_number")
+    if na is not None and nb is not None and na != nb:
+        return False
+    if _get(a, "kvp") is None or any(_get(a, k) != _get(b, k)
+                                     for k in ("kvp", "pitch", "collimation_mm")):
+        return False
+    if xa.get("data_collection_diameter_mm") != xb.get("data_collection_diameter_mm"):
+        return False
+    za, zb = xa.get("z_range"), xb.get("z_range")
+    za = za and [min(za) - Z_SLACK_MM, max(za) + Z_SLACK_MM]  # adjoining is enough
+    return _overlap(za, zb) and _overlap(
+        xa.get("acquisition_time_range"), xb.get("acquisition_time_range"))
+
+
+def fold(old, ev: dict) -> dict:
+    """The values of ``old`` (an irradiation) once the reconstruction ``ev`` is added."""
+    members = [m for m in _members_of(old) if m["series_uid"] != ev.get("event_uid")]
+    members += _members_of(ev)
+    est = ct_estimate(members, _get(old, "collimation_mm"), _get(old, "event_type") == "spiral")
+    xo, xe = _extra(old), _extra(ev)
+    zs = [z for x in (xo, xe) for z in (x.get("z_range") or [])]
+    ts = [t for x in (xo, xe) for t in (x.get("acquisition_time_range") or [])]
+    ieu = sorted(set(xo.get("irradiation_event_uids") or []) |
+                 set(xe.get("irradiation_event_uids") or []))
+    extra = {**xo,  # a new dict: a JSON column only sees reassignment
+             "reconstructions": members,
+             "recon_length_mm": est["recon_length_mm"], "overrange_mm": est["overrange_mm"],
+             "z_range": [min(zs), max(zs)] if zs else None,
+             "acquisition_time_range": [min(ts), max(ts)] if ts else None,
+             "irradiation_event_uids": ieu or None}
+    return {"ctdivol": est["ctdivol"], "dlp": est["dlp"],
+            "scan_length_mm": est["scan_length_mm"], "extra_json": extra}

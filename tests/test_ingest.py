@@ -591,3 +591,62 @@ def test_legacy_ge_dose_is_estimated_from_the_published_nctdiw():
     # a voltage with no calibration, or a scout, gets no dose
     ds.KVP = 110
     assert "dlp" not in parse(ds).events[0]
+
+
+# ------------------------------------- reconstructions of one CT scan count once
+
+
+def _recon_image(series, sop, kernel, thick, z0, z1, ctdi0, ctdi1, t0, t1, acq=2, ieu=None):
+    from dozimetrix.ingest.parse import mark_series_last
+
+    ds = f.ct_series_image(study_uid="1.2.3.900", sop_uid=sop, series_uid=series,
+                           ctdivol=ctdi0, count=None, spacing=thick, pitch=0.55)
+    ds.KVP = 130
+    ds.TotalCollimationWidth = 19.2
+    ds.DataCollectionDiameter = 500.084
+    ds.ConvolutionKernel = kernel
+    ds.FrameOfReferenceUID = "1.2.3.900.77"
+    ds.AcquisitionNumber = acq
+    ds.AcquisitionDate = "20260105"
+    ds.AcquisitionTime = t0
+    ds.ImagePositionPatient = [0, 0, z0]
+    if ieu:
+        ds.IrradiationEventUID = ieu
+    mark_series_last(ds, z1, ctdi1, t1)
+    return ds
+
+
+def test_reconstructions_of_one_ct_scan_are_one_event(session):
+    store = Store(session, SECRET)
+    for i, (series, kernel, thick, z0) in enumerate([("1.2.3.900.2", "H32s", 5.0, -597.0),
+                                                     ("1.2.3.900.3", "H31s", 3.0, -601.6),
+                                                     ("1.2.3.900.4", "H90s", 1.5, -601.6)]):
+        z1 = -327.0 if thick == 5.0 else -319.6
+        r = store.store(parse(_recon_image(series, f"{series}.1", kernel, thick, z0, z1,
+                                           101.99, 14.57, "194604.23", "194643.27")))
+        assert r.status == "imported" and r.events_added == (1 if i == 0 else 0)
+    st, evs = _events(session, "1.2.3.900")
+    assert st.n_events == 1 and len(evs) == 1
+    assert len(evs[0].extra_json["reconstructions"]) == 3
+    assert st.total_dlp == pytest.approx(58.28 * 29.84, rel=0.01)  # report: 1480; was ~3x
+    assert store.stats["reconstructions_merged"] == 2
+
+
+def test_another_acquisition_of_the_same_range_is_another_event(session):
+    store = Store(session, SECRET)
+    store.store(parse(_recon_image("1.2.3.900.2", "1.2.3.900.2.1", "H31s", 3.0, -600.0,
+                                   -320.0, 60.0, 20.0, "100000", "100030")))
+    store.store(parse(_recon_image("1.2.3.900.5", "1.2.3.900.5.1", "H31s", 3.0, -600.0,
+                                   -320.0, 60.0, 20.0, "100200", "100230", acq=3)))
+    st, evs = _events(session, "1.2.3.900")
+    assert st.n_events == 2
+
+
+def test_ct_header_irradiation_event_uid_and_mean_ctdivol():
+    ds = _recon_image("1.2.3.900.2", "1.2.3.900.2.1", "H31s", 3.0, -601.6, -319.6, 101.99,
+                      14.57, "194604.23", "194643.27", ieu=["1.2.3.900.88", "1.2.3.900.89"])
+    (ev,) = parse(ds).events
+    assert ev["extra_json"]["irradiation_event_uids"] == ["1.2.3.900.88", "1.2.3.900.89"]
+    assert ev["ctdivol"] == pytest.approx((101.99 + 14.57) / 2)
+    assert ev["extra_json"]["acquisition_time_range"] == ["2026-01-05T19:46:04.230000",
+                                                          "2026-01-05T19:46:43.270000"]
