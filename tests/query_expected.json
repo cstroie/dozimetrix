@@ -158,5 +158,20 @@
  "indicatie:ped-tce,TRM-TCE": [
   "A001",
   "A002"
+ ],
+ "flag:any": [
+  "A001",
+  "A004"
+ ],
+ "flag:drl": [
+  "A001"
+ ],
+ "flag:alert": [
+  "A004"
+ ],
+ "-flag:any": [
+  "A002",
+  "A003",
+  "A006"
  ]
 }

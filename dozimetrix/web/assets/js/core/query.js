@@ -191,7 +191,7 @@ export function matchStudy(s, tokens, ctx) {
       case 'origin': ok = v === 'any' || (dev?.origin || 'local') === v; break;
       case 'phantom': if (!t.neg) phantomAllowed = true; ok = t.neg ? !s.test : s.test; break;
       case 'ind': ok = splitList(v).some((x) => { const c = (s.indication || '').toUpperCase(); const w = x.toUpperCase(); return w.endsWith('*') ? c.startsWith(w.slice(0, -1)) && !!c : c === w; }); break;
-      case 'flag': ok = v === 'any' ? s.flags.length > 0 : s.flags.some((f) => (v === 'alert' ? f.level === 'alert' : f.kind === 'drl')); break;
+      case 'flag': ok = v === 'any' ? s.flags.length > 0 : s.flags.some((f) => (v === 'alert' ? f.level === 'alert' : v === 'drl' && f.kind === 'drl')); break;
       default: ok = true;
     }
     if (t.neg && t.key !== 'phantom') ok = !ok;

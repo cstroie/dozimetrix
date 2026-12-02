@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import select
 
-from dozimetrix.db.models import Device, Event, Patient, Study, StudyIndication
+from dozimetrix.db.models import Alert, AlertRule, Device, Event, Patient, Study, StudyIndication
 from dozimetrix.query import conditions, parse
 
 HERE = Path(__file__).parent
@@ -43,6 +43,15 @@ def corpus_db(session):
             n_localizer=s["events"]["localizer"], source_kind="test")
         st.events.append(Event(protocol=s["protocol"], event_uid=f"e{i}"))
         session.add(st)
+        for j, f in enumerate(s["flags"]):  # a list flag is an alert on the study
+            session.flush()
+            rule = AlertRule(key=f"corpus-{i}-{j}", name="corpus", threshold=0,
+                             kind="drl_ratio" if f["kind"] == "drl" else f["kind"],
+                             severity=f["level"])
+            session.add(rule)
+            session.flush()
+            session.add(Alert(rule_id=rule.id, study_id=st.id, severity=f["level"],
+                              message="corpus"))
         if s.get("indication"):
             session.flush()
             session.add(StudyIndication(study_id=st.id, code_id=_code(session, s["indication"]),
@@ -85,3 +94,13 @@ def test_parse_errors_are_reported():
     toks = parse('bogus:1 age:abc date:yesterday "quoted words"')
     assert [t.error is not None for t in toks] == [True, True, True, False]
     assert toks[3].key == "text" and toks[3].value == "quoted words"
+
+
+def test_list_rows_carry_the_flags_the_query_selects(corpus_db):
+    from dozimetrix.api import data
+
+    res = data.studies(corpus_db, "flag:any", "date", "asc", 1, 50, NOW)
+    got = {r["accession"]: r["flags"] for r in res["rows"]}
+    assert got == {"A001": [{"kind": "drl", "level": "warn", "text": "corpus"}],
+                   "A004": [{"kind": "threshold", "level": "alert", "text": "corpus"}]}
+    assert data.studies(corpus_db, "flag:nonsense", "date", "asc", 1, 50, NOW)["rows"] == []

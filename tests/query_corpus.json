@@ -6,10 +6,10 @@
     {"id": 3, "display_name": "Outside CT", "model": "Incisive CT", "station": "CT#", "modality": "CT", "origin": "external"}
   ],
   "studies": [
-    {"accession": "A001", "indication": "PED-TCE", "date": "2026-11-20T08:00", "device_id": 1, "description": "CT head without contrast", "protocol": "Head routine", "patient": {"age": 5, "sex": "M", "weight": 19, "pseudo_id": "P-AAAAA-00001"}, "events": {"spiral": 1, "axial": 0, "localizer": 1}, "ctdivol_max": 30.5, "dlp_total": 520, "flags": [], "test": false},
+    {"accession": "A001", "indication": "PED-TCE", "date": "2026-11-20T08:00", "device_id": 1, "description": "CT head without contrast", "protocol": "Head routine", "patient": {"age": 5, "sex": "M", "weight": 19, "pseudo_id": "P-AAAAA-00001"}, "events": {"spiral": 1, "axial": 0, "localizer": 1}, "ctdivol_max": 30.5, "dlp_total": 520, "flags": [{"kind": "drl", "level": "warn"}], "test": false},
     {"accession": "A002", "indication": "TRM-TCE", "date": "2026-11-01T09:00", "device_id": 1, "description": "CT chest", "protocol": "Chest routine", "patient": {"age": 17, "sex": "F", "weight": 48, "pseudo_id": "P-AAAAA-00002"}, "events": {"spiral": 1, "axial": 0, "localizer": 2}, "ctdivol_max": 4.1, "dlp_total": 150, "flags": [], "test": false},
     {"accession": "A003", "date": "2026-09-15T10:00", "device_id": 2, "description": "CT abdomen-pelvis with contrast", "protocol": "Abdomen-pelvis", "patient": {"age": 18, "sex": "M", "weight": null, "pseudo_id": "P-AAAAA-00003"}, "events": {"spiral": 2, "axial": 0, "localizer": 1}, "ctdivol_max": 12.0, "dlp_total": 710, "flags": [], "test": false},
-    {"accession": "A004", "date": "2026-11-21T07:30", "device_id": 3, "description": "CT chest-abdomen-pelvis", "protocol": "Chest-abdomen-pelvis", "patient": {"age": 70, "sex": "F", "weight": 82, "pseudo_id": "P-AAAAA-00004"}, "events": {"spiral": 1, "axial": 0, "localizer": 1}, "ctdivol_max": 9.5, "dlp_total": 880, "flags": [], "test": false},
+    {"accession": "A004", "date": "2026-11-21T07:30", "device_id": 3, "description": "CT chest-abdomen-pelvis", "protocol": "Chest-abdomen-pelvis", "patient": {"age": 70, "sex": "F", "weight": 82, "pseudo_id": "P-AAAAA-00004"}, "events": {"spiral": 1, "axial": 0, "localizer": 1}, "ctdivol_max": 9.5, "dlp_total": 880, "flags": [{"kind": "threshold", "level": "alert"}], "test": false},
     {"accession": "QA01", "date": "2026-11-19T12:00", "device_id": 2, "description": "PHANTOM CT head QA", "protocol": "Head routine", "patient": {"age": null, "sex": "O", "weight": null, "pseudo_id": "P-AAAAA-00005"}, "events": {"spiral": 1, "axial": 0, "localizer": 0}, "ctdivol_max": 50.0, "dlp_total": 600, "flags": [], "test": true},
     {"accession": "A006", "date": "2025-12-01T10:00", "device_id": 2, "description": "CT cervical spine", "protocol": "Cervical spine", "patient": {"age": null, "sex": "M", "weight": null, "pseudo_id": "P-AAAAA-00006"}, "events": {"spiral": 0, "axial": 3, "localizer": 1}, "ctdivol_max": 20.0, "dlp_total": 400, "flags": [], "test": false}
   ],
@@ -39,6 +39,10 @@
     {"q": "acc:QA01 phantom"},
     {"q": "phantom"},
     {"q": "-phantom"},
+    {"q": "flag:any"},
+    {"q": "flag:drl"},
+    {"q": "flag:alert"},
+    {"q": "-flag:any"},
     {"q": "origin:external"},
     {"q": "origin:local"},
     {"q": "origin:any"},

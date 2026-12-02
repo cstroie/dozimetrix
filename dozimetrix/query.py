@@ -16,7 +16,9 @@ from dataclasses import dataclass
 from sqlalchemy import and_, exists, false, func, not_, or_, select, true
 from sqlalchemy.sql.elements import ColumnElement
 
-from .db.models import Device, Event, Patient, Study
+from .db.models import Alert, AlertRule, Device, Event, Patient, Study
+
+DRL_ALERT_KINDS = ("drl_ratio", "drl_sustained")  # a study flag of kind "drl"
 
 KEYS = {
     "modality": "enum", "date": "date", "device": "text", "desc": "text", "proto": "text",
@@ -188,6 +190,20 @@ def _indication(v: str) -> ColumnElement:
                         .where(StudyIndication.status.in_(USED), match))
 
 
+def _flagged(v: str) -> ColumnElement:
+    """flag:any – the study has an alert; flag:alert – one of severity "alert"; flag:drl – one
+    from a DRL rule. Acknowledged alerts count: the study was flagged."""
+    q = select(Alert.id).where(Alert.study_id == Study.id)
+    if v == "alert":
+        q = q.where(Alert.severity == "alert")
+    elif v == "drl":
+        q = q.join(AlertRule, AlertRule.id == Alert.rule_id).where(
+            AlertRule.kind.in_(DRL_ALERT_KINDS))
+    elif v != "any":
+        return false()
+    return exists(q)
+
+
 def conditions(tokens: list[Token], now: dt.datetime,
                overrides: dict[int, str] | None = None) -> list[ColumnElement]:
     """SQL conditions on Study only (device/patient criteria become IN-subqueries), so counts
@@ -256,7 +272,7 @@ def conditions(tokens: list[Token], now: dt.datetime,
         elif k == "ind":
             c = _indication(v)
         elif k == "flag":
-            c = false()  # no DRL mapping / alert engine yet: nothing is flagged
+            c = _flagged(v)
         else:
             continue
         conds.append(not_(c) if t.neg else c)

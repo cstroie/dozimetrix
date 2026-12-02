@@ -229,13 +229,32 @@ def studies(session: Session, q: str, sort: str, direction: str, page: int, size
                            .limit(size).offset((page - 1) * size)).all()
     protocols = _protocols(session, [s.id for s, _, _ in rows])
     technique = _technique(session, [s.id for s, _, _ in rows])
+    flags = study_flags(session, [s.id for s, _, _ in rows])
     names = device_names(session)
     return {
         "total": total,
-        "rows": [_study_row(s, d, p, protocols.get(s.id), names, technique.get(s.id))
-                 for s, d, p in rows],
+        "rows": [_study_row(s, d, p, protocols.get(s.id), names, technique.get(s.id),
+                            flags.get(s.id, [])) for s, d, p in rows],
         "errors": [{"token": t.key, "error": t.error} for t in tokens if t.error],
     }
+
+
+def study_flags(session: Session, ids: list[int]) -> dict[int, list[dict]]:
+    """Per study, its alerts as list flags: kind "drl" for DRL rules (else the rule's kind) and
+    level = severity; the same rows the ``flag:`` query term selects."""
+    from ..db.models import Alert, AlertRule
+    from ..query import DRL_ALERT_KINDS
+
+    out: dict[int, list[dict]] = defaultdict(list)
+    if not ids:
+        return out
+    q = (select(Alert.study_id, AlertRule.kind, Alert.severity, AlertRule.name)
+         .join(AlertRule, AlertRule.id == Alert.rule_id)
+         .where(Alert.study_id.in_(ids)).order_by(Alert.study_id, Alert.id))
+    for sid, kind, level, name in session.execute(q):
+        out[sid].append({"kind": "drl" if kind in DRL_ALERT_KINDS else kind, "level": level,
+                         "text": name})
+    return out
 
 
 def _protocols(session: Session, ids: list[int]) -> dict[int, str]:
@@ -275,7 +294,8 @@ def _patient_summary(s: Study, p: Patient | None) -> dict:
 
 
 def _study_row(s: Study, d: Device | None, p: Patient | None, protocol: str | None,
-               names: dict[int, str], technique: dict | None = None) -> dict:
+               names: dict[int, str], technique: dict | None = None,
+               flags: list[dict] | None = None) -> dict:
     tech = technique or {}
     modality = d.modality_override if d and d.modality_override else s.modality
     return {
@@ -294,7 +314,7 @@ def _study_row(s: Study, d: Device | None, p: Patient | None, protocol: str | No
         "fluoro_time": _r(s.total_fluoro_time, 1), "fluoro_dap": _r(s.total_fluoro_dap),
         "acq_dap": _r(s.total_acq_dap), "kar_total": _r(s.total_rp_dose),
         "psd": _r(s.psd_mgy, 1), "agd_left": _r(s.agd_left, 2), "agd_right": _r(s.agd_right, 2),
-        "activity": _r(s.admin_activity_mbq, 1), **tech, "flags": [],
+        "activity": _r(s.admin_activity_mbq, 1), **tech, "flags": flags or [],
         "test": bool(p.is_test) if p else False,
     }
 
