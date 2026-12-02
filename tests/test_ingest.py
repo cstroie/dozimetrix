@@ -722,3 +722,59 @@ def test_reformats_labelled_axial_give_no_dose(iop, tilt, reformat):
     if tilt is not None:
         ds.GantryDetectorTilt = tilt
     assert (parse(ds).kind != "ct_header") is reformat
+
+
+# --- importing files from disk ------------------------------------------------------------
+
+def _write(ds, path, preamble=True):
+    from pydicom.dataset import FileMetaDataset
+    from pydicom.uid import ExplicitVRLittleEndian
+
+    ds.file_meta = FileMetaDataset()
+    ds.file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
+    ds.file_meta.MediaStorageSOPClassUID = ds.SOPClassUID
+    ds.file_meta.MediaStorageSOPInstanceUID = ds.SOPInstanceUID
+    ds.save_as(path, enforce_file_format=True)
+    if not preamble:  # some archives strip the 128-byte preamble and the DICM prefix
+        path.write_bytes(path.read_bytes()[132:])
+
+
+def test_import_paths_reads_odd_files_and_skips_bad_ones(session, tmp_path):
+    from dozimetrix.ingest.files import import_paths
+
+    (tmp_path / "a" / "b").mkdir(parents=True)
+    _write(f.dx_image(study_uid="5.1", sop_uid="5.1.1"), tmp_path / "a" / "ok.dcm")
+    _write(f.dx_image(study_uid="5.2", sop_uid="5.2.1"), tmp_path / "a" / "b" / "bare",
+           preamble=False)
+    (tmp_path / "a" / "notes.txt").write_text("not a DICOM file")
+    _write(f.dx_image(study_uid="5.4", sop_uid="5.4.1"), tmp_path / "a" / "cut.dcm")
+    raw = (tmp_path / "a" / "cut.dcm").read_bytes()
+    (tmp_path / "a" / "cut.dcm").write_bytes(raw[:len(raw) // 2])
+    nouid = f.dx_image(study_uid="5.3", sop_uid="5.3.1")
+    _write(nouid, tmp_path / "a" / "nouid.dcm")
+    import pydicom
+
+    d = pydicom.dcmread(tmp_path / "a" / "nouid.dcm")
+    del d.SOPInstanceUID
+    d.save_as(tmp_path / "a" / "nouid.dcm")
+    seen = []
+    store = import_paths(session, [tmp_path / "a", tmp_path / "missing"], b"s" * 32, batch=1,
+                         progress=lambda i, p, r: seen.append((p.name, r.status)))
+    statuses = dict(seen)
+    # neither the text file nor the object without a UID is reported to progress
+    assert set(statuses) == {"ok.dcm", "bare", "cut.dcm"}
+    assert statuses["cut.dcm"] == "failed" and store.stats["not_dicom"] == 2
+    assert statuses["ok.dcm"] == statuses["bare"] != "failed"
+    assert store.stats["failed"] == 1
+    assert {s for s in session.scalars(select(Study.study_uid))} >= {"5.1", "5.2"}
+
+
+def test_files_in_a_directory_are_read_in_order(tmp_path):
+    from dozimetrix.ingest.files import iter_files
+
+    for n in ("b", "a", "c/d"):
+        (tmp_path / n).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / n).write_text("")
+    assert [p.relative_to(tmp_path).as_posix() for p in iter_files([tmp_path])] == \
+        ["a", "b", "c/d"]
+    assert list(iter_files([tmp_path / "nope"])) == []

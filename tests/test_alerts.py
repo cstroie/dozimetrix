@@ -631,3 +631,36 @@ def test_ct_protocol_drift(session, world):
         session.delete(s)
     session.flush()
     assert alerts.evaluate_devices(session, NOW, ["protocol_drift"])["new"] == 0
+
+
+def test_range_evaluation_takes_the_window_in_batches(session, world, monkeypatch):
+    dev, pat = world
+    base = dt.datetime(2026, 3, 1, 8)
+    ids = [_study(session, dev, pat, f"r.{i}", base + dt.timedelta(days=i), modality="CT").id for i in range(5)]
+    monkeypatch.setattr(alerts, "BATCH", 1)  # 20 studies a chunk
+    seen = []
+    monkeypatch.setattr(alerts, "evaluate", lambda s, chunk, ev: seen.append(list(chunk))
+                        or alerts.Counter(new=len(chunk)))
+    lines = []
+    total = alerts.evaluate_range(session, base + dt.timedelta(days=1),
+                                  base + dt.timedelta(days=4), progress=lines.append)
+    assert [x for x in seen[0] if x in ids] == ids[1:4]  # start included, end excluded
+    assert total["new"] == sum(map(len, seen)) and lines[-1].endswith("new alerts")
+
+
+@pytest.mark.parametrize(("days", "hours", "steps", "full"), [
+    (0, 0, 1, [0]),  # start == end: one run
+    (0, 5, 2, [0, 1]),  # the end within the first day: run again at the end
+    (8, 0, 9, [0, 7, 8]),  # drift weekly and at the end
+])
+def test_device_history_steps(session, monkeypatch, days, hours, steps, full):
+    calls = []
+    monkeypatch.setattr(alerts, "evaluate_devices",
+                        lambda s, t, kinds: calls.append((t, kinds)) or alerts.Counter())
+    start = dt.datetime(2026, 1, 1)
+    lines = []
+    alerts.evaluate_devices_range(session, start, start + dt.timedelta(days=days, hours=hours),
+                                  progress=lines.append)
+    assert len(calls) == steps and calls[-1][0] == start + dt.timedelta(days=days, hours=hours)
+    assert [i for i, (_t, k) in enumerate(calls) if k == alerts.DEVICE_KINDS] == full
+    assert lines[-1].startswith("devices as of")

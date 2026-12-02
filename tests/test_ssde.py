@@ -32,3 +32,54 @@ def test_event():
     assert ssde.for_event(ev, head=True)[1] == "aapm293_head16"
     ev.wed_mm = None
     assert ssde.for_event(ev, head=True) is None
+
+
+@pytest.mark.parametrize("dw", [None, 0, -3])
+def test_no_factor_without_a_positive_diameter(dw):
+    assert ssde.factor(dw, 32, head=False) is None
+    assert ssde.factor(dw, 16, head=True) is None
+
+
+def test_body_factor_needs_a_known_phantom_and_keeps_the_range_ends():
+    assert ssde.factor(20, 24, head=False) is None  # no published fit for a 24 cm phantom
+    assert ssde.factor(8.0, 32, head=False)[1] == "aapm204_body32"  # the ends are inside
+    assert ssde.factor(45.0, 32, head=False) is not None
+    assert ssde.factor(45.01, 32, head=False) is None
+
+
+def test_head_factor_has_no_diameter_range():
+    """AAPM 293 gives a fit, not a table: any measured Dw is used (pinned, see the module)."""
+    assert ssde.factor(40, 16, head=True) is not None
+
+
+@pytest.mark.parametrize("change", [
+    {"is_localizer": True}, {"ctdivol": None}, {"wed_mm": 0}, {"ct_phantom_cm": None},
+    {"wed_mm": 600},  # 60 cm: outside the body table
+])
+def test_event_without_ssde(change):
+    ev = Event(ctdivol=10.0, wed_mm=200, ct_phantom_cm=32, is_localizer=False)
+    for k, v in change.items():
+        setattr(ev, k, v)
+    assert ssde.for_event(ev, head=False) is None
+
+
+def test_update_only_the_studies_named(session):
+    import datetime as dt
+
+    from sqlalchemy import select
+
+    from dozimetrix.db.models import Study
+
+    a, b = (Study(study_uid=f"9.9.{i}", modality="CT", source_kind="ct_rdsr", study_datetime=dt.datetime(2026, 1, 1))
+            for i in (1, 2))
+    session.add_all([a, b])
+    session.flush()
+    for st in (a, b):
+        session.add(Event(study_id=st.id, ctdivol=10.0, wed_mm=200, ct_phantom_cm=32,
+                          is_localizer=False, event_type="axial"))
+    session.flush()
+    assert ssde.update(session, study_ids=[a.id]) == 1
+    calc = {e.study_id: e.ssde_calc for e in session.scalars(
+        select(Event).where(Event.study_id.in_([a.id, b.id])))}
+    assert calc[a.id] == pytest.approx(17.8, abs=0.1) and calc[b.id] is None
+    assert ssde.update(session, study_ids=[a.id]) == 0  # unchanged: nothing counted

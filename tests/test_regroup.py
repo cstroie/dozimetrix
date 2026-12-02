@@ -177,3 +177,72 @@ def test_an_alert_the_corrected_dose_no_longer_raises_is_acknowledged(env, tmp_p
         (a,) = s.scalars(select(Alert)).all()
         assert a.status == "acknowledged" and a.ack_by == regroup.REPAIRER
         assert "counted once" in a.ack_note
+
+
+# --- edge cases of one study's read and the summary --------------------------------------
+
+def _bare_row(**kw):
+    return regroup.Row(1, "u", None, "2026-01-05 08:00", None, **{
+        "stored_events": 2, "stored_dlp": 100.0, **kw})
+
+
+def test_a_hung_study_is_given_up_after_the_deadline(monkeypatch):
+    import signal
+    import time
+
+    monkeypatch.setattr(regroup, "STUDY_DEADLINE_S", 1)
+    monkeypatch.setattr(regroup, "read_headers", lambda node, uid: time.sleep(5))
+    before = signal.getsignal(signal.SIGALRM)
+    row = _bare_row()
+    t0 = time.monotonic()
+    regroup._read(None, row)
+    assert time.monotonic() - t0 < 3 and row.error.startswith("TimeoutError")
+    assert signal.getsignal(signal.SIGALRM) is before and signal.alarm(0) == 0
+
+
+def test_a_failed_or_empty_read_is_an_error_row(monkeypatch):
+    def boom(node, uid):
+        raise ConnectionError("x" * 400)
+    monkeypatch.setattr(regroup, "read_headers", boom)
+    row = _bare_row()
+    regroup._read(None, row)
+    assert row.error.startswith("ConnectionError") and len(row.error) == 200
+    monkeypatch.setattr(regroup, "read_headers", lambda node, uid: [])
+    row = _bare_row()
+    regroup._read(None, row)
+    assert row.error == "no CT header read" and row.new_dlp is None
+
+
+def test_localizers_count_in_dlp_but_not_as_events(monkeypatch):
+    monkeypatch.setattr(regroup, "read_headers", lambda node, uid: [
+        {"event_type": "localizer", "dlp": 1.0},
+        {"event_type": "helical", "dlp": 50.0,
+         "extra_json": {"reconstructions": [1, 2], "irradiation_event_uids": ["a"]}},
+        {"event_type": "helical", "dlp": None}])
+    row = _bare_row()
+    regroup._read(None, row)
+    assert (row.new_events, row.new_dlp, row.grouped) == (2, 51.0, "2 recons (IEU)")
+
+
+def test_change_and_summary_with_no_stored_dlp():
+    assert _bare_row(stored_dlp=0.0, new_dlp=10.0).change is None
+    assert _bare_row(stored_dlp=None, new_dlp=10.0).change is None
+    assert _bare_row(new_dlp=50.0).change == pytest.approx(-0.5)
+    s = regroup.Summary([_bare_row(stored_dlp=0.0, new_dlp=0.0, new_events=1),
+                         _bare_row(error="boom")])
+    assert s.line() == ("2 studies, 1 read, 1 failed; 1 would lose events; "
+                        "DLP 0 -> 0 mGy.cm")
+    assert regroup.Summary().line().startswith("0 studies, 0 read, 0 failed")
+
+
+def test_validate_reports_a_study_whose_report_has_no_dlp(env, monkeypatch):
+    (maker,) = env
+    with maker() as s:
+        s.add(Study(study_uid="v.1", modality="CT", source_kind="ct_rdsr", total_dlp=0.0,
+                    study_datetime=dt.datetime.combine(DAY, dt.time(9))))
+        s.commit()
+    monkeypatch.setattr(regroup, "read_headers",
+                        lambda node, uid: [{"event_type": "helical", "dlp": 10.0}])
+    lines = []
+    out = regroup.validate(maker, None, DAY, DAY, 10, progress=lines.append)
+    assert len(out.rows) == 1 and lines[0].endswith(": ?")

@@ -475,3 +475,168 @@ def test_ctrl_c_ends_qr_without_a_traceback_and_leaves_the_day_open(tmp_path, mo
     assert rc == 130 and "interrupted at 2025-11-06" in capsys.readouterr().out
     with make_sessionmaker(make_engine(url))() as s:
         assert qr.done_days(s) == set()
+
+
+# --- edge cases: windows that cannot be split, partial series, the backfills -----------
+
+def test_a_capped_hour_that_cannot_be_split_warns(env):
+    objs = []
+    for i in range(3):  # three studies in the same minute: the hour stays capped
+        o = _date(f.dx_image(study_uid=f"8.{i}", sop_uid=f"8.{i}.1"))
+        o.StudyTime = "080000"
+        objs.append(o)
+    pacs = FakePACS(objs, cap=2)
+    warned = []
+    try:
+        node = qr.Node("127.0.0.1", pacs.port, "FAKEPACS", timeout=10, max_results=2)
+        hits = qr.find_studies(node, DAY, "DX", warn=warned.append)
+    finally:
+        pacs.stop()
+    assert len(hits) == 2 and len(warned) == 1 and "PACS limit" in warned[0]
+
+
+@pytest.mark.parametrize(("window", "parts"), [
+    (("000000", "235959"), [("000000", "115959"), ("120000", "235959")]),
+    (("080000", "090000"), None),  # exactly one hour: not split
+    (("080000", "090001"), [("080000", "083000"), ("083001", "090001")]),
+])
+def test_split_window(window, parts):
+    assert qr._split(window) == parts
+
+
+class _Assoc:
+    def release(self):
+        pass
+
+
+def test_images_without_a_number_go_last(monkeypatch):
+    rows = []
+    for sop, num in [("c", "3"), ("x", None), ("a", "1"), ("y", ""), ("b", "2"),
+                     (None, "0")]:
+        d = Dataset()
+        if sop:
+            d.SOPInstanceUID = sop
+        if num is not None:
+            d.InstanceNumber = num
+        rows.append(d)
+    monkeypatch.setattr(qr, "_assoc_find", lambda node: _Assoc())
+    monkeypatch.setattr(qr, "_find", lambda assoc, q: rows)
+    assert qr.series_images(None, "s", "se") == ["a", "b", "c", "x", "y"]
+    monkeypatch.setattr(qr, "_find", lambda assoc, q: [])
+    assert qr.first_last_instance(None, "s", "se") == (None, None)
+
+
+def _one_per_series(monkeypatch, sops, values):
+    seen = {}
+    monkeypatch.setattr(qr, "series_images", lambda node, st, se: sops)
+    monkeypatch.setattr(qr, "image_values", values)
+
+    def retrieve(node, st, series, spool, instances, counts, ends):
+        seen.update(series=series, instances=instances, counts=counts, ends=ends)
+        return {"claimed": 1, "delivered": 1}
+    monkeypatch.setattr(qr, "retrieve", retrieve)
+    stats = qr.QRStats()
+    n = qr.one_per_series(None, "s", [{"uid": "se", "instances": len(sops)}], None, stats,
+                          "k", with_counts=True)
+    return n, seen, stats
+
+
+def test_one_per_series_keeps_the_samples_without_the_last_image(monkeypatch):
+    sops = [f"i{i}" for i in range(20)]
+    n, seen, _ = _one_per_series(
+        monkeypatch, sops, lambda node, st, se, picks: [{"z": 1, "ctdivol": 5}] * (len(picks) - 1))
+    assert n == 1 and seen["ends"] == {"se": {"samples": [{"z": 1, "ctdivol": 5}] * 6}}
+    assert seen["counts"] == {"se": 20} and seen["instances"] == {"se": "i0"}
+
+
+def test_one_per_series_keeps_the_count_when_the_samples_fail(monkeypatch):
+    def fail(*_a):
+        raise TimeoutError("slow PACS")
+    n, seen, _ = _one_per_series(monkeypatch, [f"i{i}" for i in range(20)], fail)
+    assert n == 1 and seen["ends"] is None and seen["counts"] == {"se": 20}
+
+
+def test_one_per_series_with_a_whole_series_records_its_end(monkeypatch):
+    def values(node, st, se, picks):
+        return [{"z": i, "ctdivol": 4.0} for i, _ in enumerate(picks)]
+    _, seen, _ = _one_per_series(monkeypatch, [f"i{i}" for i in range(20)], values)
+    end = seen["ends"]["se"]
+    assert end["z"] == 6 and len(end["samples"]) == 7
+
+
+def test_one_per_series_with_no_images_retrieves_nothing(monkeypatch):
+    n, seen, _ = _one_per_series(monkeypatch, [], lambda *a: [])
+    assert n == 0 and seen == {}
+
+
+def _studies(maker, rows):
+    from dozimetrix.db.models import Device
+
+    with maker() as s:
+        local = Device(station_name="CT1", manufacturer="TOSHIBA", is_local=True, identity_key="t1")
+        s.add(local)
+        s.flush()
+        for uid, modality, kind, when, extra in rows:
+            s.add(Study(study_uid=uid, modality=modality, source_kind=kind,
+                        study_datetime=when, device_id=local.id, **extra))
+        s.commit()
+
+
+def test_backfills_take_the_day_only_and_survive_one_failure(env, monkeypatch):
+    maker, spool, _worker, drain = env
+    lo = dt.datetime.combine(DAY, dt.time())
+    _studies(maker, [
+        ("b.first", "CT", "ct_header", lo, {}),  # the day's first second
+        ("b.last", "CT", "ct_header", lo + dt.timedelta(seconds=86399), {}),
+        ("b.next", "CT", "ct_header", lo + dt.timedelta(days=1), {}),  # tomorrow
+        ("b.prev", "CT", "ct_header", lo - dt.timedelta(seconds=1), {}),  # yesterday
+        ("b.pet", "PT", "pet_image", lo + dt.timedelta(hours=3), {}),
+    ])
+    calls = []
+
+    def fetch(node, uid, *_a, **_k):
+        calls.append(uid)
+        if uid == "b.first":
+            raise ConnectionError("association aborted")
+        return 1
+
+    monkeypatch.setattr(qr, "fetch_dose_pages", fetch)
+    monkeypatch.setattr(qr, "fetch_staff", fetch)
+    monkeypatch.setattr(qr, "find_series", lambda node, uid: [])
+    monkeypatch.setattr(qr, "fetch_sr", fetch)
+    quiet = {"pause": 0, "progress": lambda _m: None}
+
+    stats = qr.QRStats()
+    qr.dose_page_backfill(None, DAY, spool, drain, maker, stats, **quiet)
+    assert sorted(calls) == ["b.first", "b.last"]
+    assert stats.counts["study_errors"] == 1 and stats.counts["dose_page_studies"] == 1
+
+    calls.clear()
+    stats = qr.QRStats()
+    qr.staff_backfill(None, DAY, spool, drain, maker, stats, **quiet)
+    assert sorted(calls) == ["b.first", "b.last"] and stats.counts["staff_studies"] == 1
+
+    calls.clear()
+    stats = qr.QRStats()
+    qr.ct_dose_backfill(None, DAY, spool, drain, maker, stats, **quiet)
+    assert calls == ["b.pet"] and stats.counts["ct_dose_studies"] == 1
+
+
+def test_dose_pages_only_from_short_ct_series(monkeypatch):
+    got = {}
+
+    def retrieve(node, st, series, spool):
+        got["series"] = series
+        return {"claimed": 2, "delivered": 1}
+    monkeypatch.setattr(qr, "retrieve", retrieve)
+    drained = []
+    series = [{"uid": "big", "modality": "CT", "instances": 300},
+              {"uid": "page", "modality": "CT", "instances": qr.DOSE_PAGE_MAX_IMAGES},
+              {"uid": "none", "modality": "CT", "instances": None},
+              {"uid": "pt", "modality": "PT", "instances": 2}]
+    stats = qr.QRStats()
+    assert qr.fetch_dose_pages(None, "s", None, lambda: drained.append(1), stats, series) == 1
+    assert got["series"] == ["page"] and drained and stats.counts["not_delivered"] == 1
+    stats = qr.QRStats()
+    assert qr.fetch_dose_pages(None, "s", None, lambda: 0, stats, series[:1]) == 0
+    assert stats.counts["no_dose_page_series"] == 1
