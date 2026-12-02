@@ -1351,38 +1351,23 @@ def _cmd_qr(args: argparse.Namespace) -> int:
         done = set() if args.redo else qr.done_days(session)
     day = end
     incomplete: list[dt.date] = []  # days with failed studies or undelivered objects
+    # a backfill re-reads known studies for one missing part, whether the day is done or not
+    backfill = (qr.ct_dose_backfill if args.ct_dose  # NM / PET: their CT dose report (SR only)
+                else qr.ct_header_backfill if args.ct_headers  # CT: old-style header estimates
+                else qr.dose_page_backfill if args.dose_pages  # Toshiba CT: console dose pages
+                else qr.staff_backfill if args.staff  # CT: one image header for staff names
+                else None)
     while day >= start:  # newest first
         stats = None
-        if (day.isoformat() in done and day < today - dt.timedelta(days=1)
-                and not (args.staff or args.ct_dose or args.dose_pages or args.ct_headers)):
+        if backfill is None and day.isoformat() in done and day < today - dt.timedelta(days=1):
             report(f"{day}: already done")
-        elif args.ct_dose:  # known NM / PET studies: their CT dose report (SR series only)
+        elif backfill is not None:
             stats = qr.QRStats()
             if not args.dry_run:
-                qr.ct_dose_backfill(node, day, worker.spool, drain, maker, stats, args.pause,
-                                    progress=report)
-            if stats.counts:
+                backfill(node, day, worker.spool, drain, maker, stats, args.pause,
+                         progress=report)
+            if stats.counts or backfill is qr.staff_backfill:
                 report(f"{day}: {dict(stats.counts)}; imported {worker.stats}", force=True)
-        elif args.ct_headers:  # known CT studies with old-style header estimates
-            stats = qr.QRStats()
-            if not args.dry_run:
-                qr.ct_header_backfill(node, day, worker.spool, drain, maker, stats, args.pause,
-                                      progress=report)
-            if stats.counts:
-                report(f"{day}: {dict(stats.counts)}; imported {worker.stats}", force=True)
-        elif args.dose_pages:  # known Toshiba CT studies: the console's dose pages
-            stats = qr.QRStats()
-            if not args.dry_run:
-                qr.dose_page_backfill(node, day, worker.spool, drain, maker, stats, args.pause,
-                                      progress=report)
-            if stats.counts:
-                report(f"{day}: {dict(stats.counts)}; imported {worker.stats}", force=True)
-        elif args.staff:  # known CT studies: one image header each for the staff names
-            stats = qr.QRStats()
-            if not args.dry_run:
-                qr.staff_backfill(node, day, worker.spool, drain, maker, stats, args.pause,
-                                  progress=report)
-            report(f"{day}: {dict(stats.counts)}; imported {worker.stats}", force=True)
         else:
             stats = qr.QRStats()
             qr.run_day(node, day, worker.spool, drain, maker, stats, mods or configured,

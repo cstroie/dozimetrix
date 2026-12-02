@@ -43,6 +43,7 @@ from ..db.models import (
 )
 from ..security import pseudonym
 from .identity import device_key, patient_key
+from .merge import already_processed, plan_merge
 from .parse import ParsedObject, age_from
 
 STUDY_FIELDS = ("accession", "study_datetime", "study_description", "requested_procedure",
@@ -56,20 +57,6 @@ class Result:
     study_id: int | None = None
     events_added: int = 0
     message: str = ""
-
-
-def _sig(e) -> tuple:
-    get = (lambda k: e.get(k)) if isinstance(e, dict) else (lambda k: getattr(e, k))
-    t = get("event_datetime")
-    return (t.replace(microsecond=0) if t else None,
-            round(get("dap"), 9) if get("dap") is not None else None,
-            get("kvp"), round(get("mas"), 3) if get("mas") is not None else None,
-            round(get("agd"), 6) if get("agd") is not None else None,
-            get("laterality"))
-
-
-def _source(e) -> str | None:
-    return (e.extra_json or {}).get("source")
 
 
 DERIVE_FAILED = "derive failed"  # in IngestedObject.message: see maintenance.repair_failed_derive
@@ -211,14 +198,7 @@ class Store:
     def _store(self, obj: ParsedObject) -> Result:
         seen = self.session.scalar(select(IngestedObject)
                                    .filter_by(sop_instance_uid=obj.sop_instance_uid[:64]))
-        # an object ignored before may be usable now (a parser learnt it, e.g. the OCR of a
-        # dose page): only a second "ignored" verdict is a duplicate
-        improved = obj.kind == "ct_header" and any(
-            (e.get("extra_json") or {}).get("dlp_method") in ("z_extent", "legacy_ge_nctdiw")
-            for e in obj.events)
-        if seen is not None and not (seen.status == "imported" and improved) and (
-                seen.status in ("imported", "superseded")
-                or (seen.status == "ignored" and obj.kind == "ignored")):
+        if already_processed(seen.status if seen else None, obj.kind, obj.events):
             return self._count(Result("duplicate", seen.study_id, message="already processed"))
         if obj.kind == "ignored":
             self._record(obj, None, "ignored", obj.reason, seen)
@@ -226,69 +206,49 @@ class Store:
         if not obj.study.get("study_uid"):
             self._record(obj, None, "failed", "no Study Instance UID", seen)
             return self._count(Result("failed", message="no Study Instance UID"))
-        if obj.kind == "staff":  # names only: fill the blanks of a study we already have
-            study = self.session.scalar(select(Study).filter_by(study_uid=obj.study["study_uid"]))
-            if study is None:
-                self._record(obj, None, "ignored", "staff header for an unknown study", seen)
-                return self._count(Result("ignored", message="study not known"))
-            for f in ("operator_name", "performing_physician"):
-                if not getattr(study, f) and obj.study.get(f):
-                    setattr(study, f, obj.study[f])
-            self.session.flush()
-            self._record(obj, study.id, "imported", "staff names", seen)
-            self.stats["staff_headers"] += 1
-            return self._count(Result("imported", study.id))
+        if obj.kind == "staff":
+            return self._store_staff(obj, seen)
+        return self._store_dose(obj, seen)
 
+    def _store_staff(self, obj: ParsedObject, seen) -> Result:
+        """Names only: fill the blanks of a study we already have."""
+        study = self.session.scalar(select(Study).filter_by(study_uid=obj.study["study_uid"]))
+        if study is None:
+            self._record(obj, None, "ignored", "staff header for an unknown study", seen)
+            return self._count(Result("ignored", message="study not known"))
+        for f in ("operator_name", "performing_physician"):
+            if not getattr(study, f) and obj.study.get(f):
+                setattr(study, f, obj.study[f])
+        self.session.flush()
+        self._record(obj, study.id, "imported", "staff names", seen)
+        self.stats["staff_headers"] += 1
+        return self._count(Result("imported", study.id))
+
+    def _store_dose(self, obj: ParsedObject, seen) -> Result:
         device = self.device(obj.device)
         patient = self.patient(obj.patient)
         study, new_study = self._study(obj, device, patient)
 
         existing = list(self.session.scalars(select(Event).where(Event.study_id == study.id)))
-        projection = obj.kind in ("proj_rdsr", "header")
-        if obj.kind in ("header", "ct_header") and any(_source(e) in ("rdsr", "ocr") for e in existing):
+        plan = plan_merge(existing, obj.events, obj.kind, normalize=zero_as_missing)
+        if plan.superseded:
             self._record(obj, study.id, "superseded", "study has a dose report", seen)
             return self._count(Result("superseded", study.id,
                                       message="a dose report already covers this study"))
-        if obj.kind in ("proj_rdsr", "ct_rdsr") or (obj.kind == "dose_page" and obj.events):
-            # a CT dose report (or the scanner's dose page) replaces the estimated CT header
-            # events, not the radiopharmaceutical administrations of a PET/CT (also from headers)
-            stale = [e for e in existing if _source(e) == "header"
-                     and (obj.kind == "proj_rdsr" or e.event_type != "radiopharmaceutical")]
-            for e in stale:
-                self.session.delete(e)
-            if stale:
-                self.stats["header_events_replaced"] += len(stale)
-                existing = [e for e in existing if e not in stale]
-
-        # a header estimate made from the z range replaces one made from count x thickness
-        by_uid = {e.event_uid: e for e in existing if e.event_uid}
-        for ev in obj.events:
-            old = by_uid.get(ev.get("event_uid"))
-            if obj.kind == "ct_header" and old is not None and _source(old) == "header":
-                new_m = (ev.get("extra_json") or {}).get("dlp_method")
-                old_m = (old.extra_json or {}).get("dlp_method", "count_x_thickness")
-                if (new_m == "z_extent" and old_m == "count_x_thickness") or (
-                        new_m == "legacy_ge_nctdiw" and old_m != "legacy_ge_nctdiw"):
-                    for k in ("ctdivol", "dlp", "scan_length_mm", "ct_phantom_cm", "extra_json"):
-                        if k in ev:
-                            setattr(old, k, ev[k])
-                    self.stats["header_estimates_improved"] += 1
-        uids = {e.event_uid for e in existing if e.event_uid}
-        sigs = {_sig(e) for e in existing} if projection else set()
-        added = 0
-        for ev in obj.events:
-            ev = zero_as_missing(ev)
-            if ev.get("event_uid") and ev["event_uid"] in uids:
-                continue
-            # mammograms carry a glandular dose instead of a DAP
-            if projection and (ev.get("dap") is not None or ev.get("agd") is not None) \
-                    and _sig(ev) in sigs:
-                self.stats["duplicate_exposures"] += 1
-                continue
+        for e in plan.delete:
+            self.session.delete(e)
+        for old, values in plan.update:
+            for k, v in values.items():
+                setattr(old, k, v)
+        for ev in plan.add:
             self.session.add(Event(study_id=study.id, **ev))
-            uids.add(ev.get("event_uid"))
-            sigs.add(_sig(ev))
-            added += 1
+        if plan.delete:
+            self.stats["header_events_replaced"] += len(plan.delete)
+        if plan.update:
+            self.stats["header_estimates_improved"] += len(plan.update)
+        if plan.duplicate_exposures:
+            self.stats["duplicate_exposures"] += plan.duplicate_exposures
+        added = len(plan.add)
         self.session.flush()
         update_study_totals(self.session, study)
         if any(ev.get("event_type") == "radiopharmaceutical" for ev in obj.events):
