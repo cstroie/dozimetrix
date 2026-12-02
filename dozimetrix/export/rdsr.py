@@ -31,6 +31,8 @@ from pathlib import Path
 from pydicom.dataset import Dataset, FileMetaDataset
 from pydicom.sequence import Sequence
 from pydicom.uid import ExplicitVRLittleEndian, generate_uid
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from .. import __version__
 from ..db.models import Event, SizeSource, Study
@@ -465,18 +467,28 @@ def write(ds: Dataset, target) -> None:
     ds.save_as(target, enforce_file_format=True)
 
 
+BATCH = 500
+
+
 def write_studies(session, study_ids: list[int], out_dir: str | Path, secret: bytes, *,
                   identified: bool = False) -> list[Path]:
     """One file per study into ``out_dir`` (named by SOP Instance UID). Local files only."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     paths = []
-    for sid in study_ids:
-        st = session.get(Study, sid)
-        if st is None or not st.events:
-            continue
-        ds = build(st, secret, identified=identified)
-        p = out / f"{ds.SOPInstanceUID}.dcm"
-        write(ds, p)
-        paths.append(p)
+    for i in range(0, len(study_ids), BATCH):
+        chunk = study_ids[i:i + BATCH]
+        # the study with its events, patient and device in a few queries per batch, not per study
+        loaded = {st.id: st for st in session.scalars(
+            select(Study).where(Study.id.in_(chunk))
+            .options(selectinload(Study.events), selectinload(Study.patient),
+                     selectinload(Study.device)))}
+        for sid in chunk:
+            st = loaded.get(sid)
+            if st is None or not st.events:
+                continue
+            ds = build(st, secret, identified=identified)
+            p = out / f"{ds.SOPInstanceUID}.dcm"
+            write(ds, p)
+            paths.append(p)
     return paths

@@ -72,14 +72,39 @@ def test_stand_in_di_when_the_device_sends_none(session):
     for e in cur.events:
         session.add(ExposureBand(event_id=e.id, study_id=cur.id, projection="PA", weight_eu="w2"))
     session.flush()
-    low, calc, rare = (({}, e) for e in cur.events)
-    _stand_in_di(session, cur, low[1], low[0])
-    _stand_in_di(session, cur, calc[1], calc[0])
-    _stand_in_di(session, cur, rare[1], rare[0])
-    assert low[0]["mas_index"]["value"] == -6.5 and low[0]["mas_index"]["n"] == 26
-    assert low[0]["mas_index"]["outlier"]
-    assert calc[0]["deviation_index"] == 0.0 and calc[0]["deviation_index_source"] == "calculated"
-    assert "mas_index" not in rare[0]  # too little history to judge by
+    low, calc, rare = rows = [{}, {}, {}]
+    _stand_in_di(session, cur, cur.events, rows)
+    assert low["mas_index"]["value"] == -6.5 and low["mas_index"]["n"] == 26
+    assert low["mas_index"]["outlier"]
+    assert calc["deviation_index"] == 0.0 and calc["deviation_index_source"] == "calculated"
+    assert "mas_index" not in rare  # too little history to judge by
     # the rule itself lives in the domain layer, not in the API's row shaping
-    assert exposure.mas_index(session, cur, cur.events[2]) is None
-    assert exposure.mas_index(session, cur, cur.events[0])["median_mas"] == 4.0
+    mi = exposure.mas_indices(session, cur, cur.events)
+    assert cur.events[2].id not in mi and mi[cur.events[0].id]["median_mas"] == 4.0
+
+
+def test_mas_indices_query_once_per_protocol_and_band(session):
+    from sqlalchemy import event
+
+    from dozimetrix.db.models import ExposureBand
+
+    dev = Device(display_name="DR 3", identity_key="ei-3", is_local=True)
+    session.add(dev)
+    session.flush()
+    cur = Study(study_uid="q.cur", device_id=dev.id, modality="DX", study_datetime=WHEN,
+                source_kind="test", events=[Event(protocol="Torace PA", mas=m)
+                                            for m in (1.0, 2.0, 3.0, 4.0)])
+    session.add(cur)
+    session.flush()
+    for e in cur.events:
+        session.add(ExposureBand(event_id=e.id, study_id=cur.id, projection="PA", weight_eu="w2"))
+    session.flush()
+    statements = []
+    engine = session.get_bind()
+    listen = lambda *a: statements.append(a[2])  # noqa: E731
+    event.listen(engine, "before_cursor_execute", listen)
+    try:
+        exposure.mas_indices(session, cur, cur.events)
+    finally:
+        event.remove(engine, "before_cursor_execute", listen)
+    assert len(statements) == 2  # the bands, then one history for the four exposures

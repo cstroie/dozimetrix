@@ -477,25 +477,29 @@ def _with_references(session: Session, s: Study, events: list, rows: list[dict])
             value = drl.get((nat, band, "dap")) if nat else None
             r["drl"] = {"dap": value, "source": {"dap": f"OMS 838/2025 {nat}"} if value else {},
                         "code": nat}
-            _stand_in_di(session, s, e, r)
+        _stand_in_di(session, s, events, rows)
     return rows
 
 
-def _stand_in_di(session: Session, s: Study, e: Event, r: dict) -> None:
-    """Fills a missing DI from EI and its target, else the coarse mAs stand-in (reports/exposure.py)."""
-    from ..reports.exposure import deviation_index, mas_index
+def _stand_in_di(session: Session, s: Study, events: list[Event], rows: list[dict]) -> None:
+    """Fills a missing DI from EI and its target, else the coarse mAs stand-in
+    (reports/exposure.py), for all of the study's exposures at once."""
+    from ..reports.exposure import deviation_index, mas_indices
 
-    if r.get("deviation_index") is None:
+    rest = []
+    for e, r in zip(events, rows, strict=True):
+        if r.get("deviation_index") is not None:
+            continue
         di = deviation_index(None, e.exposure_index, e.target_exposure_index)
         if di is not None:
             r["deviation_index"], r["deviation_index_source"] = _r(di, 2), "calculated"
-            return
-    if r.get("deviation_index") is not None:
-        return
-    mi = mas_index(session, s, e)
-    if mi is not None:
-        r["mas_index"] = {"value": _r(mi["value"], 1), "median_mas": _r(mi["median_mas"], 2),
-                          "n": mi["n"], "outlier": mi["outlier"]}
+        else:
+            rest.append((e, r))
+    mi = mas_indices(session, s, [e for e, _ in rest])
+    for e, r in rest:
+        if (m := mi.get(e.id)) is not None:
+            r["mas_index"] = {"value": _r(m["value"], 1), "median_mas": _r(m["median_mas"], 2),
+                              "n": m["n"], "outlier": m["outlier"]}
 
 
 def _effective_doses(session: Session, s: Study, rows: list[dict]) -> list[dict]:

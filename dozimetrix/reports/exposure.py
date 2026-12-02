@@ -45,41 +45,67 @@ MAS_HISTORY_DAYS, MAS_MIN_N = 365, 20
 MAS_OUTLIER = 3.0  # |mAs index| above this flags the exposure (coarse: not a detector dose)
 
 
-def mas_index(session: Session, s: Study, e: Event) -> dict | None:
-    """A coarse DI stand-in for a device that sends no DI and no EI target: 10·log10 of the
-    exposure's mAs over the median mAs of the same device and protocol in the past year, within
-    the exposure's own size band (the one its protocol name states, else the patient's weight
-    band, else the age band). The mAs is not the detector dose (kV, patient size and the AEC
-    enter), so it only flags outliers. None with no band, or fewer than MAS_MIN_N past exposures."""
-    if not e.mas or e.mas <= 0 or not e.protocol or e.is_localizer or s.study_datetime is None:
-        return None
-    band = session.get(ExposureBand, e.id)
-    if band is None:
-        return None
+def _same_band(band: ExposureBand):
+    """The condition for "in the same size band as ``band``"; None when it has no band."""
     if band.name_kind:
-        same = and_(ExposureBand.name_kind == band.name_kind, ExposureBand.name_lo == band.name_lo,
+        return and_(ExposureBand.name_kind == band.name_kind, ExposureBand.name_lo == band.name_lo,
                     ExposureBand.name_hi.is_(None) if band.name_hi is None
                     else ExposureBand.name_hi == band.name_hi)
-    elif band.weight_eu:
-        same = and_(ExposureBand.name_kind.is_(None), ExposureBand.weight_eu == band.weight_eu)
-    elif band.age_eu:
-        same = and_(ExposureBand.name_kind.is_(None), ExposureBand.weight_eu.is_(None),
+    if band.weight_eu:
+        return and_(ExposureBand.name_kind.is_(None), ExposureBand.weight_eu == band.weight_eu)
+    if band.age_eu:
+        return and_(ExposureBand.name_kind.is_(None), ExposureBand.weight_eu.is_(None),
                     ExposureBand.age_eu == band.age_eu)
-    else:
-        return None
+    return None
+
+
+def _band_key(band: ExposureBand) -> tuple:
+    return (band.exam_code_id, band.projection, band.name_kind, band.name_lo, band.name_hi,
+            None if band.name_kind else band.weight_eu,
+            None if band.name_kind or band.weight_eu else band.age_eu)
+
+
+def mas_indices(session: Session, s: Study, events: list[Event]) -> dict[int, dict]:
+    """A coarse DI stand-in for a device that sends no DI and no EI target, per event id of
+    ``events`` (exposures of study ``s``): 10·log10 of the exposure's mAs over the median mAs of
+    the same device and protocol in the past year, within the exposure's own size band (the one
+    its protocol name states, else the patient's weight band, else the age band). The mAs is not
+    the detector dose (kV, patient size and the AEC enter), so it only flags outliers. An event
+    with no band, or fewer than MAS_MIN_N past exposures besides itself, is left out.
+
+    One query for the bands, then one history query per distinct protocol and band."""
+    if s.study_datetime is None:
+        return {}
+    want = [e for e in events if e.mas and e.mas > 0 and e.protocol and not e.is_localizer]
+    if not want:
+        return {}
+    bands = {b.event_id: b for b in session.scalars(
+        select(ExposureBand).where(ExposureBand.event_id.in_([e.id for e in want])))}
+    groups: dict[tuple, list[Event]] = defaultdict(list)
+    for e in want:
+        band = bands.get(e.id)
+        if band is not None and _same_band(band) is not None:
+            groups[(e.protocol, _band_key(band))].append(e)
     since = s.study_datetime - dt.timedelta(days=MAS_HISTORY_DAYS)
-    hist = list(session.scalars(
-        select(Event.mas).join(Study, Study.id == Event.study_id)
-        .join(ExposureBand, ExposureBand.event_id == Event.id)
-        .where(Study.device_id == s.device_id, Event.protocol == e.protocol, Event.mas > 0,
-               Study.study_datetime >= since, Study.study_datetime <= s.study_datetime,
-               Event.id != e.id, ExposureBand.exam_code_id == band.exam_code_id,
-               ExposureBand.projection == band.projection, same)))
-    if len(hist) < MAS_MIN_N:
-        return None
-    mid = median(hist)
-    value = 10 * math.log10(e.mas / mid)
-    return {"value": value, "median_mas": mid, "n": len(hist), "outlier": abs(value) > MAS_OUTLIER}
+    out: dict[int, dict] = {}
+    for (protocol, _key), group in groups.items():
+        band = bands[group[0].id]
+        hist = session.execute(
+            select(Event.id, Event.mas).join(Study, Study.id == Event.study_id)
+            .join(ExposureBand, ExposureBand.event_id == Event.id)
+            .where(Study.device_id == s.device_id, Event.protocol == protocol, Event.mas > 0,
+                   Study.study_datetime >= since, Study.study_datetime <= s.study_datetime,
+                   ExposureBand.exam_code_id == band.exam_code_id,
+                   ExposureBand.projection == band.projection, _same_band(band))).all()
+        for e in group:
+            past = [m for i, m in hist if i != e.id]
+            if len(past) < MAS_MIN_N:
+                continue
+            mid = median(past)
+            value = 10 * math.log10(e.mas / mid)
+            out[e.id] = {"value": value, "median_mas": mid, "n": len(past),
+                         "outlier": abs(value) > MAS_OUTLIER}
+    return out
 
 
 def build(session: Session, conds: list) -> dict:
