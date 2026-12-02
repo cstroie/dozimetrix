@@ -422,3 +422,56 @@ def test_qr_rejects_empty_or_partial_ranges(tmp_path, monkeypatch, capsys, extra
 def test_ctdivol_sample_images_spread_along_the_series(n, k, expected):
     sops = [f"s{i}" for i in range(n)]
     assert qr.sample_images(sops, k) == [f"s{i}" for i in expected]
+
+
+def test_ctrl_c_finishes_the_retrieval_under_way_and_starts_no_more(env, monkeypatch):
+    import threading
+
+    maker, spool, worker, drain = env
+    pacs = FakePACS([_date(f.dx_image(study_uid=f"8.{i}", sop_uid=f"8.{i}.1")) for i in (1, 2, 3)])
+    started, release, finished = [], threading.Event(), []
+
+    def fake_retrieve(node, h, spool, drain, session_factory, stats):
+        started.append(h.uid)
+        release.wait(5)
+        finished.append(h.uid)
+
+    class InterruptedPool(qr.ThreadPoolExecutor):
+        def map(self, fn, items):  # Ctrl-C arrives while the first study is being retrieved
+            futures = [self.submit(fn, x) for x in items]
+            while not started:
+                threading.Event().wait(0.01)
+            threading.Timer(0.2, release.set).start()
+            raise KeyboardInterrupt
+            yield from futures
+
+    monkeypatch.setattr(qr, "retrieve_study", fake_retrieve)
+    monkeypatch.setattr(qr, "ThreadPoolExecutor", InterruptedPool)
+    try:
+        node = qr.Node("127.0.0.1", pacs.port, "FAKEPACS", timeout=10)
+        with pytest.raises(KeyboardInterrupt) as e:
+            qr.run_day(node, DAY, spool, drain, maker, qr.QRStats(), {"DX"}, pause=0,
+                       progress=lambda _m: None, workers=1)
+        assert not isinstance(e.value, qr.Abandoned)
+        assert len(started) == 1 and finished == started  # waited for it; queued ones never ran
+    finally:
+        pacs.stop()
+
+
+def test_ctrl_c_ends_qr_without_a_traceback_and_leaves_the_day_open(tmp_path, monkeypatch,
+                                                                     capsys):
+    from dozimetrix import cli
+
+    def interrupted(*a, **k):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(qr, "run_day", interrupted)
+    url = f"sqlite:///{tmp_path / 'p.sqlite3'}"
+    upgrade(url)
+    cfg = tmp_path / "dozimetrix.toml"
+    cfg.write_text(f'[security]\nsecret_file = "{tmp_path / "secret"}"\n')
+    rc = cli.main(["--config", str(cfg), "qr", "--url", url, "--host", "h", "--aec", "P",
+                   "--from", "2025-11-06", "--to", "2025-11-06"])
+    assert rc == 130 and "interrupted at 2025-11-06" in capsys.readouterr().out
+    with make_sessionmaker(make_engine(url))() as s:
+        assert qr.done_days(s) == set()

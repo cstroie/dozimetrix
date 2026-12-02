@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import os
 import sys
 
 from . import __version__
@@ -1364,34 +1365,46 @@ def _cmd_qr(args: argparse.Namespace) -> int:
                 else qr.dose_page_backfill if args.dose_pages  # Toshiba CT: console dose pages
                 else qr.staff_backfill if args.staff  # CT: one image header for staff names
                 else None)
-    while day >= start:  # newest first
-        stats = None
-        if backfill is None and day.isoformat() in done and day < today - dt.timedelta(days=1):
-            report(f"{day}: already done")
-        elif backfill is not None:
-            stats = qr.QRStats()
-            if not args.dry_run:
-                backfill(node, day, worker.spool, drain, maker, stats, args.pause,
-                         progress=report)
-            if stats.counts or backfill is qr.staff_backfill:
+    try:
+        while day >= start:  # newest first
+            stats = None
+            if backfill is None and day.isoformat() in done and day < today - dt.timedelta(days=1):
+                report(f"{day}: already done")
+            elif backfill is not None:
+                stats = qr.QRStats()
+                if not args.dry_run:
+                    backfill(node, day, worker.spool, drain, maker, stats, args.pause,
+                             progress=report)
+                if stats.counts or backfill is qr.staff_backfill:
+                    report(f"{day}: {dict(stats.counts)}; imported {worker.stats}", force=True)
+            else:
+                stats = qr.QRStats()
+                qr.run_day(node, day, worker.spool, drain, maker, stats, mods or configured,
+                           args.dry_run,
+                           args.pause, progress=report,
+                           workers=args.workers)
                 report(f"{day}: {dict(stats.counts)}; imported {worker.stats}", force=True)
-        else:
-            stats = qr.QRStats()
-            qr.run_day(node, day, worker.spool, drain, maker, stats, mods or configured,
-                       args.dry_run,
-                       args.pause, progress=report,
-                       workers=args.workers)
-            report(f"{day}: {dict(stats.counts)}; imported {worker.stats}", force=True)
-            # a day is finished only after a full run (no modality subset) in which no study
-            # failed and the PACS delivered everything it announced
-            if not args.dry_run and mods is None and not stats.incomplete:
-                with maker() as session:
-                    qr.mark_day_done(session, day)
-        if stats is not None and not args.dry_run and stats.incomplete:
-            incomplete.append(day)
-        day -= dt.timedelta(days=1)
-    if receiver is not None:
-        receiver.stop()
+                # a day is finished only after a full run (no modality subset) in which no study
+                # failed and the PACS delivered everything it announced
+                if not args.dry_run and mods is None and not stats.incomplete:
+                    with maker() as session:
+                        qr.mark_day_done(session, day)
+            if stats is not None and not args.dry_run and stats.incomplete:
+                incomplete.append(day)
+            day -= dt.timedelta(days=1)
+    except KeyboardInterrupt as e:  # Ctrl-C: the current day is not marked done
+        msg = f"interrupted at {day}; it is retried next run"
+        try:
+            report(msg, force=True)
+        except KeyboardInterrupt:
+            print(msg, flush=True)
+        if isinstance(e, qr.Abandoned):  # worker threads are still in a retrieval
+            sys.stdout.flush()
+            os._exit(130)
+        return 130
+    finally:
+        if receiver is not None:
+            receiver.stop()
     report(f"finished {start}..{end}", force=True)
     if incomplete:  # a timer unit must not look healthy after an incomplete run
         print(f"incomplete days (failed studies or objects not delivered): "

@@ -775,10 +775,26 @@ def run_day(node: Node, day: dt.date, spool: Spool, drain: Callable[[], int],
             log.warning("study %s failed: %s", h.uid, e)
         time.sleep(pause)
 
-    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+    pool = ThreadPoolExecutor(max_workers=max(1, workers))
+    wait = True
+    try:
         for i, _ in enumerate(pool.map(one, todo), 1):
             if i % 25 == 0:
                 progress(f"{day}: {i}/{len(todo)}")
+    except KeyboardInterrupt:
+        # Ctrl-C: start no more studies; the ones being retrieved finish and are imported,
+        # so nothing is left half-written in the spool. A second Ctrl-C does not wait.
+        pool.shutdown(wait=False, cancel_futures=True)
+        progress(f"{day}: interrupted; finishing the retrievals under way "
+                 "(Ctrl-C again to quit now)")
+        try:
+            pool.shutdown(wait=True)
+        except KeyboardInterrupt:
+            wait = False
+            raise Abandoned from None
+        raise
+    finally:
+        pool.shutdown(wait=wait)
 
 
 def staff_backfill(node: Node, day: dt.date, spool: Spool, drain: Callable[[], int],
@@ -830,6 +846,10 @@ def ct_dose_backfill(node: Node, day: dt.date, spool: Spool, drain: Callable[[],
             stats.add("study_errors")
             log.warning("CT dose report of %s failed: %s", uid, e)
         time.sleep(pause)
+
+
+class Abandoned(KeyboardInterrupt):
+    """A second Ctrl-C: retrievals still running are left behind (the next run retries)."""
 
 
 def done_days(session: Session) -> set[str]:
