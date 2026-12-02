@@ -14,6 +14,7 @@ Rules:
 from __future__ import annotations
 
 import datetime as dt
+import re
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -70,10 +71,13 @@ def listing(session: Session) -> list[dict]:
     return [as_dict(u) for u in session.scalars(select(User).order_by(User.username))]
 
 
+USERNAME = re.compile(r"[A-Za-z0-9._@][A-Za-z0-9._@-]{0,63}")
+
+
 def valid_username(session: Session, raw: str | None) -> str:
     username = (raw or "").strip()
-    if not username or len(username) > 64 or not username.isascii() or " " in username:
-        raise UserError("username: 1–64 ASCII characters, no spaces")
+    if not USERNAME.fullmatch(username):  # it reaches job command lines and the logs
+        raise UserError("username: 1–64 of A–Z a–z 0–9 . _ @ -, not starting with -")
     if session.scalar(select(User).filter_by(username=username)) is not None:
         raise UserError(f"user {username!r} exists")
     return username
@@ -142,7 +146,7 @@ def audit(session: Session, limit: int = 200, action: str | None = None,
           since: dt.date | None = None, before_id: int | None = None) -> dict:
     q = select(AuditLog)
     if action:
-        q = q.where(AuditLog.action.startswith(action))
+        q = q.where(AuditLog.action.startswith(action, autoescape=True))
     if user:
         q = q.where(AuditLog.username == user)
     if text:

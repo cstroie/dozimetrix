@@ -1236,7 +1236,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         cmd = [sys.executable, "-m", "dozimetrix.cli"]
         if settings.source:
             cmd += ["--config", str(settings.source)]
-        cmd += ["study-refetch", str(study_id), "--by", user.username]
+        cmd += ["study-refetch", str(study_id), f"--by={user.username}"]
         if not settings.source:
             cmd += ["--url", settings.database_url]
         logfile = settings.data_dir / "jobs.log"

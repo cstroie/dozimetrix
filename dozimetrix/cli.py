@@ -1030,6 +1030,13 @@ def _cmd_user(args: argparse.Namespace) -> int:
             print("password must have at least 10 characters")
             return 2
         if user is None:
+            from . import users as users_mod
+
+            try:
+                users_mod.valid_username(session, args.username)
+            except users_mod.UserError as e:
+                print(e)
+                return 2
             user = User(username=args.username)
             session.add(user)
         user.password_hash = hash_password(password)

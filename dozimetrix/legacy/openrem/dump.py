@@ -32,7 +32,7 @@ class Source:
             psql = f"cd /tmp && sudo -u postgres {psql}"
         remote = f"{psql} | gzip -c"
         if self.ssh:
-            return ["ssh", "-o", "BatchMode=yes", self.ssh, remote]
+            return ["ssh", "-o", "BatchMode=yes", "--", self.ssh, remote]  # host never an option
         return ["sh", "-c", remote]
 
 

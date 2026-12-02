@@ -238,7 +238,7 @@ def argv(name: str, days: int | None, by: str) -> list[str]:
         out = ["classify", "--days", str(days)] if days else ["classify"]
     else:
         out = ["recompute"]
-    return [*out, "--by", by]
+    return [*out, f"--by={by}"]  # one token: a name never reads as an option
 
 
 def start(settings, session: Session, name: str, days: int | None, by: str) -> dict:

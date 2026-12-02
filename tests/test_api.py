@@ -1406,7 +1406,7 @@ def test_maintenance_endpoints(client, tmp_path, monkeypatch):
     assert r.status_code == 200 and r.json()["state"] == "running"
     cmd = spawned[-1]
     assert cmd[cmd.index("classify"):cmd.index("classify") + 3] == ["classify", "--days", "30"]
-    assert cmd[cmd.index("--by") + 1] == "boss"
+    assert "--by=boss" in cmd
     assert client.get("/api/maintenance").json()["current"]["job"] == "classify"
     # recompute takes no day limit even if one is sent
     client.post("/api/maintenance/recompute", json={"days": 9})

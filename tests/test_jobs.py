@@ -84,11 +84,11 @@ def test_a_running_job_without_a_lock_shows_interrupted(maker, tmp_path):
 
 
 def test_command_lines():
-    assert jobs.argv("maintain", 30, "ann") == ["maintain", "--days", "30", "--by", "ann"]
-    assert jobs.argv("maintain", None, "ann") == ["maintain", "--full", "--by", "ann"]
-    assert jobs.argv("classify", None, "ann") == ["classify", "--by", "ann"]
-    assert jobs.argv("classify", 5, "ann") == ["classify", "--days", "5", "--by", "ann"]
-    assert jobs.argv("recompute", 5, "ann") == ["recompute", "--by", "ann"]
+    assert jobs.argv("maintain", 30, "ann") == ["maintain", "--days", "30", "--by=ann"]
+    assert jobs.argv("maintain", None, "ann") == ["maintain", "--full", "--by=ann"]
+    assert jobs.argv("classify", None, "ann") == ["classify", "--by=ann"]
+    assert jobs.argv("classify", 5, "ann") == ["classify", "--days", "5", "--by=ann"]
+    assert jobs.argv("recompute", 5, "ann") == ["recompute", "--by=ann"]
 
 
 @pytest.mark.parametrize("name, days", [("classify", 1), ("recompute", None)])
@@ -113,3 +113,10 @@ def test_a_job_started_from_the_web_really_runs(tmp_path, name, days):
     st = state(maker)
     assert st["state"] == "done", log
     assert st["job"] == name and st["by"] == "ann" and st["finished"]
+
+
+def test_a_user_name_is_one_token_on_the_command_line():
+    from dozimetrix import cli
+
+    args = cli.build_parser().parse_args(jobs.argv("recompute", None, "-x"))
+    assert args.by == "-x"  # even a name like an option stays the value of --by
