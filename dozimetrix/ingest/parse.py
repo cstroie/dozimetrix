@@ -673,10 +673,25 @@ def series_last_time(ds) -> str | None:
     return str(v) if v else None
 
 
+def series_ctdivol_samples(ds) -> list[float]:
+    """CTDIvol of images along the series, when Q/R recorded them (private tag)."""
+    v = _private(ds, 0x05)
+    out = []
+    for part in str(v or "").split("\\"):
+        c = _f(part)
+        if c:
+            out.append(c)
+    return out
+
+
 def mark_series_last(ds, z: float | None = None, ctdivol: float | None = None,
-                     time: str | None = None) -> None:
-    """Record what the series' last image says, on its first image (the one the parser reads)."""
+                     time: str | None = None, samples: list[dict] | None = None) -> None:
+    """Record what the series' last image says (and the CTDIvol of images along it), on its
+    first image (the one the parser reads)."""
     block = ds.private_block(PRIVATE_GROUP, PRIVATE_CREATOR, create=True)
+    cs = [f"{x['ctdivol']:.6g}" for x in samples or [] if x.get("ctdivol")]
+    if cs:
+        block.add_new(0x05, "UT", "\\".join(cs))
     if z is not None:
         block.add_new(0x02, "DS", f"{z:.4f}")
     if ctdivol is not None:
@@ -787,9 +802,10 @@ def parse_ct_header(ds) -> ParsedObject | None:
     pitch = _f(ds.get("SpiralPitchFactor"))
     etype = _scan_type(ds, itype, pitch)
     collimation = _f(ds.get("TotalCollimationWidth"))
-    # with tube current modulation each image has its own CTDIvol: the first and the last
-    # image (Q/R fetches both) give a mean, not one end of the scan
-    samples = [c for c in (ctdivol, series_last_ctdivol(ds)) if c]
+    # with tube current modulation each image has its own CTDIvol: the images Q/R read
+    # along the series (or at least the last one) give a mean, not one end of the scan
+    samples = [ctdivol] + (series_ctdivol_samples(ds) or
+                           [c for c in (series_last_ctdivol(ds),) if c])
     member = {"series_uid": _s(ds.get("SeriesInstanceUID"), 64),
               "kernel": _s(ds.get("ConvolutionKernel"), 64), "thickness_mm": thickness,
               "z": [z0, z1] if z0 is not None and z1 is not None else None,

@@ -251,8 +251,8 @@ def first_instance(node: Node, study_uid: str, series_uid: str) -> str | None:
     return first_last_instance(node, study_uid, series_uid)[0]
 
 
-def first_last_instance(node: Node, study_uid: str, series_uid: str):
-    """SOP Instance UIDs of the series' lowest- and highest-numbered images."""
+def series_images(node: Node, study_uid: str, series_uid: str) -> list[str]:
+    """SOP Instance UIDs of the series' images, by instance number."""
     q = Dataset()
     q.QueryRetrieveLevel = "IMAGE"
     q.StudyInstanceUID = study_uid
@@ -270,24 +270,45 @@ def first_last_instance(node: Node, study_uid: str, series_uid: str):
             return int(r.get("InstanceNumber"))
         except (TypeError, ValueError):
             return 1 << 30
-    rows = [r for r in rows if r.get("SOPInstanceUID")]
-    if not rows:
-        return None, None
-    return str(min(rows, key=number).SOPInstanceUID), str(max(rows, key=number).SOPInstanceUID)
+    return [str(r.SOPInstanceUID) for r in sorted(
+        (r for r in rows if r.get("SOPInstanceUID")), key=number)]
 
 
-def last_image(node: Node, study_uid: str, series_uid: str, sop: str) -> dict | None:
-    """Z position (mm), CTDIvol and acquisition time of one image, fetched into memory
-    (not the spool)."""
-    got: list[dict] = []
+def first_last_instance(node: Node, study_uid: str, series_uid: str):
+    """SOP Instance UIDs of the series' lowest- and highest-numbered images."""
+    sops = series_images(node, study_uid, series_uid)
+    return (sops[0], sops[-1]) if sops else (None, None)
+
+
+# images read along a CT series for its CTDIvol: with tube current modulation every image
+# has its own, and the two ends are not the mean (one head/neck scan: first + last 54.5,
+# 8 images 45.5, all 55 images 43.4 mGy)
+CTDI_SAMPLES = 8
+
+
+def sample_images(sops: list[str], k: int = CTDI_SAMPLES) -> list[str]:
+    """``k`` images evenly spaced along the series, the last included, the first not (it is
+    the one retrieved anyway)."""
+    n = len(sops)
+    if n < 2:
+        return []
+    picks = sorted({round(i * (n - 1) / (k - 1)) for i in range(k)} - {0}) if k > 1 else []
+    return [sops[i] for i in picks]
+
+
+def image_values(node: Node, study_uid: str, series_uid: str, sops: list[str]) -> list[dict]:
+    """Z position (mm), CTDIvol and acquisition time of some images of a series, fetched
+    into memory (not the spool) over one association, in the order given."""
+    got: dict[str, dict] = {}
 
     def on_store(event) -> int:
         ds = event.dataset
         pos = ds.get("ImagePositionPatient")
         z = float(pos[2]) if pos is not None and len(pos) == 3 else None
         ctdivol = ds.get("CTDIvol")
-        got.append({"z": z, "ctdivol": float(ctdivol) if ctdivol not in (None, "") else None,
-                    "time": str(ds.get("AcquisitionTime") or "") or None})
+        got[str(event.request.AffectedSOPInstanceUID)] = {
+            "z": z, "ctdivol": float(ctdivol) if ctdivol not in (None, "") else None,
+            "time": str(ds.get("AcquisitionTime") or "") or None}
         return 0x0000
 
     ae, roles = _get_ae(node)
@@ -296,12 +317,19 @@ def last_image(node: Node, study_uid: str, series_uid: str, sop: str) -> dict | 
     if not assoc.is_established:
         raise ConnectionError("C-GET association refused")
     try:
-        q = Dataset()
-        _level(q, study_uid, series_uid, {series_uid: sop})
-        for _status, _ident in assoc.send_c_get(q, GET):
-            pass
+        for sop in sops:
+            q = Dataset()
+            _level(q, study_uid, series_uid, {series_uid: sop})
+            for _status, _ident in assoc.send_c_get(q, GET):
+                pass
     finally:
         assoc.release()
+    return [got[s] for s in sops if s in got]
+
+
+def last_image(node: Node, study_uid: str, series_uid: str, sop: str) -> dict | None:
+    """Z position, CTDIvol and acquisition time of one image (the series' last)."""
+    got = image_values(node, study_uid, series_uid, [sop])
     return got[0] if got else None
 
 
@@ -408,7 +436,8 @@ def get_series(node: Node, study_uid: str, series_uids: list[str], spool: Spool,
             if n:
                 mark_series_instances(ds, n)
             if end:
-                mark_series_last(ds, end.get("z"), end.get("ctdivol"), end.get("time"))
+                mark_series_last(ds, end.get("z"), end.get("ctdivol"), end.get("time"),
+                                 end.get("samples"))
             spool.write(uid, lambda p: dcmwrite(p, ds, enforce_file_format=True))
         else:
             data = event.encoded_dataset()
@@ -600,23 +629,26 @@ def one_per_series(node: Node, study_uid: str, series: list[dict], spool: Spool,
                    stats: QRStats, key: str, with_counts: bool = False) -> int:
     """Retrieve the first image of each series (its header is all we read). With
     ``with_counts`` (CT dose estimate) the object also records the series' image count and
-    the z position, CTDIvol and time of its last image (one more image fetched, kept in
-    memory)."""
+    the z position, CTDIvol and time of its last image and the CTDIvol of a few images
+    along it (``CTDI_SAMPLES`` images fetched, kept in memory)."""
     instances: dict[str, str] = {}
     ends: dict[str, dict] = {}
     for s in series:
-        first, last = first_last_instance(node, study_uid, s["uid"])
-        if not first:
+        sops = series_images(node, study_uid, s["uid"])
+        if not sops:
             continue
-        instances[s["uid"]] = first
-        if with_counts and last and last != first:
+        instances[s["uid"]] = sops[0]
+        picks = sample_images(sops) if with_counts else []
+        if picks:
             try:
-                end = last_image(node, study_uid, s["uid"], last)
+                got = image_values(node, study_uid, s["uid"], picks)
             except (ConnectionError, TimeoutError, RuntimeError) as e:  # the count remains
-                log.info("last image of %s: %s", s["uid"], e)
-                end = None
-            if end:
-                ends[s["uid"]] = end
+                log.info("images along %s: %s", s["uid"], e)
+                got = []
+            if got and picks[-1] == sops[-1] and len(got) == len(picks):
+                ends[s["uid"]] = {**got[-1], "samples": got}
+            elif got:  # the last image is missing: the samples alone, no z range
+                ends[s["uid"]] = {"samples": got}
     if not instances:
         return 0
     counts = {s["uid"]: s["instances"] for s in series

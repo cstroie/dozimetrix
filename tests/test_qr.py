@@ -317,7 +317,8 @@ def test_ct_without_a_dose_report_falls_back_to_one_image_per_series(env):
         stats = qr.QRStats()
         qr.run_day(node, DAY, spool, drain, maker, stats, pause=0, progress=lambda _m: None)
         assert stats.counts["ct_header_images"] == 2  # one image per series, not all four
-        assert len(pacs.gets) == 3  # + the last image of the 3-image series (its z position)
+        # + the images along the 3-image series (CTDIvol samples, the last one's z position)
+        assert len(pacs.gets) == 4
         with maker() as s:
             st = s.scalar(select(Study).filter_by(study_uid="6.9"))
             assert st.source_kind == "ct_header" and st.n_events == 2
@@ -413,3 +414,11 @@ def test_qr_rejects_empty_or_partial_ranges(tmp_path, monkeypatch, capsys, extra
     rc = cli.main(["--config", str(cfg), "qr", "--url", url, "--host", "h", "--aec", "P",
                    *extra])
     assert rc == 2 and why in capsys.readouterr().out and not calls
+
+
+@pytest.mark.parametrize("n, k, expected", [
+    (1, 8, []), (2, 8, [1]), (3, 8, [1, 2]), (55, 8, [8, 15, 23, 31, 39, 46, 54]),
+    (10, 1, [])])
+def test_ctdivol_sample_images_spread_along_the_series(n, k, expected):
+    sops = [f"s{i}" for i in range(n)]
+    assert qr.sample_images(sops, k) == [f"s{i}" for i in expected]

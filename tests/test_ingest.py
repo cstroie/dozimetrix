@@ -650,3 +650,15 @@ def test_ct_header_irradiation_event_uid_and_mean_ctdivol():
     assert ev["ctdivol"] == pytest.approx((101.99 + 14.57) / 2)
     assert ev["extra_json"]["acquisition_time_range"] == ["2026-01-05T19:46:04.230000",
                                                           "2026-01-05T19:46:43.270000"]
+
+
+def test_ct_header_ctdivol_is_the_mean_of_the_images_read_along_the_series():
+    from dozimetrix.ingest.parse import mark_series_last
+
+    ds = f.ct_series_image(ctdivol=94.0, count=None, spacing=5.0)
+    ds.ImagePositionPatient = [0, 0, -597.0]
+    mark_series_last(ds, -327.0, 15.0, None, samples=[{"ctdivol": 30.0}, {"ctdivol": 53.0},
+                                                      {"ctdivol": None}, {"ctdivol": 15.0}])
+    (ev,) = parse(ds).events
+    assert ev["ctdivol"] == pytest.approx((94 + 30 + 53 + 15) / 4)
+    assert ev["extra_json"]["reconstructions"][0]["ctdivol"] == [94.0, 30.0, 53.0, 15.0]
