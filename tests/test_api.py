@@ -1489,3 +1489,31 @@ def test_study_reanalyze_is_admin_only(client):
     assert client.post("/api/studies/999999/refetch").status_code == 404
     r = client.post(f"/api/studies/{sid}/reanalyze")
     assert r.status_code == 200 and r.json() == {"studies": 1}
+
+
+
+def test_study_total_is_reused_until_a_study_arrives(client):
+    login(client, "viewer", "viewer-pass-1")
+    rc = client.app.state.result_cache
+    first = client.get("/api/studies").json()["total"]
+    misses = rc.misses
+    assert client.get("/api/studies?sort=device").json()["total"] == first
+    assert rc.misses == misses  # another order of the same list: the total came from the cache
+    url = str(client.app.state.settings.database_url)
+    with make_sessionmaker(make_engine(url))() as s:
+        s.add(Study(study_uid="rc.new", modality="CT", source_kind="test"))
+        s.commit()
+    try:
+        assert client.get("/api/studies").json()["total"] == first + 1  # a new study: recounted
+    finally:
+        with make_sessionmaker(make_engine(url))() as s:
+            s.delete(s.scalars(select(Study).filter_by(study_uid="rc.new")).one())
+            s.commit()
+
+
+def test_devices_page_is_cached(client):
+    login(client, "viewer", "viewer-pass-1")
+    rc = client.app.state.result_cache
+    first = client.get("/api/devices").json()
+    hits = rc.hits
+    assert client.get("/api/devices").json() == first and rc.hits == hits + 1

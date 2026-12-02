@@ -8,7 +8,7 @@ from collections import Counter, defaultdict
 from sqlalchemy import and_, asc, desc, func, literal, select
 from sqlalchemy.orm import Session
 
-from .. import modality_profiles
+from .. import modality_profiles, refcache
 from ..alerts import fluoro_thresholds
 from ..db.models import Device, Event, Patient, SizeSource, Study
 from ..devices import device_name, device_names, overrides, physical_id, physical_ids
@@ -66,9 +66,10 @@ def overview(session: Session, now: dt.datetime, specs_dir=None) -> dict:
 
     today = now.date() + dt.timedelta(days=1)
     # only the modalities the local devices actually produce (no MG tile without a mammograph)
-    present = set(session.scalars(
+    # a scan of every study that changes when a device first sends a new modality: shared (refcache)
+    present = refcache.cached(session, "local-modalities", lambda se: set(se.scalars(
         select(Study.modality).join(Device, Device.id == Study.device_id)
-        .where(Device.is_local.is_(True)).distinct()))
+        .where(Device.is_local.is_(True)).distinct())))
     modalities = []
     for code, label, mods in GROUPS:
         if not present.intersection(mods):
@@ -215,10 +216,13 @@ def _base():
 
 
 def studies(session: Session, q: str, sort: str, direction: str, page: int, size: int,
-            now: dt.datetime) -> dict:
+            now: dt.datetime, count=None) -> dict:
+    """One page of the study list. ``count(compute)`` may answer the total from a cache: the
+    count over every matching study costs more than the page itself."""
     tokens = parse(q)
     conds = conditions(tokens, now, overrides(session))
-    total = session.scalar(select(func.count(Study.id)).where(*conds))
+    compute = lambda: session.scalar(select(func.count(Study.id)).where(*conds))  # noqa: E731
+    total = count(compute) if count else compute()
     col = SORTS.get(sort, Study.study_datetime)
     order = desc if direction != "asc" else asc
     rows = session.execute(_base().where(*conds).order_by(order(col), order(Study.id))

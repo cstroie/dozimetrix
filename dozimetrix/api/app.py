@@ -805,7 +805,8 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
 
     @app.get("/api/devices")
     def devices(user: User = Depends(current_user), session: Session = Depends(db)):
-        return data.devices(session)
+        # counts per device and modality over every study: shared for the cache's ttl
+        return rc.get(session, "devices", (), lambda: data.devices(session))
 
     @app.patch("/api/devices/{device_id}")
     def device_patch(device_id: int, body: DevicePatch, request: Request,
@@ -1003,7 +1004,17 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
     def studies(q: str = "", sort: str = "date", dir: str = "desc", page: int = 1,
                 size: int = 50, user: User = Depends(current_user),
                 session: Session = Depends(db)):
-        return data.studies(session, q, sort, dir, max(page, 1), min(max(size, 1), 500), clock())
+        now = clock()
+
+        def count(compute):
+            # the total, reused while paging and sorting: exact while no study arrives (the newest
+            # id is in the key), per minute for relative dates, and up to the ttl after a reclassify
+            newest = session.scalar(select(func.max(Study.id)))
+            return rc.get(session, "studies-total",
+                          (q, newest, now.replace(second=0, microsecond=0)), compute)
+
+        return data.studies(session, q, sort, dir, max(page, 1), min(max(size, 1), 500), now,
+                            count=count)
 
     @app.get("/api/studies/{study_id}")
     def study(study_id: int, user: User = Depends(current_user),
