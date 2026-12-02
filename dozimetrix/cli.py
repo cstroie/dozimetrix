@@ -1321,21 +1321,17 @@ def _cmd_ct_regroup(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_qr(args: argparse.Namespace) -> int:
-    import datetime as dt
-    import logging
+class _Usage(Exception):
+    """A command-line mistake: the message is printed and the command exits with 2."""
 
-    from .db.session import make_engine, make_sessionmaker
+
+def _qr_node(args, s, maker):
+    """The PACS to query and its configured modalities: --host/--aec, else a DICOM node."""
     from .net import qr
-    from .net.spool import Spool, SpoolWorker
 
-    logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(name)s %(message)s")
-    s = load_settings()
-    maker = make_sessionmaker(make_engine(args.url or s.database_url))
     if args.host:  # explicit command-line node
         if not args.aec:
-            print("--host needs --aec (the PACS AE title)")
-            return 2
+            raise _Usage("--host needs --aec (the PACS AE title)")
         node = qr.Node(args.host, args.port or s.pacs_port, args.aec, args.aet or s.dicom_aet,
                        retrieve=args.retrieve or s.pacs_retrieve,
                        move_destination=s.pacs_move_destination,
@@ -1349,32 +1345,118 @@ def _cmd_qr(args: argparse.Namespace) -> int:
             node, node_mods = nodes.qr_node(session, s, args.node)
             session.commit()
         if node is None:
-            print(f"no query/retrieve node {args.node!r}" if args.node else
-                  "no PACS configured: add a DICOM node (Admin > DICOM nodes) or [pacs]")
-            return 2
+            raise _Usage(f"no query/retrieve node {args.node!r}" if args.node else
+                         "no PACS configured: add a DICOM node (Admin > DICOM nodes) or [pacs]")
         if args.aet:
             node.calling_aet = args.aet
         if args.retrieve:
             node.retrieve = args.retrieve
-    mode = node.retrieve
-    if mode not in ("get", "move"):
-        print("retrieve mode must be 'get' or 'move'")
-        return 2
-    today = dt.date.today()
+    if node.retrieve not in ("get", "move"):
+        raise _Usage("retrieve mode must be 'get' or 'move'")
+    return node, node_mods
+
+
+def _qr_range(args, s, today):
+    """(first day, last day) from --from/--to, else the last --days (default [qr] days)."""
+    import datetime as dt
+
     if args.date_to and not args.date_from:
-        print("--to needs --from")
-        return 2
+        raise _Usage("--to needs --from")
     if args.date_from:
         start = dt.date.fromisoformat(args.date_from)
         end = dt.date.fromisoformat(args.date_to) if args.date_to else today
     else:
         days = s.qr_days if args.days is None else args.days
         if days < 1:
-            print("--days must be at least 1")
-            return 2
+            raise _Usage("--days must be at least 1")
         start, end = today - dt.timedelta(days=days - 1), today
     if start > end:  # an empty range would "finish" with nothing done and exit 0
-        print(f"--from {start} is after --to {end}")
+        raise _Usage(f"--from {start} is after --to {end}")
+    return start, end
+
+
+def _qr_backfill(args):
+    """The backfill asked for, if any: it re-reads known studies for one missing part, whether
+    the day is done or not."""
+    from .net import qr
+
+    return (qr.ct_dose_backfill if args.ct_dose  # NM / PET: their CT dose report (SR only)
+            else qr.ct_header_backfill if args.ct_headers  # CT: old-style header estimates
+            else qr.dose_page_backfill if args.dose_pages  # Toshiba CT: console dose pages
+            else qr.staff_backfill if args.staff  # CT: one image header for staff names
+            else None)
+
+
+def _qr_reporter(maker, node, start, end, dry_run: bool):
+    """report(message, force): print, and every 15 s store the progress for the UI."""
+    import logging
+    import time
+
+    from .net.nodes import QR_KEY, write_status
+
+    last = [0.0]
+
+    def report(message: str, force: bool = False) -> None:
+        print(message, flush=True)
+        if force or time.monotonic() - last[0] > 15:
+            last[0] = time.monotonic()
+            try:
+                with maker() as session:
+                    write_status(session, QR_KEY, {
+                        "node": f"{node.aet}@{node.host}", "from": str(start), "to": str(end),
+                        "message": message, "dry_run": dry_run})
+                    session.commit()
+            except Exception as e:  # noqa: BLE001 – status only; the run goes on
+                logging.getLogger("dozimetrix.qr").debug("progress not stored: %s", e)
+    return report
+
+
+def _qr_day(day, args, node, worker, drain, maker, report, backfill, mods, configured,
+            done, today):
+    """One day of Q/R (or of a backfill). Returns its stats, or None for a day skipped as done.
+    A full run (no modality subset) with nothing failed or undelivered marks the day done."""
+    import datetime as dt
+
+    from .net import qr
+
+    failed_before = worker.stats.get("failed", 0)
+    if backfill is None and day.isoformat() in done and day < today - dt.timedelta(days=1):
+        report(f"{day}: already done")
+        return None
+    stats = qr.QRStats()
+    if backfill is not None:
+        if not args.dry_run:
+            backfill(node, day, worker.spool, drain, maker, stats, args.pause, progress=report)
+    else:
+        qr.run_day(node, day, worker.spool, drain, maker, stats, mods or configured,
+                   args.dry_run, args.pause, progress=report, workers=args.workers)
+    if (nf := worker.stats.get("failed", 0) - failed_before) > 0:
+        stats.add("import_failed", nf)
+    if backfill is None or stats.counts or backfill is qr.staff_backfill:
+        report(f"{day}: {dict(stats.counts)}; imported {worker.stats}", force=True)
+    if backfill is None and not args.dry_run and mods is None and not stats.incomplete:
+        with maker() as session:
+            qr.mark_day_done(session, day)
+    return stats
+
+
+def _cmd_qr(args: argparse.Namespace) -> int:
+    import datetime as dt
+    import logging
+
+    from .db.session import make_engine, make_sessionmaker
+    from .net import qr
+    from .net.spool import Spool, SpoolWorker
+
+    logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(name)s %(message)s")
+    s = load_settings()
+    maker = make_sessionmaker(make_engine(args.url or s.database_url))
+    today = dt.date.today()
+    try:
+        node, node_mods = _qr_node(args, s, maker)
+        start, end = _qr_range(args, s, today)
+    except _Usage as e:
+        print(e)
         return 2
     worker = SpoolWorker(Spool(s.spool_dir), maker, _secret(), keep=s.keep_received)
 
@@ -1386,29 +1468,9 @@ def _cmd_qr(args: argparse.Namespace) -> int:
 
     mods = {m.strip().upper() for m in args.modalities.split(",")} if args.modalities else None
     configured = {m.upper() for m in node_mods}
-    from .net.nodes import QR_KEY, write_status
-
-    last = [0.0]
-
-    def report(message: str, force: bool = False) -> None:
-        """Print, and every 15 s store the progress for the UI (DICOM nodes page)."""
-        import time
-
-        print(message, flush=True)
-        if force or time.monotonic() - last[0] > 15:
-            last[0] = time.monotonic()
-            try:
-                with maker() as session:
-                    write_status(session, QR_KEY, {
-                        "node": f"{node.aet}@{node.host}", "from": str(start), "to": str(end),
-                        "message": message, "dry_run": bool(args.dry_run)})
-                    session.commit()
-            except Exception as e:  # noqa: BLE001 – status only; the run goes on
-                import logging
-
-                logging.getLogger("dozimetrix.qr").debug("progress not stored: %s", e)
+    report = _qr_reporter(maker, node, start, end, bool(args.dry_run))
     receiver = None
-    if mode == "move" and not args.dry_run and not _listening(s.dicom_port):
+    if node.retrieve == "move" and not args.dry_run and not _listening(s.dicom_port):
         from .net.scp import Receiver
 
         receiver = Receiver(worker.spool, s.dicom_aet, s.dicom_port, s.dicom_bind,
@@ -1418,43 +1480,13 @@ def _cmd_qr(args: argparse.Namespace) -> int:
         print(f"C-MOVE: started a receiver on port {s.dicom_port} for this run")
     with maker() as session:
         done = set() if args.redo else qr.done_days(session)
+    backfill = _qr_backfill(args)
     day = end
     incomplete: list[dt.date] = []  # days with failed studies or undelivered objects
-    # a backfill re-reads known studies for one missing part, whether the day is done or not
-    backfill = (qr.ct_dose_backfill if args.ct_dose  # NM / PET: their CT dose report (SR only)
-                else qr.ct_header_backfill if args.ct_headers  # CT: old-style header estimates
-                else qr.dose_page_backfill if args.dose_pages  # Toshiba CT: console dose pages
-                else qr.staff_backfill if args.staff  # CT: one image header for staff names
-                else None)
     try:
         while day >= start:  # newest first
-            stats = None
-            failed_before = worker.stats.get("failed", 0)
-            if backfill is None and day.isoformat() in done and day < today - dt.timedelta(days=1):
-                report(f"{day}: already done")
-            elif backfill is not None:
-                stats = qr.QRStats()
-                if not args.dry_run:
-                    backfill(node, day, worker.spool, drain, maker, stats, args.pause,
-                             progress=report)
-                    if (nf := worker.stats.get("failed", 0) - failed_before) > 0:
-                        stats.add("import_failed", nf)
-                if stats.counts or backfill is qr.staff_backfill:
-                    report(f"{day}: {dict(stats.counts)}; imported {worker.stats}", force=True)
-            else:
-                stats = qr.QRStats()
-                qr.run_day(node, day, worker.spool, drain, maker, stats, mods or configured,
-                           args.dry_run,
-                           args.pause, progress=report,
-                           workers=args.workers)
-                if (nf := worker.stats.get("failed", 0) - failed_before) > 0:
-                    stats.add("import_failed", nf)
-                report(f"{day}: {dict(stats.counts)}; imported {worker.stats}", force=True)
-                # a day is finished only after a full run (no modality subset) in which no study
-                # failed and the PACS delivered everything it announced
-                if not args.dry_run and mods is None and not stats.incomplete:
-                    with maker() as session:
-                        qr.mark_day_done(session, day)
+            stats = _qr_day(day, args, node, worker, drain, maker, report, backfill, mods,
+                            configured, done, today)
             if stats is not None and not args.dry_run and stats.incomplete:
                 incomplete.append(day)
             day -= dt.timedelta(days=1)
