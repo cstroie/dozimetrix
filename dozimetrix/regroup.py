@@ -18,7 +18,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from .db.models import Event, Study
@@ -35,11 +35,20 @@ def _range(session_q, start: dt.date, end: dt.date):
     return session_q.where(Study.study_datetime >= lo, Study.study_datetime < hi)
 
 
+# scanners left as they are: the GE Synergy (2011-2013, single-slice, dose estimated from
+# the technique) is history, not worth a re-read of its PACS archive
+EXCLUDED_MODELS = {"synergy"}
+
+
 def suspects(session: Session, start: dt.date, end: dt.date) -> list[Study]:
     """Header-only CT studies with two or more non-localizer header series of identical
     technique: reconstructions of one scan, or separate scans (only the headers tell)."""
-    studies = list(session.scalars(_range(select(Study).where(
-        Study.modality == "CT", Study.source_kind == "ct_header"), start, end)
+    from .db.models import Device
+
+    studies = list(session.scalars(_range(select(Study).outerjoin(Device).where(
+        Study.modality == "CT", Study.source_kind == "ct_header",
+        or_(Device.model_name.is_(None),
+            func.lower(Device.model_name).not_in(EXCLUDED_MODELS))), start, end)
         .order_by(Study.study_datetime)))
     out = []
     for st in studies:
