@@ -19,7 +19,7 @@ AI-assisted projects look for. Each row: what was found (with evidence), what wa
 | Maintainability | Largest files: `api/app.py` 3,305 lines, `cli.py` 1,845, `api/data.py` 1,034; `web/assets/js/pages/charts.js` 55 KB | — | Split `app.py` into FastAPI routers by area; split `charts.js` |
 | Line length | 128 errors were lines of 101–137 columns | Limit raised from 100 to 120 columns, a policy change: the alternative was rewrapping ~120 lines | Revert to 100 if preferred |
 | Formatting | 169 of 217 Python files differ from `ruff format` | Deliberately not reformatted (blame history) | — |
-| Tests | 904 Python tests pass in 4 min on SQLite; MariaDB job; 4 JS test files (86 tests) | — | Coverage not measured; add a `pytest-cov` report |
+| Tests | 904 Python tests pass in 4 min on SQLite; MariaDB job; 4 JS test files (86 tests) | 2026-12-03: `pytest-cov` in CI, a coverage table in each run's summary; 89 % of statements (1,130 tests) | `cli.py` 37 %: most commands are thin wrappers run only by hand |
 | Bandwidth | ECharts (1 MB, ~330 KB gzipped) already loads only on `charts.html` and `study.html`. No HTTP compression; static files `Cache-Control: no-cache` (a 304 revalidation per file per load) | `GZipMiddleware` (text over 1 KB; the live event stream stays uncompressed, tested) | Versioned asset URLs with a long cache lifetime |
 | Accessibility | HTML shells are rendered by JS components that set ~250 ARIA attributes; `:focus-visible` styles exist | — | No skip link; no `prefers-reduced-motion`; contrast and colour-blind palette not yet measured (axe-core run on the sample UI) |
 | Responsive / one screen | Not measured | — | Screenshots at 360/768/1366/1920 px per page |

@@ -27,8 +27,11 @@ jobs:
         run: uv run ruff check .
       - name: Check THIRD_PARTY_LICENSES.md is current
         run: uv run python tools/licenses.py --check
-      - name: Run pytest
-        run: uv run pytest -q
+      - name: Run pytest (with coverage)
+        run: uv run pytest -q --cov --cov-report=term:skip-covered
+      - name: Coverage summary
+        if: always()
+        run: uv run coverage report --format=markdown --skip-covered >> "$GITHUB_STEP_SUMMARY"
 
   test-mariadb:
     runs-on: ubuntu-latest
