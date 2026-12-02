@@ -276,6 +276,17 @@ docker compose --profile his up -d his   # HIS worker (needs a HIS server)
   `dozimetrix-backup && dozimetrix migrate --require-backup`. The Docker entrypoint only warns, so a container never
   stops starting because of it.
 
+## Subject access requests (GDPR Art. 15)
+
+    dozimetrix patient export 1850101123456 -o patient.json --by dpo
+
+writes everything stored about one patient (found by the patient ID as received, or the
+pseudonym `P-XXXXX-XXXXX`): the patient row, and per study its dose values, events, alerts,
+follow-ups, indications and HIS lookup. The file holds identifiers: it is created with mode
+0600, and the export is in the audit log (`identify`). Not included: DICOM objects left in the
+spool, and backups. There is no erasure command: dose records are under the legal retention
+duty for medical exposures; deleting one is a decision for the controller.
+
 ## Local DRLs
 
 Admin → Local DRLs proposes local diagnostic reference levels from the hospital's own data (ICRP 135). For each national DRL examination and patient group, the median of each room (device) with at least *n* values is computed; the local DRL is the P75 of those room medians, or the median when only one room qualifies. CT is per series; radiography, fluoroscopy and mammography per study; DRL exclusions are left out. Groups are the national age groups or the ICRP 135 / RP 185 groups (head by age, body by weight). Head CT series reported on the 32 cm phantom are left out (about half the 16 cm value; each row says how many). Weights estimated from the growth charts do not place a patient in a weight group unless asked for; the same default applies to the DRL comparison, the second-grid report and the central statistics. Each value is shown against the national DRL or the RP 185 EDRL.

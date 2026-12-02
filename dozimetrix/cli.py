@@ -726,6 +726,42 @@ def _cmd_refetch(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_patient(args: argparse.Namespace) -> int:
+    """patient export KEY: everything stored about one patient (subject access), as JSON."""
+    import getpass
+    import json
+
+    from . import subject_access
+    from .db.models import AuditLog
+    from .db.session import make_engine, make_sessionmaker
+
+    maker = make_sessionmaker(make_engine(args.url or load_settings().database_url))
+    with maker() as session:
+        found = subject_access.find(session, args.key)
+        if len(found) != 1:
+            print("no patient with that ID or pseudonym" if not found else
+                  f"{len(found)} patients match: give the pseudonym instead "
+                  f"({', '.join(p.pseudo_id or '?' for p in found)})")
+            return 2
+        out = subject_access.export(session, found[0])
+        session.add(AuditLog(username=args.by or f"cli:{getpass.getuser()}", action="identify",
+                             target=f"patient:{found[0].pseudo_id}",
+                             detail={"subject_access": True, "file": args.output,
+                                     "studies": len(out["studies"])}))
+        session.commit()
+    text = json.dumps(out, ensure_ascii=False, indent=1)
+    if args.output and args.output != "-":
+        import os
+
+        fd = os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)  # identifiers
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text + "\n")
+        print(f"{args.output}: {len(out['studies'])} studies of {found[0].pseudo_id}")
+    else:
+        print(text)
+    return 0
+
+
 def _cmd_study_refetch(args: argparse.Namespace) -> int:
     """Forget one study and retrieve it from the PACS again (started by the study page)."""
     import datetime as dt
@@ -1727,6 +1763,16 @@ def build_parser() -> argparse.ArgumentParser:
     fg.add_argument("--url")
     fg.set_defaults(func=_cmd_refetch)
 
+    pa = sub.add_parser("patient", help="one patient's data: subject access (GDPR Art. 15)")
+    pa_sub = pa.add_subparsers(dest="action", required=True)
+    pe = pa_sub.add_parser("export", help="everything stored about one patient, as JSON (audit-"
+                                          "logged; the file holds identifiers, mode 0600)")
+    pe.add_argument("key", help="the patient ID as received (e.g. the national ID) or the "
+                                "pseudonym P-XXXXX-XXXXX")
+    pe.add_argument("-o", "--output", help="file to write (default: standard output)")
+    pe.add_argument("--by", help="user name for the audit log")
+    pe.add_argument("--url", help="database URL (default: from the config)")
+    pe.set_defaults(func=_cmd_patient)
     sf = sub.add_parser("study-refetch", help="forget one study and retrieve it from the PACS "
                                                 "again")
     sf.add_argument("study", type=int, help="study id")
