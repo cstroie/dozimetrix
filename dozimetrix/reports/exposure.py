@@ -13,14 +13,15 @@ DI is taken from the DICOM header, else computed from EI and its target.
 from __future__ import annotations
 
 import csv
+import datetime as dt
 import math
 from collections import defaultdict
 from typing import IO
 
-from sqlalchemy import select
+from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 
-from ..db.models import Event, Study
+from ..db.models import Event, ExposureBand, Study
 from ..protocols import family
 from ..stats import describe, quantile
 
@@ -38,6 +39,47 @@ def deviation_index(di: float | None, ei: float | None, target: float | None) ->
 
 def outside(di: float) -> bool:
     return di > DI_HIGH or di < DI_LOW
+
+
+MAS_HISTORY_DAYS, MAS_MIN_N = 365, 20
+MAS_OUTLIER = 3.0  # |mAs index| above this flags the exposure (coarse: not a detector dose)
+
+
+def mas_index(session: Session, s: Study, e: Event) -> dict | None:
+    """A coarse DI stand-in for a device that sends no DI and no EI target: 10·log10 of the
+    exposure's mAs over the median mAs of the same device and protocol in the past year, within
+    the exposure's own size band (the one its protocol name states, else the patient's weight
+    band, else the age band). The mAs is not the detector dose (kV, patient size and the AEC
+    enter), so it only flags outliers. None with no band, or fewer than MAS_MIN_N past exposures."""
+    if not e.mas or e.mas <= 0 or not e.protocol or e.is_localizer or s.study_datetime is None:
+        return None
+    band = session.get(ExposureBand, e.id)
+    if band is None:
+        return None
+    if band.name_kind:
+        same = and_(ExposureBand.name_kind == band.name_kind, ExposureBand.name_lo == band.name_lo,
+                    ExposureBand.name_hi.is_(None) if band.name_hi is None
+                    else ExposureBand.name_hi == band.name_hi)
+    elif band.weight_eu:
+        same = and_(ExposureBand.name_kind.is_(None), ExposureBand.weight_eu == band.weight_eu)
+    elif band.age_eu:
+        same = and_(ExposureBand.name_kind.is_(None), ExposureBand.weight_eu.is_(None),
+                    ExposureBand.age_eu == band.age_eu)
+    else:
+        return None
+    since = s.study_datetime - dt.timedelta(days=MAS_HISTORY_DAYS)
+    hist = sorted(session.scalars(
+        select(Event.mas).join(Study, Study.id == Event.study_id)
+        .join(ExposureBand, ExposureBand.event_id == Event.id)
+        .where(Study.device_id == s.device_id, Event.protocol == e.protocol, Event.mas > 0,
+               Study.study_datetime >= since, Study.study_datetime <= s.study_datetime,
+               Event.id != e.id, ExposureBand.exam_code_id == band.exam_code_id,
+               ExposureBand.projection == band.projection, same)))
+    if len(hist) < MAS_MIN_N:
+        return None
+    mid = quantile(hist, 0.5)
+    value = 10 * math.log10(e.mas / mid)
+    return {"value": value, "median_mas": mid, "n": len(hist), "outlier": abs(value) > MAS_OUTLIER}
 
 
 def build(session: Session, conds: list) -> dict:

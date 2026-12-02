@@ -77,5 +77,9 @@ def test_stand_in_di_when_the_device_sends_none(session):
     _stand_in_di(session, cur, calc[1], calc[0])
     _stand_in_di(session, cur, rare[1], rare[0])
     assert low[0]["mas_index"]["value"] == -6.5 and low[0]["mas_index"]["n"] == 26
+    assert low[0]["mas_index"]["outlier"]
     assert calc[0]["deviation_index"] == 0.0 and calc[0]["deviation_index_source"] == "calculated"
     assert "mas_index" not in rare[0]  # too little history to judge by
+    # the rule itself lives in the domain layer, not in the API's row shaping
+    assert exposure.mas_index(session, cur, cur.events[2]) is None
+    assert exposure.mas_index(session, cur, cur.events[0])["median_mas"] == 4.0

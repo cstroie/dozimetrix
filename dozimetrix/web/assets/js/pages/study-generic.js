@@ -336,7 +336,7 @@ function diCell(e) {
   const m = e.mas_index;  // no DI from the device: mAs against this device's and protocol's own median
   if (!m) return '';
   const title = `no DI reported. mAs vs the median of ${m.n} exposures of this protocol on this device (${num(m.median_mas, 2)} mAs): a stand-in, not the detector dose`;
-  return h('span', { class: Math.abs(m.value) > 3 ? 'tag warn' : '', title }, `≈ ${num(m.value, 1)}`);
+  return h('span', { class: m.outlier ? 'tag warn' : '', title }, `≈ ${num(m.value, 1)}`);
 }
 // the DI the page judges by: the device's (or calculated), else the mAs stand-in
 const diOf = (e) => e.deviation_index ?? e.mas_index?.value ?? null;
@@ -436,7 +436,7 @@ export function renderStudy(page, s, { revealButton, ackAlert }) {
     readout('Highest ESD', vals(ev, 'esd_mgy').length ? num(Math.max(...vals(ev, 'esd_mgy')), 2) : '—', vals(ev, 'esd_mgy').length ? 'mGy' : '', 'entrance surface dose'),
     readout('Projections', views.length ? views.join(', ') : '—', '', `SID ${range(ev, 'sid_cm') || '—'} cm`, { sm: true }),
     readout('kV · mAs', range(ev, 'kvp') || '—', 'kV', `mAs ${range(ev, 'mas', 1) || '—'} · total ${num(sumOf(ev, 'mas'), 1)}`, { sm: true }),
-    readout('Exposure index', range(ev, 'exposure_index') || '—', '', dis.length ? `DI ${range(ev, 'deviation_index', 1)}${diOut ? ` · ${diOut} outside ±3` : ''}` : (ev.some((e) => e.mas_index) ? `no DI reported · mAs vs median ≈ ${range(ev.map((e) => ({ v: e.mas_index?.value })), 'v', 1)} dB${ev.some((e) => e.mas_index && Math.abs(e.mas_index.value) > 3) ? ' · outlier' : ''}` : 'no deviation index'), { hot: diOut > 0 || ev.some((e) => e.mas_index && Math.abs(e.mas_index.value) > 3) }),
+    readout('Exposure index', range(ev, 'exposure_index') || '—', '', dis.length ? `DI ${range(ev, 'deviation_index', 1)}${diOut ? ` · ${diOut} outside ±3` : ''}` : (ev.some((e) => e.mas_index) ? `no DI reported · mAs vs median ≈ ${range(ev.map((e) => ({ v: e.mas_index?.value })), 'v', 1)} dB${ev.some((e) => e.mas_index?.outlier) ? ' · outlier' : ''}` : 'no deviation index'), { hot: diOut > 0 || ev.some((e) => e.mas_index?.outlier) }),
   ];
   // estimates beside the reported values: the CT effective dose (population estimate), the conceptus
   // screening of a pregnant patient, the DAP corrected by the QA register's calibration, centering
