@@ -267,3 +267,16 @@ def test_dry_run_reads_the_real_pacs_and_changes_nothing(env):
     assert row.grouped == "3 recons (fingerprint)" and row.new_dlp < st.total_dlp / 2
     _, after = header_events(maker)
     assert [e.id for e in after] == [e.id for e in before]  # a dry run writes nothing
+
+
+def test_a_read_off_the_main_thread_runs_without_the_deadline(monkeypatch, caplog):
+    import threading
+
+    monkeypatch.setattr(regroup, "read_headers", lambda node, uid: [{"event_type": "helical",
+                                                                     "dlp": 5.0}])
+    row = _bare_row()
+    t = threading.Thread(target=regroup._read, args=(None, row))
+    t.start()
+    t.join(10)
+    assert not row.error and row.new_dlp == 5.0  # SIGALRM cannot be set here: no ValueError
+    assert "no per-study deadline" in caplog.text

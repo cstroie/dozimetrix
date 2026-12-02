@@ -12,8 +12,11 @@ same header path on studies that have a dose report, to measure the estimate aga
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import logging
+import signal
+import threading
 from collections import Counter
 from dataclasses import dataclass, field
 from types import SimpleNamespace
@@ -159,13 +162,33 @@ def _deadline(_signum, _frame):
     raise TimeoutError(f"study not read within {STUDY_DEADLINE_S} s")
 
 
-def _read(node: qr.Node, row: Row) -> None:
-    import signal
+_unguarded_warned = False
 
+
+@contextlib.contextmanager
+def _study_deadline():
+    """STUDY_DEADLINE_S for the block, by SIGALRM. Only the main thread can set one (the
+    CLI); called from any other thread the block runs without a deadline, warned once."""
+    global _unguarded_warned
+    if threading.current_thread() is not threading.main_thread():
+        if not _unguarded_warned:
+            log.warning("ct-regroup outside the main thread: no per-study deadline")
+            _unguarded_warned = True
+        yield
+        return
     old = signal.signal(signal.SIGALRM, _deadline)
     signal.alarm(STUDY_DEADLINE_S)
     try:
-        new = read_headers(node, row.study_uid)
+        yield
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, old)
+
+
+def _read(node: qr.Node, row: Row) -> None:
+    try:
+        with _study_deadline():
+            new = read_headers(node, row.study_uid)
         if not new:
             row.error = "no CT header read"
             return
@@ -176,9 +199,6 @@ def _read(node: qr.Node, row: Row) -> None:
     except Exception as e:  # noqa: BLE001 - one study must not stop the run
         log.warning("study %s: %s", row.study_uid, e, exc_info=True)
         row.error = f"{type(e).__name__}: {e}"[:200]
-    finally:
-        signal.alarm(0)
-        signal.signal(signal.SIGALRM, old)
 
 
 def dry_run(session_factory, node: qr.Node, start: dt.date, end: dt.date,
@@ -386,16 +406,10 @@ def apply(session_factory, node: qr.Node, start: dt.date, end: dt.date, backup_p
 
 
 def _read_new(node: qr.Node, row: Row) -> list[dict] | None:
-    import signal
-
-    old = signal.signal(signal.SIGALRM, _deadline)
-    signal.alarm(STUDY_DEADLINE_S)
     try:
-        return read_headers(node, row.study_uid)
+        with _study_deadline():
+            return read_headers(node, row.study_uid)
     except Exception as e:  # noqa: BLE001 - one study must not stop the run
         log.warning("study %s: %s", row.study_uid, e, exc_info=True)
         row.error = f"{type(e).__name__}: {e}"[:200]
         return None
-    finally:
-        signal.alarm(0)
-        signal.signal(signal.SIGALRM, old)
