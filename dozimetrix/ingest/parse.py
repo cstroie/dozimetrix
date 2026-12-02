@@ -781,6 +781,19 @@ def ct_contrast(ds) -> dict | None:
         ("start", _s(ds.get("ContrastBolusStartTime"), 16))) if v}
 
 
+def _irradiation_identity(ds, member: dict, when: dt.datetime | None) -> dict:
+    """What tells one irradiation from another (see ``ingest.merge.same_irradiation``), and
+    the series as the first reconstruction of its irradiation."""
+    ieu = sorted({str(u) for u in _multi(ds.get("IrradiationEventUID")) if str(u).strip()})
+    return {"irradiation_event_uids": ieu or None,
+            "frame_of_reference_uid": _s(ds.get("FrameOfReferenceUID"), 64),
+            "acquisition_number": _i(ds.get("AcquisitionNumber")),
+            "data_collection_diameter_mm": _f(ds.get("DataCollectionDiameter")),
+            "z_range": sorted(member["z"]) if member["z"] else None,
+            "acquisition_time_range": _time_range(when, series_last_time(ds)),
+            "reconstructions": [member]}
+
+
 def parse_ct_header(ds) -> ParsedObject | None:
     """One CT image of a series, retrieved because the study has no dose report: its header
     carries CTDIvol, kV, mA, pitch and collimation of the whole (constant) series. The DLP
@@ -829,8 +842,6 @@ def parse_ct_header(ds) -> ParsedObject | None:
     when = parse_dt(_s(ds.get("AcquisitionDateTime"))) or \
         _datetime(ds.get("AcquisitionDate"), ds.get("AcquisitionTime")) or study["study_datetime"]
     t = _f(ds.get("ExposureTime"))
-    ieu = sorted({str(u) for u in _multi(ds.get("IrradiationEventUID")) if str(u).strip()})
-    acq = ds.get("AcquisitionNumber")
     event = {
         "event_uid": _s(ds.get("SeriesInstanceUID"), 64), "event_datetime": when,
         "event_type": etype,
@@ -849,14 +860,7 @@ def parse_ct_header(ds) -> ParsedObject | None:
                        "series_instances": n, "slice_spacing_mm": spacing,
                        "dlp_method": method, "recon_length_mm": recon,
                        "overrange_mm": over or None,
-                       # what tells one irradiation from another (see ingest.merge)
-                       "irradiation_event_uids": ieu or None,
-                       "frame_of_reference_uid": _s(ds.get("FrameOfReferenceUID"), 64),
-                       "acquisition_number": _i(acq),
-                       "data_collection_diameter_mm": _f(ds.get("DataCollectionDiameter")),
-                       "z_range": sorted(member["z"]) if member["z"] else None,
-                       "acquisition_time_range": _time_range(when, series_last_time(ds)),
-                       "reconstructions": [member]},
+                       **_irradiation_identity(ds, member, when)},
     }
     return ParsedObject("ct_header", str(ds.SOPInstanceUID), str(ds.SOPClassUID),
                         study=study, patient=patient, device=device, events=[event])
@@ -919,6 +923,13 @@ def _parse_ct_technique(ds, itype: list[str]) -> ParsedObject | None:
         event["extra_json"].update({"dose_missing": False, "dose_estimated": True,
                                     "dlp_method": "legacy_ge_nctdiw", "dose_basis": LEGACY_GE_BASIS,
                                     "table_increment_mm": dz, "ctdiw_mgy": ctdiw})
+    # the reconstructions of one scan (kernels, slice widths) must count once here too
+    z0, z1 = _image_z(ds), series_last_z(ds)
+    member = {"series_uid": event["event_uid"], "kernel": _s(ds.get("ConvolutionKernel"), 64),
+              "thickness_mm": thickness,
+              "z": [z0, z1] if z0 is not None and z1 is not None else None,
+              "ctdivol": [event["ctdivol"]] if event.get("ctdivol") else []}
+    event["extra_json"].update(_irradiation_identity(ds, member, when))
     return ParsedObject("ct_header", str(ds.SOPInstanceUID), str(ds.SOPClassUID),
                         study=study, patient=patient, device=device, events=[event])
 

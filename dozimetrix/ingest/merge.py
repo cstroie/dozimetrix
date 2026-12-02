@@ -39,7 +39,7 @@ REPORT_SOURCES = ("rdsr", "ocr")
 
 
 def _get(e, k):
-    return e.get(k) if isinstance(e, dict) else getattr(e, k)
+    return e.get(k) if isinstance(e, dict) else getattr(e, k, None)
 
 
 def _extra(e) -> dict:

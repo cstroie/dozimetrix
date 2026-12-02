@@ -662,3 +662,32 @@ def test_ct_header_ctdivol_is_the_mean_of_the_images_read_along_the_series():
     (ev,) = parse(ds).events
     assert ev["ctdivol"] == pytest.approx((94 + 30 + 53 + 15) / 4)
     assert ev["extra_json"]["reconstructions"][0]["ctdivol"] == [94.0, 30.0, 53.0, 15.0]
+
+
+def test_legacy_ge_reconstructions_of_one_axial_scan_are_one_event(session):
+    """A GE Revolution CT writes no CTDIvol: the legacy estimate. Its 5, 2.5 and 1.25 mm
+    reconstructions of one axial scan share the Irradiation Event UID: one event."""
+    from dozimetrix.ingest.parse import mark_series_instances, mark_series_last
+
+    store = Store(session, SECRET)
+    for series, thick, n, kernel in [("1.2.3.950.2", 5.0, 32, "STANDARD"),
+                                     ("1.2.3.950.301", 2.5, 64, "STANDARD"),
+                                     ("1.2.3.950.302", 1.25, 128, "BONEPLUS")]:
+        ds = f.ct_series_image(study_uid="1.2.3.950", sop_uid=series + ".1", series_uid=series,
+                               ctdivol=None, count=None, spacing=thick, acquisition=None,
+                               scan_options="AXIAL MODE", pitch=None)
+        del ds.CTDIvol
+        ds.Manufacturer = "GE MEDICAL SYSTEMS"
+        ds.KVP, ds.XRayTubeCurrent, ds.ExposureTime = 120, 349, 1000
+        ds.ConvolutionKernel = kernel
+        ds.IrradiationEventUID = "1.2.3.950.77"
+        ds.FrameOfReferenceUID = "1.2.3.950.88"
+        ds.AcquisitionNumber, ds.AcquisitionDate, ds.AcquisitionTime = 1, "20260105", "213525"
+        ds.ImagePositionPatient = [0, 0, 160.0 - thick / 2]
+        mark_series_instances(ds, n)
+        mark_series_last(ds, 0.0 + thick / 2, None, "213534")
+        store.store(parse(ds))
+    st, evs = _events(session, "1.2.3.950")
+    assert len(evs) == 1 and len(evs[0].extra_json["reconstructions"]) == 3
+    # CTDIw = 5.2 x 3.49 = 18.15 mGy over 160 mm (the 5 mm series alone: 32 x 5 mm)
+    assert st.total_dlp == pytest.approx(18.148 * 16.0, rel=0.01)
