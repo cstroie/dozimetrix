@@ -287,6 +287,9 @@ def _parse(ds) -> ParsedObject:
         got = parse_dose_page(ds)
         if got is not None:
             return got
+        if not dosepage.available():  # say so: "no dose information" would be a guess
+            return ParsedObject("ignored", sop_uid, sop_class,
+                                reason="dose page not read: OCR not available (install tesseract)")
     return ParsedObject("ignored", sop_uid, sop_class, reason="no dose information")
 
 

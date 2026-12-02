@@ -174,3 +174,4 @@ def test_without_tesseract_a_page_is_ignored_with_a_warning(monkeypatch, caplog)
     with caplog.at_level("WARNING"):
         p = parse(_screenshot(PAGE1))
     assert p.kind == "ignored" and "tesseract is not installed" in caplog.text
+    assert p.reason == "dose page not read: OCR not available (install tesseract)"
