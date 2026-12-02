@@ -561,7 +561,8 @@ def window_studies(session: Session, alert_id: int,
 def _local_devices(session: Session) -> dict[int, str]:
     return {d.id: device_label(d)
             for d in session.scalars(select(Device).where(Device.is_local.is_(True),
-                                                          Device.merged_into_id.is_(None)))}
+                                                          Device.merged_into_id.is_(None),
+                                                          Device.decommissioned.is_not(True)))}
 
 
 def _modalities(rule: AlertRule) -> list[str] | None:

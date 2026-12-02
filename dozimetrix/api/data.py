@@ -154,6 +154,9 @@ def devices(session: Session) -> dict:
             else None, "modality_override": d.modality_override, "his_policy": d.his_policy,
             "origin": "local" if d.is_local else "external", "studies": d.n_studies or 0,
             "last_study": iso_min(d.last_study_at),
+            "decommissioned": bool(d.decommissioned),
+            "decommissioned_on": d.decommissioned_on.isoformat() if d.decommissioned_on
+            else None,
         })
     from .admin import dismissed
 

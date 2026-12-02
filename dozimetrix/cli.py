@@ -1186,6 +1186,27 @@ def _cmd_devices_origin(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_device_decommission(args: argparse.Namespace) -> int:
+    from .api.admin import AdminError, update_device
+    from .db.session import make_engine, make_sessionmaker
+
+    patch: dict = {"decommissioned": not args.undo}
+    if args.date and not args.undo:
+        patch["decommissioned_on"] = args.date
+    engine = make_engine(args.url or load_settings().database_url)
+    with make_sessionmaker(engine)() as session:
+        try:
+            r = update_device(session, args.device_id, patch)
+        except AdminError as e:
+            print(f"device-decommission: {e}", file=sys.stderr)
+            return 2
+        session.commit()
+    state = "in service" if args.undo else "decommissioned" + (f" on {args.date}" if args.date
+                                                              else "")
+    print(f"device {r['device_id']}: {state}")
+    return 0
+
+
 def _cmd_import(args: argparse.Namespace) -> int:
     from .db.session import make_engine, make_sessionmaker
     from .ingest.files import import_paths
@@ -1739,6 +1760,14 @@ def build_parser() -> argparse.ArgumentParser:
     do.add_argument("--apply", action="store_true")
     do.add_argument("--url")
     do.set_defaults(func=_cmd_devices_origin)
+
+    dd = sub.add_parser("device-decommission",
+                        help="mark a device out of service (device alerts and digest skip it)")
+    dd.add_argument("device_id", type=int, help="device id (from the Devices page or the API)")
+    dd.add_argument("--date", help="date it went out of service, YYYY-MM-DD (optional)")
+    dd.add_argument("--undo", action="store_true", help="put it back in service")
+    dd.add_argument("--url")
+    dd.set_defaults(func=_cmd_device_decommission)
 
     ip = sub.add_parser("import", help="import DICOM files or folders (RDSR, DX/CR headers)")
     ip.add_argument("paths", nargs="+")

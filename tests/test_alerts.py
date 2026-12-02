@@ -328,6 +328,15 @@ def test_silent_device(session, world):
         _study(session, retired, kid, f"so.{d}", NOW - dt.timedelta(days=100 + d),
                modality="DX")
     assert alerts.evaluate_devices(session, NOW + dt.timedelta(days=1))["new"] == 0
+    # a decommissioned device is skipped altogether, even when it would be silent
+    gone = Device(display_name="Gone room", identity_key="al-4", is_local=True,
+                  decommissioned=True)
+    session.add(gone)
+    session.flush()
+    for d in range(30):
+        _study(session, gone, kid, f"sg.{d}", last - dt.timedelta(days=d), modality="DX")
+    assert alerts.evaluate_devices(session, NOW + dt.timedelta(days=1))["new"] == 0
+    assert gone.id not in alerts._local_devices(session)
     # notifications date it when seen, not by the (old) study
     sent = []
     cfg = notify.NotifySettings(ntfy_url="https://ntfy.invalid/x")

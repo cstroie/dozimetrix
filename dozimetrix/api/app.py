@@ -204,6 +204,8 @@ class DevicePatch(BaseModel):
     modality_override: str | None = None
     origin: str | None = None
     his_policy: str | None = None
+    decommissioned: bool | None = None
+    decommissioned_on: str | None = None
 
 
 class MergeIn(BaseModel):
