@@ -4,8 +4,8 @@ national one.
 Now a spec: ``seeds/specs/dozimetrix-icrp135-grid.toml`` run by the ``compare`` kind
 (``specs/kinds/compare.py``): the parts compared (CT DLP and CTDIvol, radiography DAP, fluoroscopy
 DAP), the RP 185 band alias, the minimum of 10 values and the 1.5x limit are its settings. This
-module keeps the names the API, local DRLs, the national aggregation and the tests use, as thin
-calls into the engine.
+module is its entry point for the API and the tests, and gives local DRLs and the national
+aggregation the EDRLs it compares against (``edrl``).
 """
 
 from __future__ import annotations
@@ -27,16 +27,15 @@ def _spec():
 
 
 _CFG = _spec().body["compare"]
-NATIONAL = _CFG["national_system"]
 
 
-def _edrl(session):
-    """(national exam code, band key, quantity) -> RP 185 value (see compare._edrl)."""
-    return _compare._edrl(session, _CFG)
+def edrl(session) -> dict[tuple[str, str, str], float]:
+    """(national exam code, band key, quantity) -> RP 185 value in the local unit, as this grid
+    compares against (``drl.edrl_by_national`` with the spec's reference set and band alias)."""
+    from ..drl import edrl_by_national
 
-
-def _status(median, ref, n, min_n):
-    return _compare._status(median, ref, n, min_n, float(_CFG.get("above_limit", 1.5)))
+    return edrl_by_national(session, _CFG["reference_set"], _CFG["national_system"],
+                            _CFG["reference_system"], _CFG.get("band_alias"))
 
 
 def build(session, conds: list, start: dt.datetime, end: dt.datetime, min_n: int = 10,

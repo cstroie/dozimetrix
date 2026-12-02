@@ -247,8 +247,8 @@ def national(session: Session, start: str, end: str, *, grid: str = "rp185",
              min_n: dict | None = None, estimated_weights: bool = False) -> dict:
     """National statistics over the active uploads with period in [start, end] (YYYY-MM)."""
     from .grid import Grid
-    from .localdrl import NATIONAL, NATIONAL_SCHEME, _references
-    from .reports.grid import _edrl
+    from .localdrl import NATIONAL, NATIONAL_SCHEME, references
+    from .reports.grid import edrl as grid_edrl
     from .stats import BandLookup
 
     if grid not in ("rp185", "national"):
@@ -256,8 +256,8 @@ def national(session: Session, start: str, end: str, *, grid: str = "rp185",
     need = {**MIN_N, **(min_n or {})}
     g = Grid(session)
     age_lk = BandLookup(session, NATIONAL_SCHEME, "age") if grid == "national" else None
-    edrl = _edrl(session)  # (national exam, ext band, quantity) -> local unit
-    ndrl = _references(session, "national") if grid == "national" else {}
+    edrl = grid_edrl(session)  # (national exam, ext band, quantity) -> local unit
+    ndrl = references(session, "national") if grid == "national" else {}
     names = {i.code: i.name for i in session.scalars(select(SurveyInstitution))}
     q = (select(SurveyRow).join(SurveyUpload, SurveyUpload.id == SurveyRow.upload_id)
          .where(SurveyUpload.status == "active", SurveyRow.period >= start,

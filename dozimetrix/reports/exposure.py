@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 
 from ..db.models import Event, ExposureBand, Study
 from ..protocols import family
-from ..stats import describe, quantile
+from ..stats import describe, median, quantile
 
 DI_HIGH, DI_LOW = 3.0, -2.0  # IEC 62494-1 / AAPM TG-116: overexposed above, noisy below
 
@@ -68,7 +68,7 @@ def mas_index(session: Session, s: Study, e: Event) -> dict | None:
     else:
         return None
     since = s.study_datetime - dt.timedelta(days=MAS_HISTORY_DAYS)
-    hist = sorted(session.scalars(
+    hist = list(session.scalars(
         select(Event.mas).join(Study, Study.id == Event.study_id)
         .join(ExposureBand, ExposureBand.event_id == Event.id)
         .where(Study.device_id == s.device_id, Event.protocol == e.protocol, Event.mas > 0,
@@ -77,7 +77,7 @@ def mas_index(session: Session, s: Study, e: Event) -> dict | None:
                ExposureBand.projection == band.projection, same)))
     if len(hist) < MAS_MIN_N:
         return None
-    mid = quantile(hist, 0.5)
+    mid = median(hist)
     value = 10 * math.log10(e.mas / mid)
     return {"value": value, "median_mas": mid, "n": len(hist), "outlier": abs(value) > MAS_OUTLIER}
 

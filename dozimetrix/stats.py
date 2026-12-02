@@ -113,6 +113,11 @@ def quantile(sorted_values: list[float], q: float) -> float | None:
     return sorted_values[lo] + (h - lo) * (sorted_values[hi] - sorted_values[lo])
 
 
+def median(values: Iterable[float]) -> float | None:
+    """The median of unsorted values (quantile 0.5); None when there are none."""
+    return quantile(sorted(values), 0.5)
+
+
 def describe(values: Iterable[float]) -> dict:
     v = sorted(x for x in values if x is not None)
     n = len(v)

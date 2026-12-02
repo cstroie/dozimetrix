@@ -39,7 +39,7 @@ from .db.models import (
 from .devices import device_names
 from .devices import label as device_label
 from .qa import Factors
-from .stats import DAP_METRICS, METRICS
+from .stats import DAP_METRICS, METRICS, median
 
 PREFETCH_MIN = 5  # studies in a chunk from which the window rules prefetch
 STUDY_METRICS = {k: m.column for k, m in METRICS.items() if m.level == "study"}
@@ -643,11 +643,6 @@ def _drift_samples(session: Session, lo: dt.datetime, hi: dt.datetime,
     return out
 
 
-def _median(xs: list[float]) -> float:
-    xs = sorted(xs)
-    n = len(xs)
-    return xs[n // 2] if n % 2 else (xs[n // 2 - 1] + xs[n // 2]) / 2
-
 
 def _drift(session: Session, rule: AlertRule, now: dt.datetime) -> list[dict]:
     """A device's median dose for an exam and age group, in each of the last two weeks, at
@@ -674,8 +669,8 @@ def _drift(session: Session, rule: AlertRule, now: dt.datetime) -> list[dict]:
     for (did, code, b), g in sorted(groups.items()):
         if len(g["base"]) < DRIFT_MIN_BASE or min(len(g["w1"]), len(g["w2"])) < DRIFT_MIN_WEEK:
             continue
-        ref = _median([v for _, v, _ in g["base"]])
-        r1, r2 = (_median([v for _, v, _ in g[w]]) / ref for w in ("w1", "w2"))
+        ref = median([v for _, v, _ in g["base"]])
+        r1, r2 = (median([v for _, v, _ in g[w]]) / ref for w in ("w1", "w2"))
         if min(r1, r2) < rule.threshold:
             continue
         key = f"{code} {band.label.get(b, b)} · {devices[did]}"
@@ -688,7 +683,7 @@ def _drift(session: Session, rule: AlertRule, now: dt.datetime) -> list[dict]:
         f, unit = (1.0, "mGy·cm") if code.startswith("CT") else (1000.0, "mGy·cm²")
         out.append({"study_id": max(g["w1"])[2], "value": r1, "limit_value": rule.threshold,
                     "unit": None,
-                    "message": f"{key}: median {_num(f * _median([v for _, v, _ in g['w1']]))} "
+                    "message": f"{key}: median {_num(f * median([v for _, v, _ in g['w1']]))} "
                                f"{unit} this week ({len(g['w1'])}), {r2:.2f}× the week "
                                f"before; 12 weeks before {_num(f * ref)} {unit} "
                                f"({len(g['base'])})"})
@@ -734,7 +729,7 @@ def _di(session: Session, rule: AlertRule, now: dt.datetime) -> list[dict]:
                        Alert.message.startswith(key + ":"))):
             continue
         hi = sum(r[2] > 3.0 for r in bad)
-        med = _median([r[2] for r in rows])
+        med = median([r[2] for r in rows])
         share = 100.0 * len(bad) / len(rows)
         out.append({"study_id": max(rows)[1], "value": share, "limit_value": rule.threshold,
                     "unit": "%",
@@ -789,7 +784,7 @@ def _protocol_drift(session: Session, rule: AlertRule, now: dt.datetime) -> list
             b = [r[idx] for r in g["w2"] if r[idx] is not None]
             if len(base) < PD_MIN_BASE or len(a) < PD_MIN_WEEK or len(b) < PD_MIN_WEEK:
                 continue
-            m0, m1, m2 = _median(base), _median(a), _median(b)
+            m0, m1, m2 = median(base), median(a), median(b)
             if not m0:
                 continue
             if step is not None:

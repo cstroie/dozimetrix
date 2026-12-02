@@ -71,6 +71,40 @@ class DRLError(ValueError):
     pass
 
 
+def edrl_by_national(session: Session, reference_set: str, national_system: str,
+                     reference_system: str, band_alias: dict[str, str] | None = None
+                     ) -> dict[tuple[str, str, str], float]:
+    """(national exam code, band key, quantity) -> RP 185 value, through the crosswalk:
+    a nomenclator code (and projections) mapped both to a national and an RP 185 code. Values in
+    the local unit; ``band_alias`` renames reference band keys to the grid's."""
+    rs = session.scalar(select(ReferenceSet).filter_by(key=reference_set))
+    if rs is None:
+        return {}
+    alias = band_alias or {}
+    national, european = national_system, reference_system
+    # to the local unit (Gy·cm², mGy·cm, mGy); RP 185 radiography DAP is in mGy·cm²
+    values = {(c, alias.get(b, b), rv.quantity):
+              rv.value / QUANTITY[rv.quantity][1].get(rv.unit, 1.0)
+              for rv, c, b in session.execute(
+        select(ReferenceValue, Code.code, GroupBand.key)
+        .join(Code, Code.id == ReferenceValue.exam_code_id)
+        .join(GroupBand, GroupBand.id == ReferenceValue.band_id)
+        .where(ReferenceValue.set_id == rs.id, ReferenceValue.quantity.in_(list(QUANTITY))))}
+    from .grid import crosswalk
+
+    xw = crosswalk()
+    rp185 = {(r["from_system"], r["from_code"], r["views"]): r["to_code"]
+             for r in xw if r["to_system"] == european}
+    nat_to_eu: dict[str, str] = {}
+    for r in xw:
+        if r["to_system"] == national:
+            eu = rp185.get((r["from_system"], r["from_code"], r["views"]))
+            if eu:
+                nat_to_eu.setdefault(r["to_code"], eu)
+    return {(nat, band, q): v for nat, eu in nat_to_eu.items()
+            for (c, band, q), v in values.items() if c == eu}
+
+
 def reference_sets(session: Session) -> list[dict]:
     out = []
     for rs in session.scalars(select(ReferenceSet).order_by(ReferenceSet.key)):

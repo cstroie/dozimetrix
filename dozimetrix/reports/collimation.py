@@ -34,7 +34,7 @@ from sqlalchemy.orm import Session
 from ..db.models import Classification, Code, CodeSystem, Event, SizeSource, Study
 from ..grid import Grid
 from ..qa import Factors
-from ..stats import quantile
+from ..stats import median
 
 NATIONAL = "ro-drl-ms838-2025"
 MIN_ROOM, MIN_DEPT = 10, 20
@@ -42,10 +42,6 @@ HIGH, LOW = 1.5, 1 / 1.5  # a group is high (low) at 1.5 × the department's med
 UNIFORM_SHARE = 0.7  # of a room's groups off in the same direction: a calibration error
 MIN_GROUPS_UNIFORM = 3
 AREA_MIN, AREA_MAX = 5.0, 3000.0  # cm²: outside, the kerma or DAP is a unit or reading error
-
-
-def _median(v: list[float]) -> float:
-    return quantile(sorted(v), 0.5)
 
 
 def build(session: Session, conds: list, min_room: int = MIN_ROOM,
@@ -75,13 +71,13 @@ def build(session: Session, conds: list, min_room: int = MIN_ROOM,
     dept: dict[tuple, list[float]] = defaultdict(list)
     for (_, code, b), v in cells.items():
         dept[(code, b)].extend(v)
-    ref = {k: _median(v) for k, v in dept.items() if len(v) >= min_dept}
+    ref = {k: median(v) for k, v in dept.items() if len(v) >= min_dept}
 
     rooms: dict[int, list[dict]] = defaultdict(list)
     for (device_id, code, b), v in cells.items():
         if len(v) < min_room or (code, b) not in ref:
             continue
-        m = _median(v)
+        m = median(v)
         rooms[device_id].append({"exam": code, "band": grid.labels.get(b, b), "n": len(v),
                                  "median_area_cm2": round(m),
                                  "dept_area_cm2": round(ref[(code, b)]),
@@ -94,7 +90,7 @@ def build(session: Session, conds: list, min_room: int = MIN_ROOM,
         high = [g for g in groups if g["ratio"] >= HIGH]
         n_off_high = sum(r >= 1.3 for r in ratios)
         n_off_low = sum(r <= 1 / 1.3 for r in ratios)
-        med = _median(ratios)
+        med = median(ratios)
         if n >= MIN_GROUPS_UNIFORM and n_off_high >= UNIFORM_SHARE * n and med >= 1.3:
             verdict = "uniform_high"  # all exams large: DAP or kerma calibration
         elif n >= MIN_GROUPS_UNIFORM and n_off_low >= UNIFORM_SHARE * n and med <= 1 / 1.3:

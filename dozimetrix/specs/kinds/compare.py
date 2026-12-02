@@ -32,10 +32,9 @@ from __future__ import annotations
 
 import datetime as dt
 
-from sqlalchemy import select
-
-from ...db.models import Code, GroupBand, ReferenceSet, ReferenceValue, SizeSource, Study
-from ...grid import LABEL, Grid, crosswalk
+from ...db.models import SizeSource, Study
+from ...drl import edrl_by_national
+from ...grid import LABEL, Grid
 from ...modality_profiles import PROFILES, group_of
 from ...stats import compute
 from ..context import Context
@@ -47,37 +46,6 @@ GROUP_ORDER = {p["code"]: i for i, p in enumerate(PROFILES)}
 
 def _r(x, nd=6):
     return round(x, nd) if isinstance(x, float) else x
-
-
-def _edrl(session, cfg: dict) -> dict[tuple[str, str, str], float]:
-    """(national exam code, band key, quantity) -> RP 185 value, through the crosswalk:
-    a nomenclator code (and projections) mapped both to a national and an RP 185 code."""
-    rs = session.scalar(select(ReferenceSet).filter_by(key=cfg["reference_set"]))
-    if rs is None:
-        return {}
-    from ...drl import QUANTITY
-
-    alias = cfg.get("band_alias", {})
-    national, european = cfg["national_system"], cfg["reference_system"]
-    # to the local unit (Gy·cm², mGy·cm, mGy); RP 185 radiography DAP is in mGy·cm²
-    values = {(c, alias.get(b, b), rv.quantity):
-              rv.value / QUANTITY[rv.quantity][1].get(rv.unit, 1.0)
-              for rv, c, b in session.execute(
-        select(ReferenceValue, Code.code, GroupBand.key)
-        .join(Code, Code.id == ReferenceValue.exam_code_id)
-        .join(GroupBand, GroupBand.id == ReferenceValue.band_id)
-        .where(ReferenceValue.set_id == rs.id, ReferenceValue.quantity.in_(list(QUANTITY))))}
-    xw = crosswalk()
-    rp185 = {(r["from_system"], r["from_code"], r["views"]): r["to_code"]
-             for r in xw if r["to_system"] == european}
-    nat_to_eu: dict[str, str] = {}
-    for r in xw:
-        if r["to_system"] == national:
-            eu = rp185.get((r["from_system"], r["from_code"], r["views"]))
-            if eu:
-                nat_to_eu.setdefault(r["to_code"], eu)
-    return {(nat, band, q): v for nat, eu in nat_to_eu.items()
-            for (c, band, q), v in values.items() if c == eu}
 
 
 def _status(median: float, ref: float | None, n: int, min_n: int, above: float) -> str | None:
@@ -99,7 +67,8 @@ def grid_report(ctx: Context) -> dict:
     estimated = bool(ctx.params.get("estimated", False))
     above = float(cfg.get("above_limit", 1.5))
     grid = Grid(session)
-    edrl = _edrl(session, cfg)
+    edrl = edrl_by_national(session, cfg["reference_set"], cfg["national_system"],
+                            cfg["reference_system"], cfg.get("band_alias"))
     period = [Study.study_datetime >= ctx.start, Study.study_datetime < ctx.end]
     rows = []
     for part in cfg["part"]:

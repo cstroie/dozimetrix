@@ -129,13 +129,13 @@ def _templates(session: Session, grid: str, scope: str = "all") -> list[dict]:
     return out
 
 
-def _references(session: Session, grid: str) -> dict[tuple, float]:
+def references(session: Session, grid: str) -> dict[tuple, float]:
     """(exam, band, quantity) -> the national DRL (national grid) or RP 185 EDRL (icrp),
     in the local unit."""
     if grid == "icrp":
-        from .reports.grid import _edrl
+        from .reports.grid import edrl
 
-        return _edrl(session)
+        return edrl(session)
     rs = session.scalar(select(ReferenceSet).filter_by(key=NATIONAL_SET))
     if rs is None:
         return {}
@@ -243,7 +243,7 @@ def propose(session: Session, conds: list, grid: str = "national", min_n: int = 
              for i, t in enumerate(templates)]
     got, p32 = _collect(session, conds, items, [(t["system"], t["code"].code) for t in templates],
                         estimated_weights=estimated_weights)
-    refs = _references(session, grid)
+    refs = references(session, grid)
     names = device_names(session)
     rows = []
     for i, t in enumerate(templates):
@@ -390,7 +390,7 @@ def review(session: Session, set_key: str, conds: list, min_n: int = 10,
                   projection=rv.projection)
              for i, (rv, _c, b, sc, _k) in enumerate(vals)]
     got, p32 = _collect(session, conds, items, [(k, c.code) for _rv, c, _b, _sc, k in vals])
-    refs = _references(session, grid)
+    refs = references(session, grid)
     names = device_names(session)
     rows = []
     for i, (rv, code, band, _sc, system) in enumerate(vals):
