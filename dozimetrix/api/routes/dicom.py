@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import datetime as dt
-from pathlib import Path
-
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -63,15 +60,9 @@ def register(app, h) -> dict:
     @app.get("/api/backup/status")
     def backup_status(user: User = Depends(admin_user)):
         """Read-only: when deploy/backup/dozimetrix-backup last finished well (its marker file)."""
-        marker = Path(settings.data_dir) / "backup-last-ok"
-        try:
-            ts = int(marker.read_text().strip())
-        except (OSError, ValueError):
-            return {"state": "never", "last_ok": None, "age_h": None, "max_hours": 26}
-        last = dt.datetime.fromtimestamp(ts, dt.UTC)
-        age_h = max(0.0, (dt.datetime.now().timestamp() - ts) / 3600)
-        return {"state": "ok" if age_h <= 26 else "stale", "last_ok": last.isoformat(),
-                "age_h": round(age_h, 1), "max_hours": 26}
+        from ... import backups
+
+        return backups.status(settings.data_dir)
 
     @app.post("/api/dicom/nodes")
     def dicom_create(body: NodeIn, request: Request, user: User = Depends(admin_user),

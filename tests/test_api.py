@@ -793,6 +793,24 @@ def test_dicom_node_endpoints(client):
     assert client.delete(f"/api/dicom/nodes/{nid}").json() == {"deleted": "CT 1"}
 
 
+def test_health_for_an_outside_monitor(client, tmp_path):
+    import time
+
+    from dozimetrix import backups
+
+    client.cookies.clear()  # no sign-in needed
+    r = client.get("/api/health")
+    body = r.json()
+    assert set(body["services"]) == {"web", "receiver", "qr", "his", "backup"}
+    assert r.status_code == 503 and body["ok"] is False  # the receiver never ran here
+    assert set(body["services"].values()) <= {"ok", "warn", "alert", "idle"}
+    assert "detail" not in r.text  # states only: nothing for an anonymous caller to read
+    (tmp_path / "backup-last-ok").write_text(str(int(time.time()) - 3600))
+    assert backups.status(tmp_path)["state"] == "ok"
+    (tmp_path / "backup-last-ok").write_text(str(int(time.time()) - 30 * 3600))
+    assert backups.status(tmp_path)["state"] == "stale"
+
+
 def test_backup_status_is_admin_only(client):
     login(client, "viewer", "viewer-pass-1")
     assert client.get("/api/backup/status").status_code == 403
@@ -1243,7 +1261,7 @@ def test_live_stream_sends_current_state_per_topic(client, monkeypatch):
     login(client, "viewer", "viewer-pass-1")  # services: for every signed-in user
     r = client.get("/api/live?topics=services")
     svc = json.loads(r.text.split("event: services\ndata: ", 1)[1].split("\n", 1)[0])
-    assert [x["key"] for x in svc] == ["web", "receiver", "qr", "his"]
+    assert [x["key"] for x in svc] == ["web", "receiver", "qr", "his", "backup"]
     assert svc[0]["state"] == "ok" and svc[1]["state"] == "alert"  # receiver never started
     r = client.get("/api/live?topics=studies,alerts")  # the slow topics, first snapshot
     studies_ = json.loads(r.text.split("event: studies\ndata: ", 1)[1].split("\n", 1)[0])

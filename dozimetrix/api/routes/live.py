@@ -225,7 +225,24 @@ def register(app, h) -> dict:
         else:
             out.append({"key": "his", "name": "HIS worker", "state": "idle",
                         "detail": "no HIS server enabled"})
+        from ... import backups
+
+        b = backups.status(settings.data_dir)
+        out.append({"key": "backup", "name": "Backup",
+                    "state": {"ok": "ok", "stale": "alert"}.get(b["state"], "warn"),
+                    "detail": "no backup recorded (deploy/backup/dozimetrix-backup)"
+                    if b["state"] == "never" else f"last {b['age_h']:.0f} h ago"})
         return out
+
+    @app.get("/api/health")
+    def health(session: Session = Depends(db)):
+        """For an outside monitor, no sign-in: each service's state, no details. 503 when one
+        is down (alert); warn and idle still answer 200."""
+        from fastapi.responses import JSONResponse
+
+        states = {s["key"]: s["state"] for s in services_health(session)}
+        bad = any(v == "alert" for v in states.values())
+        return JSONResponse({"ok": not bad, "services": states}, status_code=503 if bad else 200)
 
     def _qr_detail(qr: dict | None) -> str:
         """'2013-01-17: {…counters…}; imported {…}' -> 'at 2013-01-17'; other messages as is."""

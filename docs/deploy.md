@@ -102,6 +102,17 @@ Pidfiles are kept in `var/run/` (`RUNDIR`). Other settings: `LOG_LEVEL`, `DOZIME
     service is not running;
   - **push** – configure modalities or the PACS to send dose objects to the receiver.
 
+### Monitoring
+
+`GET /api/health` needs no sign-in and answers each service's state only (`ok`, `warn`,
+`idle`, `alert`): the web server, DICOM receiver, PACS sync, HIS worker and the backup
+marker. It returns **503** when one is down or the last backup is older than 26 hours, so
+an uptime monitor, or a cron line, can watch it:
+
+    */10 * * * * curl -fsS -o /dev/null http://127.0.0.1:8104/api/health || curl -s -d "Dozimetrix: a service needs a look" https://ntfy.example/dozimetrix
+
+The same states, with details, are on the overview page and in the header badge.
+
 ## 5. Importing history
 - OpenREM: `dozimetrix openrem-dump --ssh root@openrem-host` then `dozimetrix openrem-import`
   (see the reconciliation report it prints).
