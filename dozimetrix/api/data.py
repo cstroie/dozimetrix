@@ -121,8 +121,8 @@ def feeds(session: Session, now: dt.datetime, limit: int = 20) -> list[dict]:
         per_day[(phys[did], d)] += n
     out = []
     for p, _n in volume.most_common(limit):
-        if p not in devs or not volume[p]:
-            continue
+        if p not in devs or not volume[p] or devs[p].decommissioned:
+            continue  # a decommissioned device sends nothing: not a feed to watch
         lt = last.get(p)
         stale = lt is None or (now - lt).days >= STALE_DAYS
         out.append({
