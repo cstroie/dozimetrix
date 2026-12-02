@@ -197,7 +197,9 @@ def test_detail_units(client):
     d = client.get(f"/api/studies/{sid}").json()
     ev = d["events"][0]
     assert ev["kar_mgy"] == 123.0 and ev["field_cm"] == 20.0 and ev["sid_cm"] == 105.0
-    assert d["thresholds"]["source"] == "default"
+    th = d["thresholds"]  # the seeded fluoroscopy rules: 5 Gy Ka,r, 500 Gy·cm², 5 Gy over 90 days
+    assert th["kar_gy"] == 5.0 and th["dap_gycm2"] == 500.0 and th["cum_kar_gy"] == 5.0
+    assert th["cum_weeks"] == round(90 / 7, 1) and th["source"] == "mixed"
     assert "identified" not in d["patient"] and "POPESCU" not in str(d)
 
 

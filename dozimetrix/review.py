@@ -7,8 +7,8 @@ import datetime as dt
 from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session, aliased
 
-from .. import classify
-from ..db.models import (
+from . import classify, settings_keys
+from .db.models import (
     AppSetting,
     Classification,
     ClassificationStatus,
@@ -112,8 +112,8 @@ def mappings(session: Session) -> list[dict]:
 # (``refresh``) and a decision edits the stored list at once (``decide``). Older than MAX_AGE
 # or missing: computed on the spot and stored.
 
-SUMMARY_KEY = "review.summary"
-TODO_KEY = "review.todo."  # + family
+SUMMARY_KEY = settings_keys.REVIEW_SUMMARY
+TODO_KEY = settings_keys.REVIEW_TODO_PREFIX  # + family
 MAX_AGE = dt.timedelta(hours=12)
 STORE_LIMIT = 500  # the most the endpoint serves
 

@@ -126,10 +126,11 @@ def _cmd_export(args: argparse.Namespace) -> int:
     import datetime as dt
     import getpass
 
-    from .api.data import checked_conditions, overrides
     from .db.models import AuditLog
     from .db.session import make_engine, make_sessionmaker
+    from .devices import overrides
     from .export import lists
+    from .query import checked_conditions
 
     fmt = args.format or ("xlsx" if args.output.lower().endswith(".xlsx") else "csv")
     engine = make_engine(args.url or load_settings().database_url)
@@ -155,10 +156,11 @@ def _cmd_drl_dataset(args: argparse.Namespace) -> int:
     import datetime as dt
     import getpass
 
-    from .api.data import checked_conditions, overrides
     from .db.models import AuditLog
     from .db.session import make_engine, make_sessionmaker
+    from .devices import overrides
     from .export import drl_dataset as ds
+    from .query import checked_conditions
 
     fmt = args.output.rsplit(".", 1)[-1].lower()
     if fmt not in ("csv", "xlsx", "json"):
@@ -182,11 +184,12 @@ def _cmd_survey_export(args: argparse.Namespace) -> int:
     import datetime as dt
     import getpass
 
-    from .api.data import checked_conditions, overrides
     from .db.models import AuditLog, Study
     from .db.session import make_engine, make_sessionmaker
+    from .devices import overrides
     from .export import drl_dataset as ds
     from .export import survey
+    from .query import checked_conditions
 
     fmt = args.output.rsplit(".", 1)[-1].lower()
     if fmt not in ("csv", "xlsx", "json"):
@@ -276,7 +279,7 @@ def _cmd_esak_curve(args: argparse.Namespace) -> int:
     import csv
     import getpass
 
-    from sqlalchemy import delete, select
+    from sqlalchemy import delete
 
     from . import esak
     from .db.models import AuditLog, Device, DeviceOutput
@@ -285,8 +288,9 @@ def _cmd_esak_curve(args: argparse.Namespace) -> int:
     engine = make_engine(args.url or load_settings().database_url)
     with make_sessionmaker(engine)() as session:
         if args.action == "show":
-            names = {d.id: d.display_name or d.station_name or f"Device {d.id}"
-                     for d in session.scalars(select(Device))}
+            from .devices import device_names
+
+            names = device_names(session)
             for dev, (pts, fdd) in esak.curves(session).items():
                 print(f"{dev} {names.get(dev, '?')}: FDD {fdd:g} cm, "
                       + ", ".join(f"{k:g} kV {y:g}" for k, y in pts) + " mGy/mAs")
@@ -455,9 +459,10 @@ def _cmd_art12(args: argparse.Namespace) -> int:
     import datetime as dt
     import getpass
 
-    from .api.data import checked_conditions, overrides
     from .db.models import AuditLog
     from .db.session import make_engine, make_sessionmaker
+    from .devices import overrides
+    from .query import checked_conditions
     from .reports import art12
 
     now = dt.datetime.now()
@@ -482,9 +487,10 @@ def _cmd_report_1255(args: argparse.Namespace) -> int:
     import datetime as dt
     import getpass
 
-    from .api.data import checked_conditions, overrides
     from .db.models import AuditLog
     from .db.session import make_engine, make_sessionmaker
+    from .devices import overrides
+    from .query import checked_conditions
     from .reports import insp1255
 
     now = dt.datetime.now()
@@ -990,7 +996,7 @@ def _cmd_user(args: argparse.Namespace) -> int:
                 session.commit()
             return 0
         if args.action in ("rename", "delete"):
-            from .api import users as users_mod
+            from . import users as users_mod
             from .db.models import AuditLog
 
             if user is None:
@@ -1072,10 +1078,11 @@ def _cmd_rdsr(args: argparse.Namespace) -> int:
 
     from sqlalchemy import select
 
-    from .api.data import checked_conditions, overrides
     from .db.models import AuditLog, Event, Study
     from .db.session import make_engine, make_sessionmaker
+    from .devices import overrides
     from .export import rdsr
+    from .query import checked_conditions
 
     with make_sessionmaker(make_engine(args.url or load_settings().database_url))() as session:
         ids = list(args.study or [])
@@ -1825,7 +1832,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"dozimetrix: {e}", file=sys.stderr)
         return 2
     _setup_process(args)
-    from .api.data import QueryError
+    from .query import QueryError
 
     try:
         if getattr(args, "loop", False) and args.func is _cmd_qr:

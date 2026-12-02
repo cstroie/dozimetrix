@@ -35,6 +35,8 @@ from .db.models import (
     SizeSource,
     Study,
 )
+from .devices import device_names
+from .devices import label as device_label
 from .qa import Factors
 from .stats import DAP_METRICS, METRICS
 
@@ -496,8 +498,7 @@ def listing(session: Session, status: str | None = "open", limit: int = 50,
          .join(Study, Study.id == Alert.study_id))
     q = _filtered(q, status, **filters)
     q = q.order_by(Alert.study_datetime.desc(), Alert.id.desc()).offset(offset).limit(limit)
-    names = names or {d.id: d.display_name or f"Device {d.id}"
-                      for d in session.scalars(select(Device))}
+    names = names or device_names(session)
     kinds = {"threshold": None, "drl_ratio": "> DRL", "cumulative": "CUMUL.", "count": "REPEAT",
              "pregnant": "PREGNANT", "device_silent": "SILENT", "device_drift": "DRIFT",
              "drl_sustained": "> DRL ×2Q", "protocol_band": "BAND", "device_di": "DI",
@@ -538,8 +539,7 @@ def window_studies(session: Session, alert_id: int,
     r, s = session.get(AlertRule, a.rule_id), session.get(Study, a.study_id)
     if r.kind not in ("cumulative", "count") or not s.patient_id or not s.study_datetime:
         return []
-    names = names or {d.id: d.display_name or f"Device {d.id}"
-                      for d in session.scalars(select(Device))}
+    names = names or device_names(session)
     lo = s.study_datetime - dt.timedelta(days=r.window_days or 0)
     q = select(Study).where(Study.patient_id == s.patient_id, Study.study_datetime > lo,
                             Study.study_datetime <= s.study_datetime)
@@ -558,7 +558,7 @@ def window_studies(session: Session, alert_id: int,
 
 
 def _local_devices(session: Session) -> dict[int, str]:
-    return {d.id: d.display_name or d.station_name or f"Device {d.id}"
+    return {d.id: device_label(d)
             for d in session.scalars(select(Device).where(Device.is_local.is_(True),
                                                           Device.merged_into_id.is_(None)))}
 
@@ -864,14 +864,14 @@ def _sustained(session: Session, rule: AlertRule, now: dt.datetime) -> list[dict
     the trigger for an optimisation review. The reference set is ``metric`` (default the
     national one; a local set's key works too). Once per room, exam, group and quarter."""
     from . import drl as drl_mod
-    from .api.data import _physical_ids, device_names, overrides
-    from .api.query import conditions, parse
+    from .devices import device_names, overrides, physical_ids
+    from .query import conditions, parse
 
     set_key = rule.metric or "ro-ms838-2025"
     q2 = _prev_quarter(_quarter_start(now))
     q1 = _prev_quarter(q2)
     base = conditions(parse("origin:local"), now, overrides(session))
-    physical, names = _physical_ids(session), device_names(session)
+    physical, names = physical_ids(session), device_names(session)
     found = []
     for lo, hi in ((q1, q2), (q2, _quarter_start(now))):
         try:
@@ -958,3 +958,38 @@ def evaluate_devices_range(session: Session, start: dt.datetime, end: dt.datetim
         if progress and (i % 30 == 0 or last):
             progress(f"devices as of {t:%Y-%m-%d}: {total['new']} new alerts")
     return total
+
+
+# ------------------------------------------------------------------ fluoroscopy thresholds
+
+# Levels the study page draws for fluoroscopy when no enabled rule sets them. Ka,r 1 Gy is the
+# notification level of the page only (no rule raises an alert at it).
+FLUORO_DEFAULTS = {"dap_gycm2": 250, "kar_gy": 3.0, "kar_notify_gy": 1.0, "cum_kar_gy": 5.0,
+                   "cum_dap_gycm2": 500, "cum_weeks": 12}
+_FLUORO_RULES = {("threshold", "kar_total", "Gy"): "kar_gy",
+                 ("threshold", "dap_total", "Gy.cm2"): "dap_gycm2",
+                 ("cumulative", "kar_total", "Gy"): "cum_kar_gy",
+                 ("cumulative", "dap_total", "Gy.cm2"): "cum_dap_gycm2"}
+
+
+def fluoro_thresholds(session: Session) -> dict:
+    """The levels the study page shows for RF/XA, taken from the enabled alert rules that apply
+    to fluoroscopy, so the page warns where the alerts are raised. A level no rule sets keeps
+    its default; ``source`` says which: "rules", "default" or "mixed"."""
+    out, from_rules = dict(FLUORO_DEFAULTS), set()
+    rules = session.scalars(select(AlertRule).where(AlertRule.enabled.is_(True),
+                                                    AlertRule.kind.in_(("threshold", "cumulative"))))
+    for r in sorted(rules, key=lambda r: r.threshold):  # the lowest level of each kind is shown
+        mods = {m.strip().upper() for m in (r.modality or "").split(",") if m.strip()}
+        if mods and not mods & {"RF", "XA"}:
+            continue
+        name = _FLUORO_RULES.get((r.kind, r.metric, r.unit))
+        if name is None or name in from_rules:
+            continue
+        out[name] = r.threshold
+        from_rules.add(name)
+        if name == "cum_kar_gy" and r.window_days:
+            out["cum_weeks"] = round(r.window_days / 7, 1)
+    out["source"] = ("default" if not from_rules else
+                     "rules" if from_rules == set(_FLUORO_RULES.values()) else "mixed")
+    return out

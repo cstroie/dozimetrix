@@ -10,39 +10,18 @@ from sqlalchemy import and_, asc, desc, func, literal, select
 from sqlalchemy.orm import Session
 
 from .. import modality_profiles
+from ..alerts import fluoro_thresholds
 from ..db.models import Device, Event, ExposureBand, Patient, SizeSource, Study
+from ..devices import device_names, overrides, physical_id, physical_ids
+from ..devices import label as device_label
 from ..hybrid import label as modality_label
 from ..patient_age import format_age
 from ..qa import Factors, factor_at
-from .query import conditions, parse
-
-
-class QueryError(ValueError):
-    """A filter the page cannot apply (typo, bad date): said so, not silently dropped."""
-
-
-def checked_conditions(q: str | None, now: dt.datetime, overrides=None) -> list:
-    """``conditions`` for reports, exports and statistics: a token that does not parse is an
-    error, as dropping it would answer for a wider population than the one asked for. (The
-    study list shows the errors beside the results instead, as one types.)"""
-    tokens = parse(q)
-    _refuse_errors(tokens)
-    return conditions(tokens, now, overrides)
-
-
-def _refuse_errors(tokens: list) -> None:
-    bad = [f"{t.key}:{t.value} ({t.error})" if t.value else f"{t.key} ({t.error})"
-           for t in tokens if t.error]
-    if bad:
-        raise QueryError("query not understood: " + "; ".join(bad))
-
+from ..query import QueryError, checked_conditions, conditions, parse, refuse_errors
 
 YEAR_DAYS = 365.25
 STALE_DAYS = 2
 GROUPS = modality_profiles.GROUPS
-# Fluoroscopy alert thresholds: configuration defaults until the alert engine exists (M5)
-XA_THRESHOLDS = {"dap_gycm2": 250, "kar_gy": 3.0, "kar_notify_gy": 1.0, "cum_kar_gy": 5.0,
-                 "cum_dap_gycm2": 500, "cum_weeks": 12, "source": "default"}
 
 
 def iso_min(t: dt.datetime | None) -> str | None:
@@ -121,30 +100,8 @@ def overview(session: Session, now: dt.datetime, specs_dir=None) -> dict:
             "feeds": feeds(session, now)}
 
 
-def overrides(session: Session) -> dict[int, str]:
-    """device id -> modality override (few or none; applied at query time)."""
-    return dict(session.execute(select(Device.id, Device.modality_override)
-                                .where(Device.modality_override.is_not(None))).all())
-
-
-def device_names(session: Session) -> dict[int, str]:
-    """device id -> display name of its physical device (aliases show the merged name)."""
-    devs = {i: (m, name, station) for i, m, name, station in session.execute(
-        select(Device.id, Device.merged_into_id, Device.display_name, Device.station_name))}
-    out = {}
-    for i, (merged, _name, _station) in devs.items():
-        pid, (_, pname, pstation) = (merged, devs[merged]) if merged in devs else (i, devs[i])
-        out[i] = pname or pstation or f"Device {pid}"
-    return out
-
-
-def _physical_ids(session: Session) -> dict[int, int]:
-    """device id -> physical (merge target) id."""
-    return {i: (m or i) for i, m in session.execute(select(Device.id, Device.merged_into_id))}
-
-
 def feeds(session: Session, now: dt.datetime, limit: int = 20) -> list[dict]:
-    phys = _physical_ids(session)
+    phys = physical_ids(session)
     devs = {d.id: d for d in session.scalars(select(Device).where(Device.is_local.is_(True)))}
     last: dict[int, dt.datetime] = {}
     volume: Counter = Counter()
@@ -190,8 +147,8 @@ def devices(session: Session) -> dict:
     for d in session.scalars(select(Device).order_by(Device.n_studies.desc(), Device.id)):
         mods = mod_counts.get(d.id)
         records.append({
-            "id": d.id, "physical_id": d.merged_into_id or d.id,
-            "display_name": d.display_name or d.station_name or f"Device {d.id}",
+            "id": d.id, "physical_id": physical_id(d),
+            "display_name": device_label(d),
             "manufacturer": d.manufacturer, "model": d.model_name, "serial": d.serial_number,
             "station": d.station_name, "software": d.software_versions or "",
             "institution": d.institution_name, "modality": mods.most_common(1)[0][0] if mods
@@ -320,7 +277,7 @@ def _study_row(s: Study, d: Device | None, p: Patient | None, protocol: str | No
         "modality": modality, "group": modality_profiles.group_of(modality),
         "modality_original": s.modality,
         "modality_label": modality_label(s.modality, s.total_dlp),
-        "date": iso_min(s.study_datetime), "device_id": (d.merged_into_id or d.id) if d else None,
+        "date": iso_min(s.study_datetime), "device_id": physical_id(d) if d else None,
         "device_name": names.get(d.id, "—") if d else "—",
         "description": s.study_description or "", "protocol": protocol,
         "patient": _patient_summary(s, p),
@@ -394,7 +351,7 @@ def study(session: Session, study_id: int) -> dict | None:
         "description": s.study_description or "", "contrast": s.contrast_mode,
         "start": iso_min(min(times) if times else s.study_datetime),
         "end": iso_min(max(times) if times else s.study_datetime),
-        "device": {"id": (d.merged_into_id or d.id) if d else None,
+        "device": {"id": physical_id(d) if d else None,
                    "name": device_names(session).get(d.id) if d else None,
                    "manufacturer": d.manufacturer if d else None,
                    "model": d.model_name if d else None, "biplane": len(planes) > 1},
@@ -424,7 +381,7 @@ def study(session: Session, study_id: int) -> dict | None:
             "activity_counted_on": next((x for e in events if (x := (e.extra_json or {})
                                          .get("same_administration_as"))), None),
         },
-        "thresholds": XA_THRESHOLDS if s.modality in ("RF", "XA") else None,
+        "thresholds": fluoro_thresholds(session) if s.modality in ("RF", "XA") else None,
         "alerts": _alerts(session, s.id),
         "his": his_summary(session, s.id),
         "exams": _exams(session, s.id),
@@ -649,7 +606,7 @@ def ct_acquisitions(session: Session, q: str, now: dt.datetime, limit: int = 500
     filter of q applies, as on the statistics panels beside these on the same page: a chart
     must not answer for a wider population than its query says."""
     conds = checked_conditions(q, now, overrides(session))
-    phys = _physical_ids(session)
+    phys = physical_ids(session)
     names = device_names(session)
     rows = session.execute(
         select(Event.protocol, Event.ctdivol, Event.dlp, Event.event_datetime,
@@ -774,7 +731,7 @@ def group_rows(session: Session, q: str, now: dt.datetime, group: str,
                       Study.study_datetime.label("t"), *cols)
     rows = session.execute(stmt.where(mod_cond, *conds)
                            .order_by(Study.study_datetime.desc()).limit(limit)).all()
-    phys = _physical_ids(session)
+    phys = physical_ids(session)
     names = device_names(session)
     refs = _NationalDRL(session, [r[0] for r in rows], [r[1] for r in rows] if per_event else [])
     quantity = {"DX": ("dap", "dap"), "RF": ("dap_total", "dap"), "XA": ("dap_total", "dap"),
@@ -830,7 +787,7 @@ def size_bands(session: Session, q: str, now: dt.datetime, device_ids: list[int]
     if other not in ("hide", "reband", "keep"):
         raise QueryError("other must be hide, reband or keep")
     names = device_names(session)
-    phys = _physical_ids(session)
+    phys = physical_ids(session)
     device_ids = list(dict.fromkeys(phys.get(d, d) for d in device_ids))
     if not device_ids or any(d not in names for d in device_ids):
         raise QueryError("unknown device")
@@ -1006,7 +963,7 @@ def stats(session: Session, q: str, now: dt.datetime, metric: str, by: str, syst
     from .. import stats as st
 
     tokens = parse(q)
-    _refuse_errors(tokens)
+    refuse_errors(tokens)
     conds = conditions(tokens, now, overrides(session))
     if system is None:
         mods = {m.upper() for t in tokens if t.key == "modality" and not t.neg
@@ -1016,7 +973,7 @@ def stats(session: Session, q: str, now: dt.datetime, metric: str, by: str, syst
     exams = [e.strip() for e in (exam or "").split(",") if e.strip()] or None
     out = st.compute(session, conds, metric, group_by, system=system, exams=exams,
                      age_scheme=age_scheme, weight_scheme=weight_scheme, bins=bins,
-                     min_n=min_n, physical=_physical_ids(session), names=device_names(session))
+                     min_n=min_n, physical=physical_ids(session), names=device_names(session))
     out["q"] = q
     return out
 
@@ -1028,7 +985,7 @@ def drl_compare(session: Session, q: str, now: dt.datetime, set_key: str, by: st
 
     conds = checked_conditions(q, now, overrides(session))
     out = drl_mod.compare(session, conds, set_key, by_device=(by == "device"), min_n=min_n,
-                          physical=_physical_ids(session), names=device_names(session),
+                          physical=physical_ids(session), names=device_names(session),
                           estimated_weights=estimated)
     out["q"] = q
     return out

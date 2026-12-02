@@ -6,8 +6,7 @@ import datetime as dt
 
 import pytest
 
-from dozimetrix import classify
-from dozimetrix.api import review
+from dozimetrix import classify, review
 from dozimetrix.db.migrate import upgrade
 from dozimetrix.db.models import AppSetting, Device, Event, Study
 from dozimetrix.db.session import make_engine, make_sessionmaker

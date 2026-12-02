@@ -10,6 +10,7 @@ from __future__ import annotations
 import datetime as dt
 
 from .. import nationalid
+from ..export.pseudo import device_code, patient_code
 from ..patient_age import format_age
 from .registry import field, transform
 
@@ -313,16 +314,12 @@ def exam_effective_dose(r):
 @field("pseudo.patient")
 def pseudo_patient(r):
     "A keyed code for the patient, stable across re-imports (HMAC with the site secret)."
-    from ..export.drl_dataset import patient_code
-
     return patient_code(r.ctx.secret, r.p)
 
 
 @field("pseudo.device")
 def pseudo_device(r):
     "A keyed code for the device (HMAC with the site secret)."
-    from ..export.drl_dataset import device_code
-
     return device_code(r.ctx.secret, r.d)
 
 

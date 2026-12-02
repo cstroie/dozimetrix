@@ -22,7 +22,7 @@ from ..stats import describe
 
 
 def build(session: Session, conds: list) -> dict:
-    from ..api.data import device_names
+    from ..devices import device_names
 
     names = device_names(session)
     rows = session.execute(

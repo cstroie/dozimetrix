@@ -13,9 +13,10 @@ import re
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from . import settings_keys
 from .db.models import AppSetting
 
-KEY = "site.settings"
+KEY = settings_keys.SITE_SETTINGS
 MAX_RETENTION_DAYS = 3650
 
 

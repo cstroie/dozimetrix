@@ -53,18 +53,19 @@ def check_roles(spec: Spec, roles: set[str]) -> None:
 
 def build(session: Session, spec: Spec, raw_params: dict, *, secret: bytes = b"",
           now: dt.datetime | None = None, username: str = "") -> Context:
-    from ..api import data
+    from .. import devices
+    from .. import query as querylang
 
     params = check_params(spec, raw_params)
     start, end = window(spec, params)
     now = now or dt.datetime.now()
     q = params.get("q") or ""
     try:
-        conds = data.checked_conditions(q, now, data.overrides(session))
-    except data.QueryError as e:
+        conds = querylang.checked_conditions(q, now, devices.overrides(session))
+    except querylang.QueryError as e:
         raise SpecError(str(e)) from e
     return Context(session, spec, params, conds, start, end, now, secret, username,
-                   data.device_names(session))
+                   devices.device_names(session))
 
 
 def run(ctx: Context) -> Result:

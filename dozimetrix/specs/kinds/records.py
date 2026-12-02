@@ -60,6 +60,7 @@ from __future__ import annotations
 
 import datetime as dt
 
+from ...devices import label as device_label
 from .. import extract, registry
 from ..context import Context
 from ..extract import Row
@@ -250,7 +251,7 @@ def _run_exam(ctx: Context) -> Result:
                 v = item["text"].format(**subst) if "text" in item \
                     else registry.FIELDS[item["field"]].fn(drow)
                 info.append((item["header"], none_as if v is None and none_as is not None else v))
-            name = dev.display_name or dev.station_name or f"Device {dev.id}"
+            name = device_label(dev)
             safe = "".join(c if c.isalnum() else "_" for c in name).strip("_") or "device"
             fname = f"{fam['file']}_{safe}_{dev.id}.xlsx"
             books.append(Book(fname, sheets, fam["title"], info,

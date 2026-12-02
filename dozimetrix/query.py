@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from sqlalchemy import and_, exists, false, func, not_, or_, select, true
 from sqlalchemy.sql.elements import ColumnElement
 
-from ..db.models import Device, Event, Patient, Study
+from .db.models import Device, Event, Patient, Study
 
 KEYS = {
     "modality": "enum", "date": "date", "device": "text", "desc": "text", "proto": "text",
@@ -177,8 +177,8 @@ def _test_patients():
 def _indication(v: str) -> ColumnElement:
     """Studies coded with one of the indication codes (``TRM-*``: a whole chapter);
     suggestions that nobody confirmed don't count."""
-    from ..db.models import Code, StudyIndication
-    from ..indications import USED
+    from .db.models import Code, StudyIndication
+    from .indications import USED
 
     want = [x.upper() for x in split_list(v)]
     match = or_(*[Code.code.startswith(x[:-1], autoescape=True) if x.endswith("*")
@@ -264,3 +264,23 @@ def conditions(tokens: list[Token], now: dt.datetime,
         conds.append(or_(Study.patient_id.is_(None),
                          Study.patient_id.not_in(_test_patients())))
     return conds
+
+
+class QueryError(ValueError):
+    """A filter the page cannot apply (typo, bad date): said so, not silently dropped."""
+
+
+def checked_conditions(q: str | None, now: dt.datetime, overrides=None) -> list:
+    """``conditions`` for reports, exports and statistics: a token that does not parse is an
+    error, as dropping it would answer for a wider population than the one asked for. (The
+    study list shows the errors beside the results instead, as one types.)"""
+    tokens = parse(q)
+    refuse_errors(tokens)
+    return conditions(tokens, now, overrides)
+
+
+def refuse_errors(tokens: list) -> None:
+    bad = [f"{t.key}:{t.value} ({t.error})" if t.value else f"{t.key} ({t.error})"
+           for t in tokens if t.error]
+    if bad:
+        raise QueryError("query not understood: " + "; ".join(bad))

@@ -57,6 +57,7 @@ from pynetdicom.sop_class import (
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import settings_keys
 from ..db.models import AppSetting, Device, Event, IngestedObject, Study
 from ..ingest.parse import mark_series_instances, mark_series_last
 from .spool import Spool
@@ -87,7 +88,7 @@ IMAGE_CLASSES = [
     "1.2.840.10008.5.1.4.1.1.128", "1.2.840.10008.5.1.4.1.1.128.1",
     "1.2.840.10008.5.1.4.1.1.130",  # PET
 ]
-DONE_KEY = "qr.backfill.done_days"
+DONE_KEY = settings_keys.QR_DONE_DAYS
 
 
 @dataclass
@@ -834,6 +835,15 @@ def ct_dose_backfill(node: Node, day: dt.date, spool: Spool, drain: Callable[[],
 def done_days(session: Session) -> set[str]:
     row = session.get(AppSetting, DONE_KEY)
     return set(row.value or []) if row else set()
+
+
+def unmark_days(session: Session, days: set[str]) -> None:
+    """Forget that these days (ISO dates) were retrieved, so the backfill fetches them again.
+    Flushes; the caller commits."""
+    row = session.get(AppSetting, DONE_KEY)
+    if row is not None and row.value:
+        row.value = [d for d in row.value if d not in days]
+    session.flush()
 
 
 def mark_day_done(session: Session, day: dt.date) -> None:

@@ -39,7 +39,6 @@ from sqlalchemy.orm import Session, aliased
 from .db.models import (
     Classification,
     Code,
-    Device,
     Event,
     GroupBand,
     GroupScheme,
@@ -48,6 +47,7 @@ from .db.models import (
     SizeSource,
     Study,
 )
+from .devices import device_names, physical_ids
 from .modality_profiles import group_of
 from .qa import Factors
 from .stats import EXPOSURE_EXAM, BandLookup, describe, own_codes
@@ -120,10 +120,8 @@ def compare(session: Session, conds: list, set_key: str, *, by_device: bool = Fa
         .outerjoin(GroupBand, GroupBand.id == ReferenceValue.band_id)
         .outerjoin(GroupScheme, GroupScheme.id == GroupBand.scheme_id)
         .where(ReferenceValue.set_id == rs.id)).all()
-    physical = physical or {i: (m or i) for i, m in
-                            session.execute(select(Device.id, Device.merged_into_id))}
-    names = names or {d.id: d.display_name or d.station_name or f"Device {d.id}"
-                      for d in session.scalars(select(Device))}
+    physical = physical or physical_ids(session)
+    names = names or device_names(session)
 
     items = [Item(key=i, exam_code_id=rv.exam_code_id, quantity=rv.quantity, unit=rv.unit,
                   applies_to=rv.applies_to, scheme=scheme.key if scheme else None,
@@ -212,8 +210,7 @@ def collect(session: Session, conds: list, items: list[Item], *, by_device: bool
     One query per quantity; every row is bucketed once by (exam code, scheme band), so many
     items cost about as much as one. ``study`` items sum the study's events of the exam;
     ``series`` / ``exposure`` items keep one value per event."""
-    physical = physical or {i: (m or i) for i, m in
-                            session.execute(select(Device.id, Device.merged_into_id))}
+    physical = physical or physical_ids(session)
     lookups: dict[str, BandLookup] = {}
     for it in items:
         if it.scheme and it.scheme not in lookups:

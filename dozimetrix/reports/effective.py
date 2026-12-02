@@ -18,7 +18,7 @@ from ..stats import BandLookup, describe
 
 
 def build(session: Session, conds: list) -> dict:
-    from ..api.data import device_names
+    from ..devices import device_names
 
     table = ctdose.load(session)
     names = device_names(session)

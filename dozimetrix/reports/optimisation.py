@@ -26,7 +26,8 @@ from typing import IO
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..db.models import Device, GroupBand, GroupScheme, ReferenceSet, ReferenceValue, Study
+from ..db.models import GroupBand, GroupScheme, ReferenceSet, ReferenceValue, Study
+from ..devices import physical_ids
 from ..drl import QUANTITY, DRLError, Item, collect
 from ..stats import describe
 
@@ -96,7 +97,7 @@ def build(session: Session, conds: list, change: dt.date, *, days: int = 180,
     refs = [r for r in refs if r[0].quantity in QUANTITY
             and QUANTITY[r[0].quantity][1].get(r[0].unit) is not None
             and (exam is None or r[1].code == exam)]
-    physical = {i: (m or i) for i, m in session.execute(select(Device.id, Device.merged_into_id))}
+    physical = physical_ids(session)
     items = [Item(key=i, exam_code_id=rv.exam_code_id, quantity=rv.quantity, unit=rv.unit,
                   applies_to=rv.applies_to, scheme=scheme.key if scheme else None,
                   parameter=scheme.parameter if scheme else None,

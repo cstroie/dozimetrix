@@ -92,8 +92,8 @@ def test_stats_dimension_and_query(session, m):
     import datetime as dt
 
     from dozimetrix import stats
-    from dozimetrix.api.query import conditions, parse
     from dozimetrix.db.models import Event
+    from dozimetrix.query import conditions, parse
 
     for i, (t, dap) in enumerate([("pneumonie", 0.1), ("pneumonie", 0.3), ("apendicita", 0.5)]):
         st = _study(session, f"s.{i}", indication=t)

@@ -50,7 +50,7 @@ def _median(v: list[float]) -> float:
 
 def build(session: Session, conds: list, min_room: int = MIN_ROOM,
           min_dept: int = MIN_DEPT) -> dict:
-    from ..api.data import device_names
+    from ..devices import device_names
 
     system = session.scalar(select(CodeSystem.id).where(CodeSystem.key == NATIONAL))
     names = device_names(session)

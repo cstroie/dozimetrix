@@ -32,7 +32,7 @@ def _rate(n: int, total: int) -> float | None:
 def build(session: Session, conds: list) -> dict:
     """Dose Check notifications and alerts among the CT acquisitions of the studies ``conds``
     selects (put the period in conds)."""
-    from ..api.data import device_names
+    from ..devices import device_names
 
     base = [Study.modality.in_(("CT", "PT")), Event.is_localizer.is_not(True), *conds]
     # the denominator: every acquisition, per protocol family and room

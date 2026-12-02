@@ -32,6 +32,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .db.models import Device, DeviceQA, Study
+from .devices import physical_ids
 
 KINDS = ("dap_calibration", "constancy", "acceptance", "annual", "other")
 LABELS = {"dap_calibration": "DAP meter calibration", "constancy": "constancy test",
@@ -94,7 +95,7 @@ class Factors:
 
     def __init__(self, session: Session):
         self._by: dict[int, list[tuple[dt.date, float]]] = defaultdict(list)
-        phys = {i: (m or i) for i, m in session.execute(select(Device.id, Device.merged_into_id))}
+        phys = physical_ids(session)
         for did, done, f in session.execute(
                 select(DeviceQA.device_id, DeviceQA.done_on, DeviceQA.factor)
                 .where(DeviceQA.kind == "dap_calibration", DeviceQA.factor.is_not(None))

@@ -42,7 +42,7 @@ def outside(di: float) -> bool:
 
 def build(session: Session, conds: list) -> dict:
     """DI per room and protocol family among the studies ``conds`` selects."""
-    from ..api.data import device_names
+    from ..devices import device_names
 
     names = device_names(session)
     rows = session.execute(

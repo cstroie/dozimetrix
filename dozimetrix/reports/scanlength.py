@@ -32,7 +32,7 @@ RATIO = 1.3
 
 def build(session: Session, conds: list, min_n: int = MIN_N, ratio: float = RATIO,
           limit: int = 200) -> dict:
-    from ..api.data import device_names
+    from ..devices import device_names
 
     system = session.scalar(select(CodeSystem.id).where(CodeSystem.key == NATIONAL))
     names = device_names(session)

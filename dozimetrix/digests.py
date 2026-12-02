@@ -26,10 +26,11 @@ from email.message import EmailMessage
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from . import settings_keys
 from .db.models import AppSetting, Device, Study
 
 log = logging.getLogger(__name__)
-KEY = "report.digests"
+KEY = settings_keys.REPORT_DIGESTS
 SEND_HOUR = 7  # not before 07:00 on the 1st
 TOP = 8
 SILENT_DAYS = 4
@@ -85,7 +86,8 @@ def previous_month(now: dt.datetime) -> tuple[dt.datetime, dt.datetime]:
 def build(session: Session, q: str, start: dt.datetime, end: dt.datetime, now: dt.datetime
           ) -> dict:
     from . import alerts, drl
-    from .api.data import checked_conditions, device_names, overrides
+    from .devices import device_names, overrides
+    from .query import checked_conditions
 
     conds = [*checked_conditions(q, now, overrides(session)),
              Study.study_datetime >= start, Study.study_datetime < end]

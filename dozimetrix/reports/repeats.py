@@ -47,7 +47,7 @@ def _rate(repeats: int, n: int) -> float | None:
 
 def build(session: Session, conds: list, *, gap_min: float = GAP_MIN, min_n: int = MIN_N,
           ratio: float = RATIO, by_operator: bool = False) -> dict:
-    from ..api.data import device_names
+    from ..devices import device_names
 
     system = session.scalar(select(CodeSystem.id).where(CodeSystem.key == NATIONAL))
     names = device_names(session)

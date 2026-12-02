@@ -32,7 +32,8 @@ from collections import defaultdict
 
 from sqlalchemy import func, select
 
-from ...db.models import Classification, Code, CodeSystem, Device, Event, Study
+from ...db.models import Classification, Code, CodeSystem, Event, Study
+from ...devices import device_names
 from ...qa import Factors
 from ...stats import BandLookup
 from ..context import Context
@@ -92,8 +93,7 @@ def build_report(ctx: Context) -> dict:
     min_group, ratio_flag, p95_flag = body["min_group"], body["ratio_flag"], body["p95_flag"]
     min_n = int(ctx.params.get("min_n") or body["min_n"])
     band = BandLookup(session, body["band_scheme"], "age")
-    names = {d.id: d.display_name or d.station_name or f"Device {d.id}"
-             for d in session.scalars(select(Device))}
+    names = device_names(session)
     meanings = {c: m for c, m in session.execute(
         select(Code.code, Code.meaning).join(CodeSystem).where(CodeSystem.key == body["system"]))}
     groups: dict[tuple, list[float]] = defaultdict(list)

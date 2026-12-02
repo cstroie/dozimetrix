@@ -26,6 +26,7 @@ from ..db.models import (
     StudyIndication,
     StudyRequest,
 )
+from ..devices import physical_id
 from ..export.pseudo import (
     EUROPEAN,
     NATIONAL,
@@ -74,7 +75,7 @@ def survey_rows(ctx: Context) -> Iterator[Row]:
                                Study.modality.in_(["CT", "DX", "CR", "RF", "XA"]))
         .order_by(Study.study_datetime, Study.id)))
     devices = {d.id: d for d in session.scalars(select(Device))}
-    physical = {i: (d.merged_into_id or i) for i, d in devices.items()}
+    physical = {i: physical_id(d) for i, d in devices.items()}
     inst = _code(secret, "institution", ctx.params.get("institution") or "DEFAULT")
     tolerance = ctx.spec.rules.get("ct_dlp_tolerance", 0.1)
     growth_tables = growth.tables()
@@ -200,7 +201,7 @@ def drl_dataset_rows(ctx: Context) -> Iterator[Row]:
     ids = list(session.scalars(select(Study.id).where(*window_conds(ctx))
                                .order_by(Study.study_datetime, Study.id)))
     devices = {d.id: d for d in session.scalars(select(Device))}
-    physical = {i: (d.merged_into_id or i) for i, d in devices.items()}
+    physical = {i: physical_id(d) for i, d in devices.items()}
     fac = _code(secret, "facility", ctx.params.get("facility") or "DEFAULT")
     for i in range(0, len(ids), BATCH):
         chunk = ids[i:i + BATCH]

@@ -231,7 +231,7 @@ def propose(session: Session, conds: list, grid: str = "national", min_n: int = 
             estimated_weights: bool = False, rule: str = "pooled",
             p75_n: int = P75_N, scope: str = "all") -> dict:
     """Proposed local DRLs for the studies ``conds`` selects (put the period in conds)."""
-    from .api.data import device_names
+    from .devices import device_names
 
     if rule not in RULES:
         raise LocalDRLError("rule is pooled or rooms")
@@ -366,7 +366,7 @@ def delete(session: Session, key: str) -> dict:
 def review(session: Session, set_key: str, conds: list, min_n: int = 10,
            rule: str | None = None, p75_n: int | None = None) -> dict:
     """An adopted local set against the period ``conds`` selects."""
-    from .api.data import device_names
+    from .devices import device_names
 
     rs = session.scalar(select(ReferenceSet).filter_by(key=set_key))
     if rs is None:

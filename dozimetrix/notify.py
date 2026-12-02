@@ -42,6 +42,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import settings_keys
 from .alerts import DEVICE_KINDS
 from .db.models import Alert, AlertRule, Device, Study
 
@@ -87,7 +88,7 @@ class NotifySettings:
         return out
 
 
-SETTINGS_KEY = "notify.settings"  # app_setting: what an admin set in the web UI
+SETTINGS_KEY = settings_keys.NOTIFY_SETTINGS  # app_setting: what an admin set in the web UI
 # the plain fields the UI can set; the two secrets are stored sealed beside them
 UI_FIELDS = ("email_to", "email_from", "smtp_host", "smtp_port", "smtp_starttls",
              "smtp_ssl", "smtp_user", "ntfy_url")

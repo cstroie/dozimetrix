@@ -1,6 +1,6 @@
 """Dose statistics: one metric, grouped by any dimensions, over the studies a query selects.
 
-* **Selection** reuses the typed query language (``api.query``), so a chart, a list and an
+* **Selection** reuses the typed query language (``query``), so a chart, a list and an
   export filtered by the same string cover the same studies. Exams are filtered separately
   (``exam=`` codes of the chosen system).
 * **Levels:**
@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import datetime as dt
 import math
-import time
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -25,19 +24,19 @@ from dataclasses import dataclass
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
+from .bands import BANDS_TTL_S, BandLookup, StatsError, load_bands  # noqa: F401  (stats API)
 from .db.models import (
     Classification,
     Code,
     CodeSystem,
-    Device,
     Event,
-    GroupScheme,
     Patient,
     SizeSource,
     Study,
     StudyIndication,
 )
-from .patient_age import Band, band_for_age, band_for_weight
+from .devices import device_names, physical_ids
+from .grid import Grid
 from .qa import Factors
 
 
@@ -98,10 +97,6 @@ def own_codes(event_id_col):
 MAX_GROUPS = 500
 
 
-class StatsError(ValueError):
-    pass
-
-
 # ------------------------------------------------------------------ statistics
 
 
@@ -139,52 +134,6 @@ def histogram(values: list[float], edges: list[float]) -> list[int]:
         i = min(max(int((x - lo) / width), 0), len(counts) - 1)
         counts[i] += 1
     return counts
-
-
-# ------------------------------------------------------------------ bands
-
-
-BANDS_TTL_S = 30.0  # a scheme edit reaches a long-lived session within this
-
-
-def load_bands(session: Session, scheme_key: str) -> tuple[str, list[Band]]:
-    """A scheme's parameter and bands. Several parts of one request build the same lookups (the
-    grid, the radiography bands, the national DRLs), so a session keeps what it loaded for a
-    short while: two queries per scheme saved each time."""
-    memo = session.info.setdefault("scheme_bands", {})
-    hit = memo.get(scheme_key)
-    if hit and time.monotonic() - hit[0] < BANDS_TTL_S:
-        return hit[1], list(hit[2])
-    scheme = session.scalar(select(GroupScheme).filter_by(key=scheme_key))
-    if scheme is None:
-        raise StatsError(f"unknown group scheme {scheme_key!r}")
-    bands = [Band(b.key, b.label, b.lower, b.lower_unit, b.upper, b.upper_unit)
-             for b in sorted(scheme.bands, key=lambda b: b.sort_order)]
-    memo[scheme_key] = (time.monotonic(), scheme.parameter, bands)
-    return scheme.parameter, list(bands)
-
-
-class BandLookup:
-    def __init__(self, session: Session, scheme_key: str, parameter: str):
-        param, self.bands = load_bands(session, scheme_key)
-        if param != parameter:
-            raise StatsError(f"scheme {scheme_key!r} groups by {param}, not {parameter}")
-        self.parameter = parameter
-        self.order = {b.key: i for i, b in enumerate(self.bands)}
-        self.label = {b.key: b.label for b in self.bands}
-        self._memo: dict = {}
-
-    def __call__(self, value) -> str | None:
-        if value is None:
-            return None
-        if value in self._memo:
-            return self._memo[value]
-        if self.parameter == "age":
-            b = band_for_age(self.bands, days=int(value))
-        else:
-            b = band_for_weight(self.bands, float(value)) if value > 0 else None
-        self._memo[value] = b.key if b else None
-        return self._memo[value]
 
 
 # ------------------------------------------------------------------ main query
@@ -256,14 +205,10 @@ def compute(session: Session, conds: list, metric: str, group_by: list[str], *,
     weight = BandLookup(session, weight_scheme, "weight") if "weight_band" in group_by else None
     grid = None
     if "ref_group" in group_by:
-        from .grid import Grid
-
         grid = Grid(session)
     if "device" in group_by and (physical is None or names is None):
-        physical = physical or {i: (mm or i) for i, mm in
-                                session.execute(select(Device.id, Device.merged_into_id))}
-        names = names or {d.id: d.display_name or d.station_name or f"Device {d.id}"
-                          for d in session.scalars(select(Device))}
+        physical = physical or physical_ids(session)
+        names = names or device_names(session)
 
     groups: dict[tuple, list[float]] = defaultdict(list)
     studies: dict[tuple, set[int]] = defaultdict(set)

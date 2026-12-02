@@ -12,10 +12,10 @@ import re
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import secretbox
+from .. import secretbox, settings_keys
 from ..db.models import AppSetting, HisServer
 
-STATUS_KEY = "his.status"
+STATUS_KEY = settings_keys.HIS_STATUS
 KINDS = ("hippobridge",)
 FIELDS = ("name", "kind", "base_url", "username", "enabled", "timeout", "modalities",
           "window_before_h", "window_after_h", "min_interval_s", "backfill_hours", "notes")

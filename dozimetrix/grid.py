@@ -26,9 +26,9 @@ from functools import cache
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .bands import BandLookup
 from .db.models import Code, CodeSystem, GroupBand, GroupScheme, ReferenceSet, ReferenceValue
 from .seeds.loader import SEEDS
-from .stats import BandLookup
 
 LABEL = "ICRP 135 / RP 185 groups (extended)"
 UNKNOWN = {"age:?": "Age unknown", "weight:?": "Weight unknown", "?": "Exam not classified"}

@@ -20,11 +20,12 @@ from pathlib import Path
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from . import settings_keys
 from .db.models import AppSetting, CodeSystem, DicomNode, Institution, ReferenceSet, User
 
 log = logging.getLogger("dozimetrix.setup")
-DONE_KEY = "setup.done"
-SITE_KEY = "site"
+DONE_KEY = settings_keys.SETUP_DONE
+SITE_KEY = settings_keys.SITE
 MAX_TOKEN_FAILS = 10  # wrong guesses (from any address) before the PIN is replaced
 ALL_ROLES = "viewer,exporter,pid,importer,admin"
 
@@ -152,7 +153,7 @@ def status(session: Session, settings) -> dict:
 
 
 def create_admin(session: Session, data: dict) -> User:
-    from .api import users
+    from . import users
 
     if not needs_admin(session):
         raise SetupError("an account exists already: sign in instead")

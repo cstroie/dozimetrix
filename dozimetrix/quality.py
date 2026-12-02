@@ -38,7 +38,6 @@ from .db.models import (
     Classification,
     Code,
     CodeSystem,
-    Device,
     Event,
     HisLookup,
     Patient,
@@ -47,6 +46,7 @@ from .db.models import (
     SizeSource,
     Study,
 )
+from .devices import device_names, physical_ids
 from .stats import BandLookup
 
 RULES = {
@@ -258,10 +258,8 @@ def run(session: Session, conds: list, flagged_limit: int = 200,
     """Rules over the studies the query selects: counts per rule and device, completeness,
     and the most recent flagged studies."""
     checker = Checker(session)
-    physical = physical or {i: (m or i) for i, m in
-                            session.execute(select(Device.id, Device.merged_into_id))}
-    names = names or {d.id: d.display_name or f"Device {d.id}"
-                      for d in session.scalars(select(Device))}
+    physical = physical or physical_ids(session)
+    names = names or device_names(session)
     ids = list(session.scalars(select(Study.id).where(*conds)
                                .order_by(Study.study_datetime.desc(), Study.id.desc())))
     rule_counts: Counter = Counter()

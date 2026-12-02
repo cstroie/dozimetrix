@@ -12,6 +12,7 @@ import time
 from sqlalchemy import and_, bindparam, func, or_, select, update
 from sqlalchemy.orm import Session
 
+from . import settings_keys
 from .db.models import AppSetting, Device, Event, IngestedObject, Patient, Study
 from .hybrid import NM_MODALITIES
 from .security import pseudonym
@@ -170,8 +171,8 @@ def forget_studies(session: Session, study_ids: list[int]) -> dict:
     'retrieved' mark. Used to repair studies imported with a parser bug."""
     from sqlalchemy import delete
 
-    from .db.models import Alert, AppSetting, Classification, IngestedObject
-    from .net.qr import DONE_KEY
+    from .db.models import Alert, Classification, IngestedObject
+    from .net.qr import unmark_days
 
     ids = sorted(set(study_ids))
     days = {d.date().isoformat() for d in session.scalars(
@@ -185,10 +186,7 @@ def forget_studies(session: Session, study_ids: list[int]) -> dict:
             delete(IngestedObject).where(IngestedObject.study_id.in_(chunk))).rowcount
         session.execute(delete(Event).where(Event.study_id.in_(chunk)))
         session.execute(delete(Study).where(Study.id.in_(chunk)))
-    row = session.get(AppSetting, DONE_KEY)
-    if row is not None and row.value:
-        row.value = [d for d in row.value if d not in days]
-    session.flush()
+    unmark_days(session, days)
     recompute_device_stats(session)
     return out
 
@@ -266,8 +264,8 @@ def derive_status(session: Session) -> dict:
 
 # ---------------------------------------------------------------------- periodic maintenance
 
-STATUS_KEY = "maintenance.status"
-RULES_KEY = "maintenance.rules_hash"
+STATUS_KEY = settings_keys.MAINTENANCE_STATUS
+RULES_KEY = settings_keys.MAINTENANCE_RULES_HASH
 # What decides an exposure's exam code and bands: when any of it changes, every study is
 # reclassified and its bands refilled (a rule edit then reaches the old studies by itself).
 RULE_FILES = ("classify_rules.toml", "crosswalk.csv", "group_schemes.toml", "group_grid.toml",
@@ -353,7 +351,7 @@ def run_periodic(maker, days: int = 90, full: bool = False, progress=None) -> di
         return {"devices": recompute_device_stats(session)}
 
     def review_counts(session):
-        from .api import review
+        from . import review
 
         return review.refresh(session)
 

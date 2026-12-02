@@ -18,8 +18,8 @@ import datetime as dt
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from ..db.models import AuditLog, User
-from ..security import hash_password
+from .db.models import AuditLog, User
+from .security import hash_password
 
 ROLES = ("viewer", "exporter", "pid", "importer", "admin")
 ROLE_HELP = {"viewer": "see studies, statistics and reports (pseudonyms)",
@@ -57,7 +57,7 @@ def _password(pw: str) -> str:
 
 def change_own_password(user: User, current: str, new: str) -> None:
     """A user's own password: the current one must be right; the same rules as for an admin."""
-    from ..security import verify_password
+    from .security import verify_password
 
     if not verify_password(current or "", user.password_hash):
         raise UserError("the current password is wrong")

@@ -39,6 +39,7 @@ from sqlalchemy.orm import Session, aliased
 
 from .classify import normalise
 from .db.models import Classification, Code, CodeSystem, Event, SizeSource, Study
+from .devices import physical_ids
 from .stats import EXPOSURE_EXAM, BandLookup, _edges, describe, histogram, own_codes
 
 NATIONAL = "ro-drl-ms838-2025"
@@ -166,7 +167,7 @@ def compare(session: Session, conds: list, region: str, *, system: str = NATIONA
             estimated_weights: bool = False) -> dict:
     """The protocols of one CT region in the studies ``conds`` selects (put the period in
     conds), per patient group."""
-    from .api.data import device_names
+    from .devices import device_names
     from .grid import Grid
 
     if by not in ("protocol", "family"):
@@ -233,9 +234,7 @@ def compare(session: Session, conds: list, region: str, *, system: str = NATIONA
     for (protocol, ctdivol, dlp, kvp, ma, rot, pitch, coll, length, phantom, dev, age, wt,
          sid) in session.execute(q):
         if physical is None:
-            from .db.models import Device
-            physical = {i: (m or i) for i, m in session.execute(
-                select(Device.id, Device.merged_into_id))}
+            physical = physical_ids(session)
         if _NOT_DIAGNOSTIC.search(normalise(protocol)):
             continue
         band = band_of(age, wt)

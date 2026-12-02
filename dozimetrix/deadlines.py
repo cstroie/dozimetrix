@@ -23,9 +23,11 @@ from __future__ import annotations
 
 import datetime as dt
 
+from . import settings_keys
+
 LEAD_DAYS = 21
 GRACE_DAYS = 60
-DONE_KEY = "deadlines.done"
+DONE_KEY = settings_keys.DEADLINES_DONE
 
 
 def _quarter_due(year: int, quarter: int, months_after: int = 1, day: int = 20) -> dt.date:

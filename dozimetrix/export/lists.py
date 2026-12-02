@@ -23,6 +23,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db.models import Classification, Code, CodeSystem, Device, Event, Patient, Study
+from ..devices import device_names as registry_names
+from ..devices import physical_ids
 from ..patient_age import format_age
 from ..qa import Factors
 from .xlsx import XlsxWriter
@@ -172,9 +174,8 @@ def rows(session: Session, conds: list, level: str = "study", include_pid: bool 
     ids = list(session.scalars(select(Study.id).where(*conds)
                                .order_by(Study.study_datetime, Study.id).limit(limit)))
     devices = {d.id: d for d in session.scalars(select(Device))}
-    physical = physical or {i: (d.merged_into_id or i) for i, d in devices.items()}
-    names = device_names or {i: (devices[p].display_name or devices[p].station_name
-                                 or f"Device {p}") for i, p in physical.items()}
+    physical = physical or physical_ids(session)
+    names = device_names or registry_names(session)
     factors = Factors(session)  # DAP meter calibrations of the QA register
     for i in range(0, len(ids), BATCH):
         chunk = ids[i:i + BATCH]

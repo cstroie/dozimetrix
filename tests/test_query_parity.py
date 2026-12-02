@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 from sqlalchemy import select
 
-from dozimetrix.api.query import conditions, parse
 from dozimetrix.db.models import Device, Event, Patient, Study, StudyIndication
+from dozimetrix.query import conditions, parse
 
 HERE = Path(__file__).parent
 CORPUS = json.loads((HERE / "query_corpus.json").read_text())

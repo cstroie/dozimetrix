@@ -33,6 +33,9 @@ from sqlalchemy import func, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
+from .. import devices as device_registry
+from .. import query as querylang
+from .. import review
 from ..config import Settings, load_settings
 from ..db.models import AuditLog, DicomNode, Study, User
 from ..db.session import make_engine, make_sessionmaker
@@ -44,7 +47,7 @@ from ..security import (
     sign_session,
     verify_password,
 )
-from . import admin, data, review
+from . import admin, data
 from .hardening import LoginThrottle, install_hardening
 
 WEB = Path(__file__).resolve().parent.parent / "web"
@@ -861,15 +864,13 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
     def _no_period_in(q: str) -> None:
         """Local DRLs take their period from start/end, which the set records: a date: in the
         selection would narrow it without saying so."""
-        from .query import parse
-
-        if any(t.key == "date" for t in parse(q)):
-            raise data.QueryError("the period is set by From and To: remove date: from the "
+        if any(t.key == "date" for t in querylang.parse(q)):
+            raise querylang.QueryError("the period is set by From and To: remove date: from the "
                                   "selection")
 
     def _period_conds(q: str, start: dt.date, end: dt.date, session: Session) -> list:
         _no_period_in(q)
-        return [*data.checked_conditions(q, clock(), data.overrides(session)),
+        return [*querylang.checked_conditions(q, clock(), device_registry.overrides(session)),
                 Study.study_datetime >= dt.datetime.combine(start, dt.time()),
                 Study.study_datetime < dt.datetime.combine(end + dt.timedelta(days=1),
                                                            dt.time())]
@@ -1273,9 +1274,9 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         from .. import quality
 
         def compute():
-            conds = data.checked_conditions(q, clock(), data.overrides(session))
+            conds = querylang.checked_conditions(q, clock(), device_registry.overrides(session))
             out = quality.run(session, conds, min(max(limit, 1), 1000),
-                              names=data.device_names(session), physical=data._physical_ids(session))
+                              names=device_registry.device_names(session), physical=data.physical_ids(session))
             out["q"] = q
             return out
 
@@ -1334,7 +1335,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         try:
             return rc.get(session, "size-bands", (q, tuple(ids), kind, other),
                           lambda: data.size_bands(session, q, clock(), ids, kind, other))
-        except data.QueryError as e:
+        except querylang.QueryError as e:
             raise HTTPException(400, str(e)) from e
 
     @app.get("/api/stats/ct/acquisitions")
@@ -1390,7 +1391,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
     # ------------------------------------------------------------------ users, audit
 
     def _users(fn):
-        from . import users
+        from .. import users
 
         try:
             return fn(users)
@@ -1410,14 +1411,14 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
 
     @app.get("/api/users")
     def user_list(user: User = Depends(admin_user), session: Session = Depends(db)):
-        from . import users
+        from .. import users
 
         return {"users": users.listing(session), "roles": users.ROLE_HELP}
 
     @app.post("/api/users")
     def user_create(body: UserIn, request: Request, user: User = Depends(admin_user),
                     session: Session = Depends(db)):
-        from . import users
+        from .. import users
 
         u = _users(lambda m: m.create(session, body.model_dump(exclude_unset=True)))
         _audit(session, request, user, "user.create", f"user:{u.username}",
@@ -1428,7 +1429,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
     @app.patch("/api/users/{username}")
     def user_update(username: str, body: UserIn, request: Request, response: Response,
                     user: User = Depends(admin_user), session: Session = Depends(db)):
-        from . import users
+        from .. import users
 
         u, changes = _users(lambda m: m.update(session, user, username,
                                                body.model_dump(exclude_unset=True)))
@@ -1453,7 +1454,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
                   session: Session = Depends(db)):
         import datetime as _dt
 
-        from . import users
+        from .. import users
 
         try:
             day = _dt.date.fromisoformat(since) if since else None
@@ -1909,7 +1910,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         from .. import alerts
 
         return alerts.listing(session, None if status == "all" else status,
-                              min(max(limit, 1), 500), names=data.device_names(session),
+                              min(max(limit, 1), 500), names=device_registry.device_names(session),
                               offset=max(offset, 0),
                               **_alert_filters(rule, level, since, until, modality))
 
@@ -1942,7 +1943,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
                       session: Session = Depends(db)):
         from .. import alerts
 
-        rows = alerts.window_studies(session, alert_id, names=data.device_names(session))
+        rows = alerts.window_studies(session, alert_id, names=device_registry.device_names(session))
         if rows is None:
             raise HTTPException(404, "alert not found")
         return rows
@@ -1972,7 +1973,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         if status not in (None, "pending", *followup.STATUSES):
             raise HTTPException(400, "status is pending, " + ", ".join(followup.STATUSES))
         return followup.listing(session, status, clock().date(), max(1, min(limit, 1000)),
-                                names=data.device_names(session))
+                                names=device_registry.device_names(session))
 
     @app.post("/api/followups/{followup_id}")
     def followup_update(followup_id: int, body: FollowupIn, request: Request,
@@ -2157,7 +2158,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         from .. import qa
 
         return qa.due(session, clock().date(), max(0, min(days, 365)),
-                      names=data.device_names(session))
+                      names=device_registry.device_names(session))
 
     @app.get("/api/ct-kfactors")
     def ct_kfactors(user: User = Depends(current_user), session: Session = Depends(db)):
@@ -2557,8 +2558,8 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         if level not in ("study", "event") or format not in ("csv", "xlsx"):
             raise HTTPException(400, "level is study|event, format is csv|xlsx")
         now = clock()
-        conds = data.checked_conditions(q, now, data.overrides(session))
-        names, physical = data.device_names(session), data._physical_ids(session)
+        conds = querylang.checked_conditions(q, now, device_registry.overrides(session))
+        names, physical = device_registry.device_names(session), data.physical_ids(session)
         _audit(session, request, user, "export", f"{level}:{format}",
                {"q": q, "pid": pid})
         session.commit()
@@ -2663,7 +2664,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         if format not in ("csv", "xlsx", "json"):
             raise HTTPException(400, "format is csv|xlsx|json")
         now = clock()
-        conds = data.checked_conditions(q, now, data.overrides(session))
+        conds = querylang.checked_conditions(q, now, device_registry.overrides(session))
         _audit(session, request, user, "export", f"drl-dataset:{format}", {"q": q})
         session.commit()
 
@@ -2685,7 +2686,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         if format not in ("csv", "xlsx", "json"):
             raise HTTPException(400, "format is csv|xlsx|json")
         now = clock()
-        conds = data.checked_conditions(q, now, data.overrides(session))
+        conds = querylang.checked_conditions(q, now, device_registry.overrides(session))
         try:
             rows = ds.summary_rows(session, conds, set, max(min_n, 1))
         except drl_mod.DRLError as e:
@@ -2740,7 +2741,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         except ValueError as e:
             raise HTTPException(400, "month is YYYY-MM") from e
         now = clock()
-        conds = [*data.checked_conditions(q, now, data.overrides(session)),
+        conds = [*querylang.checked_conditions(q, now, device_registry.overrides(session)),
                  Study.study_datetime >= start, Study.study_datetime < end]
         _audit(session, request, user, "export", f"survey:{month}:{format}", {"q": q})
         session.commit()
@@ -2844,7 +2845,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         if format not in ("json", "xlsx"):
             raise HTTPException(400, "format is json|xlsx")
         now = clock()
-        conds = data.checked_conditions(q, now, data.overrides(session))
+        conds = querylang.checked_conditions(q, now, device_registry.overrides(session))
         try:
             report = trend.build(session, conds, year, quarter, quarters, set)
         except drl_mod.DRLError as e:
@@ -2879,7 +2880,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         start, _ = quarter_range(*first)
         _, end = quarter_range(year, quarter)
         now = clock()
-        conds = [*data.checked_conditions(q, now, data.overrides(session)),
+        conds = [*querylang.checked_conditions(q, now, device_registry.overrides(session)),
                  Study.study_datetime >= start, Study.study_datetime < end]
         rep = operators.build(session, conds, start.date(), (end - dt.timedelta(days=1)).date(),
                               max(min_n, 1))
@@ -2912,7 +2913,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         start, _ = quarter_range(*first)
         _, end = quarter_range(year, quarter)
         now = clock()
-        conds = [*data.checked_conditions(q, now, data.overrides(session)),
+        conds = [*querylang.checked_conditions(q, now, device_registry.overrides(session)),
                  Study.study_datetime >= start, Study.study_datetime < end]
         rep = {"start": start.date().isoformat(),
                "end": (end - dt.timedelta(days=1)).date().isoformat(),
@@ -2942,7 +2943,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         start, _ = quarter_range(*first)
         _, end = quarter_range(year, quarter)
         now = clock()
-        conds = [*data.checked_conditions(q, now, data.overrides(session)),
+        conds = [*querylang.checked_conditions(q, now, device_registry.overrides(session)),
                  Study.study_datetime >= start, Study.study_datetime < end]
         rep = {"start": start.date().isoformat(),
                "end": (end - dt.timedelta(days=1)).date().isoformat(),
@@ -2972,7 +2973,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         start, _ = quarter_range(*first)
         _, end = quarter_range(year, quarter)
         now = clock()
-        conds = [*data.checked_conditions(q, now, data.overrides(session)),
+        conds = [*querylang.checked_conditions(q, now, device_registry.overrides(session)),
                  Study.study_datetime >= start, Study.study_datetime < end]
         rep = {"start": start.date().isoformat(),
                "end": (end - dt.timedelta(days=1)).date().isoformat(),
@@ -3001,7 +3002,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         start, _ = quarter_range(*first)
         _, end = quarter_range(year, quarter)
         now = clock()
-        conds = [*data.checked_conditions(q, now, data.overrides(session)),
+        conds = [*querylang.checked_conditions(q, now, device_registry.overrides(session)),
                  Study.study_datetime >= start, Study.study_datetime < end]
         rep = {"start": start.date().isoformat(),
                "end": (end - dt.timedelta(days=1)).date().isoformat(),
@@ -3026,8 +3027,8 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
             raise HTTPException(400, "format is json|csv")
         now = clock()
         try:
-            rep = optimisation.build(session, data.checked_conditions(q, now,
-                                                                      data.overrides(session)),
+            rep = optimisation.build(session, querylang.checked_conditions(q, now,
+                                                                      device_registry.overrides(session)),
                                      change, days=days, set_key=set, min_n=max(min_n, 2),
                                      exam=exam, note=note)
         except drl.DRLError as e:
@@ -3059,7 +3060,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         start, _ = quarter_range(*first)
         _, end = quarter_range(year, quarter)
         now = clock()
-        conds = [*data.checked_conditions(q, now, data.overrides(session)),
+        conds = [*querylang.checked_conditions(q, now, device_registry.overrides(session)),
                  Study.study_datetime >= start, Study.study_datetime < end]
         rep = {"start": start.date().isoformat(),
                "end": (end - dt.timedelta(days=1)).date().isoformat(),
@@ -3094,7 +3095,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         start, _ = quarter_range(*first)
         _, end = quarter_range(year, quarter)
         now = clock()
-        conds = [*data.checked_conditions(q, now, data.overrides(session)),
+        conds = [*querylang.checked_conditions(q, now, device_registry.overrides(session)),
                  Study.study_datetime >= start, Study.study_datetime < end]
         rep = {"start": start.date().isoformat(),
                "end": (end - dt.timedelta(days=1)).date().isoformat(),
@@ -3122,7 +3123,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         start, _ = quarter_range(*first)
         _, end = quarter_range(year, quarter)
         now = clock()
-        conds = [*data.checked_conditions(q, now, data.overrides(session)),
+        conds = [*querylang.checked_conditions(q, now, device_registry.overrides(session)),
                  Study.study_datetime >= start, Study.study_datetime < end]
         rep = {"start": start.date().isoformat(),
                "end": (end - dt.timedelta(days=1)).date().isoformat(),
@@ -3146,7 +3147,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         if format not in ("json", "xlsx"):
             raise HTTPException(400, "format is json|xlsx")
         now = clock()
-        conds = data.checked_conditions(q, now, data.overrides(session))
+        conds = querylang.checked_conditions(q, now, device_registry.overrides(session))
         report = insp1255.build(session, conds, start, end)
         _audit(session, request, user, "report", f"insp1255:{year}Q{quarter}:{format}",
                {"q": q})
@@ -3177,7 +3178,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
             raise HTTPException(403, "the pid role is required: the workbooks hold patient "
                                      "identifiers")
         now = clock()
-        conds = data.checked_conditions(q, now, data.overrides(session))
+        conds = querylang.checked_conditions(q, now, device_registry.overrides(session))
         books = art12.build(session, year, conds)
         _audit(session, request, user, "report", f"art12:{year}:{format}",
                {"q": q, "pid": format == "zip"})
@@ -3207,7 +3208,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         if format not in ("json", "xlsx"):
             raise HTTPException(400, "format is json|xlsx")
         now = clock()
-        conds = data.checked_conditions(q, now, data.overrides(session))
+        conds = querylang.checked_conditions(q, now, device_registry.overrides(session))
         report = grid.build(session, conds, start, end, max(min_n, 1), estimated)
         _audit(session, request, user, "report", f"grid:{year}Q{quarter}:{format}",
                {"q": q, "estimated": estimated})
@@ -3271,8 +3272,8 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
 
     app.mount("/assets", RevalidatedStatic(directory=WEB / "assets"), name="assets")
 
-    @app.exception_handler(data.QueryError)
-    def bad_query(request: Request, exc: data.QueryError):
+    @app.exception_handler(querylang.QueryError)
+    def bad_query(request: Request, exc: querylang.QueryError):
         return JSONResponse({"error": str(exc)}, status_code=400)
 
     @app.exception_handler(HTTPException)

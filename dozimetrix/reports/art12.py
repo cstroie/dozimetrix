@@ -76,11 +76,11 @@ def _pregnancy(sex, age_days, pregnant, weeks) -> str:
 
 
 def _context(session, year: int, conds: list | None, coefficients=None) -> Context:
-    from ..api import data
+    from .. import devices
 
     start, end = window(year)
     ctx = Context(session, _spec(), {"year": year}, conds or [], start, end, dt.datetime.now(),
-                  names=data.device_names(session))
+                  names=devices.device_names(session))
     if coefficients is not None:
         ctx.state["effdose"] = coefficients
     return ctx

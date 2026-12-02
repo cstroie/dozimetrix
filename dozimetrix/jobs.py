@@ -25,11 +25,12 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
+from . import settings_keys
 from .db.models import AppSetting
 
 log = logging.getLogger(__name__)
 
-JOB_KEY = "maintenance.job"
+JOB_KEY = settings_keys.MAINTENANCE_JOB
 LOCK_NAME = "maintain.lock"
 LOG_NAME = "jobs.log"
 LOG_LINES = 60

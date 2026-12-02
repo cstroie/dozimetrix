@@ -20,9 +20,10 @@ import time
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import settings_keys
 from ..db.models import AppSetting, DicomNode
 
-IMPORTED_KEY = "dicom.config_imported"
+IMPORTED_KEY = settings_keys.DICOM_CONFIG_IMPORTED
 RECEIVER_KEY, QR_KEY = "receiver.status", "qr.status"
 # query/retrieve is a scheduled run (hourly timer, or every 15 min), not a daemon: it is only
 # late when a whole period and more has passed without one

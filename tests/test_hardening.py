@@ -153,7 +153,7 @@ def test_throttle_is_per_address_and_name():
 def test_open_ended_date_filters_do_not_crash():
     import datetime as dt
 
-    from dozimetrix.api import query
+    from dozimetrix import query
 
     now = dt.datetime(2026, 11, 25)
     for q in ("date:2026-01-01..", "date:..2026-01-01", "date:99999999d"):

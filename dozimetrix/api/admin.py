@@ -11,9 +11,10 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import settings_keys
 from ..db.models import AppSetting, Device
 
-DISMISSED_KEY = "devices.merge_suggestions.dismissed"
+DISMISSED_KEY = settings_keys.MERGE_SUGGESTIONS_DISMISSED
 MODALITIES = {"CT", "DX", "CR", "RF", "XA", "MG", "NM", "PT"}
 HIS_POLICIES = ("full", "patient", "none")  # HIS lookups: patient + request | patient | off
 
