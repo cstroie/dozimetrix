@@ -6,7 +6,6 @@ the exam-level extractors (study x code, event x code) are added with the kinds 
 
 from __future__ import annotations
 
-import datetime as dt
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
@@ -48,12 +47,6 @@ def studies(ctx: Context, extra: list | None = None) -> Iterator[Row]:
          .order_by(Study.study_datetime, Study.id))
     for s, p, d in ctx.session.execute(q):
         yield Row(ctx, s, p, d)
-
-
-def parse_when(value: str | dt.datetime | None) -> dt.datetime | None:
-    if isinstance(value, dt.datetime) or value is None:
-        return value
-    return dt.datetime.fromisoformat(value)
 
 
 # ----------------------------------------------------------------------------- examinations

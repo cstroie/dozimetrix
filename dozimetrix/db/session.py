@@ -6,7 +6,7 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from ..config import Settings, load_settings
+from ..config import load_settings
 
 
 def make_engine(url: str | None = None, echo: bool = False) -> Engine:
@@ -42,7 +42,3 @@ def make_sessionmaker(engine: Engine) -> sessionmaker[Session]:
     return sessionmaker(bind=engine, expire_on_commit=False)
 
 
-def from_settings(settings: Settings | None = None) -> tuple[Engine, sessionmaker[Session]]:
-    settings = settings or load_settings()
-    engine = make_engine(settings.database_url, settings.echo_sql)
-    return engine, make_sessionmaker(engine)

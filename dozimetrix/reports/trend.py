@@ -24,10 +24,6 @@ def _spec():
     return loader.parse(loader.BUNDLED / f"{SPEC_ID}.toml", bundled=True)
 
 
-def _slope(points):  # kept for callers that used it
-    return _series.slope(points)
-
-
 def build(session, conds: list, year: int, quarter: int, n: int = 6,
           set_key: str = "ro-ms838-2025") -> dict:
     ctx = Context(session, _spec(), {"year": year, "quarter": quarter, "quarters": n,

@@ -14,9 +14,8 @@ from typing import IO
 
 from ..specs import loader, writers
 from ..specs.context import Context
-from ..specs.extract import shared_administration as _shared_administration  # noqa: F401
 from ..specs.kinds import table as _table
-from ..specs.kinds.table import Quantity, Sheet  # noqa: F401
+from ..specs.kinds.table import Sheet
 
 SPEC_ID = "ro-insp-1255-quarterly"
 
@@ -26,14 +25,8 @@ def _spec():
     return loader.parse(loader.BUNDLED / f"{SPEC_ID}.toml", bundled=True)
 
 
-MIN_PATIENTS = _spec().rules["min_patients"]  # art. 7(3), from the spec
-
-
 def sheets() -> list[Sheet]:
     return _table.sheets_of(_spec())
-
-
-SHEETS = sheets()  # for callers that only need the systems / titles
 
 
 def quarter_range(year: int, quarter: int) -> tuple[dt.datetime, dt.datetime]:

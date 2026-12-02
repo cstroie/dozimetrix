@@ -28,9 +28,6 @@ def _spec():
 
 _CFG = _spec().body["compare"]
 NATIONAL = _CFG["national_system"]
-BAND_ALIAS = _CFG["band_alias"]
-STATUS_RO = {**_CFG["status_ro"], None: ""}
-PARTS = [(tuple(p["modalities"]), p["metric"], p["quantity"], p["unit"]) for p in _CFG["part"]]
 
 
 def _edrl(session):

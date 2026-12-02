@@ -27,7 +27,6 @@ def _spec():
 
 
 NATIONAL = _spec().body["outliers"]["system"]
-MIN_GROUP = _spec().rules["min_group"]
 RATIO_FLAG, P95_FLAG = _spec().rules["ratio_flag"], _spec().rules["p95_flag"]
 
 

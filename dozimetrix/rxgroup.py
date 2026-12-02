@@ -71,21 +71,6 @@ def anatomy_label(meaning: str | None) -> str:
     return m[:1].upper() + m[1:]
 
 
-def rx_codes(session: Session, event_ids: list[int], chunk: int = 5000) -> dict[int, tuple[str, str]]:
-    """event id -> (code, meaning) of its own nomenclator exam code (when it has one)."""
-    out: dict[int, tuple[str, str]] = {}
-    ids = sorted(set(event_ids))
-    for i in range(0, len(ids), chunk):
-        part = ids[i:i + chunk]
-        for eid, code, meaning in session.execute(
-                select(Classification.event_id, Code.code, Code.meaning)
-                .join(Code, Code.id == Classification.code_id)
-                .join(CodeSystem, CodeSystem.id == Code.system_id)
-                .where(CodeSystem.key == NOMENCLATOR, Classification.event_id.in_(part))):
-            out.setdefault(eid, (code, meaning))
-    return out
-
-
 def _months(value: float, unit: str | None) -> float:
     return {"y": value * 12, "mo": value, "d": value / DAYS_PER_MONTH}.get(unit or "y", value * 12)
 

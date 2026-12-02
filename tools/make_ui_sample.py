@@ -132,22 +132,6 @@ FIRST = [
     "DAN",
     "ADRIANA",
 ]
-LAST = [
-    "POPESCU",
-    "IONESCU",
-    "POPA",
-    "STAN",
-    "DUMITRU",
-    "STOICA",
-    "GHEORGHE",
-    "MATEI",
-    "CONSTANTIN",
-    "MARIN",
-    "TUDOR",
-    "DOBRE",
-]
-
-
 def iso(d: datetime) -> str:
     return d.strftime("%Y-%m-%dT%H:%M")
 

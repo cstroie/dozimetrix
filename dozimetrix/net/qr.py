@@ -247,11 +247,6 @@ def find_series(node: Node, study_uid: str) -> list[dict]:
     return out
 
 
-def first_instance(node: Node, study_uid: str, series_uid: str) -> str | None:
-    """The SOP Instance UID of the series' lowest-numbered image."""
-    return first_last_instance(node, study_uid, series_uid)[0]
-
-
 def series_images(node: Node, study_uid: str, series_uid: str) -> list[str]:
     """SOP Instance UIDs of the series' images, by instance number."""
     q = Dataset()
@@ -326,12 +321,6 @@ def image_values(node: Node, study_uid: str, series_uid: str, sops: list[str]) -
     finally:
         assoc.release()
     return [got[s] for s in sops if s in got]
-
-
-def last_image(node: Node, study_uid: str, series_uid: str, sop: str) -> dict | None:
-    """Z position, CTDIvol and acquisition time of one image (the series' last)."""
-    got = image_values(node, study_uid, series_uid, [sop])
-    return got[0] if got else None
 
 
 # ---------------------------------------------------------------------------- C-GET

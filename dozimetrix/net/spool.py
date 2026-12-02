@@ -298,10 +298,3 @@ class SpoolWorker(threading.Thread):
             path.unlink(missing_ok=True)
 
 
-def wait_until_empty(spool: Spool, timeout: float = 30) -> bool:
-    end = time.monotonic() + timeout
-    while time.monotonic() < end:
-        if not spool.pending():
-            return True
-        time.sleep(0.1)
-    return False

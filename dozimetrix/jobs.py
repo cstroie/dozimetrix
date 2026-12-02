@@ -92,28 +92,6 @@ class JobState:
         )
 
 
-def is_dead_letter(state: dict | JobState) -> bool:
-    """Check if a job is in dead letter state."""
-    if isinstance(state, JobState):
-        return state.state == "dead_letter"
-    return state.get("state") == "dead_letter"
-
-
-def should_retry(state: dict | JobState) -> bool:
-    """Check if a failed job should be retried."""
-    if isinstance(state, JobState):
-        return state.state == "failed" and state.retry_count < state.max_retries
-    return state.get("state") == "failed" and state.get("retry_count", 0) < state.get("max_retries", 3)
-
-
-def increment_retry(state: JobState) -> JobState:
-    """Create a new state with incremented retry count."""
-    state.retry_count += 1
-    state.state = "pending"
-    state.last_attempt = _now()
-    return state
-
-
 JOBS: dict[str, dict] = {
     "maintain": {
         "label": "Periodic maintenance",

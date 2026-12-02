@@ -113,12 +113,6 @@ def _result(books: list[Workbook], extra: dict | None) -> Result:
                         b.title, [*b.info.items(), *(extra or {}).items()]) for b in books])
 
 
-def write_workbook(book: Workbook, target: IO[bytes],
-                   extra: dict[str, object] | None = None) -> None:
-    ctx = Context(None, _spec(), {}, [], None, None, dt.datetime.now())
-    writers.to_xlsx(_result([book], extra), target, ctx)
-
-
 def write_zip(books: list[Workbook], target: IO[bytes],
               extra: dict[str, object] | None = None) -> None:
     ctx = Context(None, _spec(), {}, [], None, None, dt.datetime.now())
