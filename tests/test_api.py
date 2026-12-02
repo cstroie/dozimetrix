@@ -1384,7 +1384,7 @@ def test_size_bands_several_devices(client):
 
 
 def test_maintenance_endpoints(client, tmp_path, monkeypatch):
-    from dozimetrix import jobs
+    from dozimetrix import cli, jobs
 
     lock = tmp_path / "maintain.lock"
     monkeypatch.setattr(jobs, "lock_path", lambda _d: lock)
@@ -1399,6 +1399,9 @@ def test_maintenance_endpoints(client, tmp_path, monkeypatch):
     assert got["current"] is None
     assert client.post("/api/maintenance/nope", json={}).status_code == 404
     assert client.post("/api/maintenance/maintain", json={"days": 0}).status_code == 422
+    for days in (None, 30):  # every command the page can start is one the CLI accepts
+        for name in ("maintain", "classify", "recompute"):
+            cli.build_parser().parse_args(jobs.argv(name, days, "boss"))
     r = client.post("/api/maintenance/classify", json={"days": 30})
     assert r.status_code == 200 and r.json()["state"] == "running"
     cmd = spawned[-1]

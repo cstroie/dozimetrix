@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import email
+import email.policy
 import http.server
+import smtplib
+import ssl
 import threading
 from datetime import datetime
-from unittest.mock import MagicMock, patch
 
 import pytest
 
 from dozimetrix import notify
 from dozimetrix.db.models import Alert, AlertRule, Device, Study
+from tests.smtp_stub import SmtpStub, self_signed
 
 
 class TestNotifySettings:
@@ -121,54 +125,66 @@ class TestSendEmail:
             urgent=False,
         )
 
-    @patch("dozimetrix.notify.smtplib.SMTP")
-    def test_send_email_success(self, mock_smtp):
-        mock_conn = MagicMock()
-        mock_smtp.return_value.__enter__.return_value = mock_conn
-
-        notify.send_email(self.cfg, self.msg)
-
-        mock_conn.send_message.assert_called_once()
-        mock_conn.starttls.assert_called_once()
-        mock_conn.login.assert_called_once_with("user", "pass")
-
-    @patch("dozimetrix.notify.smtplib.SMTP")
-    def test_send_email_tls_false_ssl_false(self, mock_smtp):
-        mock_conn = MagicMock()
-        mock_smtp.return_value.__enter__.return_value = mock_conn
-        cfg = notify.NotifySettings(
-            email_to=["a@b.c"],
-            email_from="d@e.f",
-            smtp_host="smtp.example.com",
-            smtp_port=587,
-            smtp_user="u",
-            smtp_password="p",
-            smtp_starttls=False,
-            smtp_ssl=False,
-        )
+    def _send(self, monkeypatch, cert, **kw):
+        if cert:  # trust the stub's self-signed certificate, nothing else changes
+            ctx = ssl.create_default_context(cafile=str(cert[0]))
+            monkeypatch.setattr(notify.ssl, "create_default_context", lambda: ctx)
+        cfg = notify.NotifySettings(**{**vars(self.cfg), "unreadable": set(), **kw})
         notify.send_email(cfg, self.msg)
-        mock_conn.starttls.assert_not_called()
 
-    @patch("dozimetrix.notify.smtplib.SMTP_SSL")
-    def test_send_email_ssl_true(self, mock_smtp_ssl):
-        mock_conn = MagicMock()
-        mock_smtp_ssl.return_value.__enter__.return_value = mock_conn
-        cfg = notify.NotifySettings(
-            email_to=["a@b.c"],
-            email_from="d@e.f",
-            smtp_host="smtp.example.com",
-            smtp_port=465,
-            smtp_user="u",
-            smtp_password="p",
-            smtp_ssl=True,
-        )
-        notify.send_email(cfg, self.msg)
-        mock_smtp_ssl.assert_called_once()
-        args, kwargs = mock_smtp_ssl.call_args
-        assert args == ("smtp.example.com", 465)
-        assert kwargs["timeout"] == 15
-        assert "context" in kwargs
-        mock_conn.login.assert_called_once_with("u", "p")
+    def test_starttls_then_login_then_send(self, smtp_cert, monkeypatch):
+        srv = SmtpStub(cert=smtp_cert, credentials=("user", "pass"))
+        try:
+            self._send(monkeypatch, smtp_cert, smtp_host="127.0.0.1", smtp_port=srv.port)
+        finally:
+            srv.stop()
+        ((sender, rcpt, raw, user, tls),) = srv.messages
+        assert (sender, rcpt, user, tls) == ("<dozimetrix@example.org>",
+                                             ["<physics@example.org>"], "user", True)
+        mail = email.message_from_bytes(raw, policy=email.policy.default)
+        assert mail["Subject"] == "[Dozimetrix] Test" and "Test body" in mail.get_content()
+
+    def test_plain_smtp_without_tls_or_login(self, monkeypatch):
+        srv = SmtpStub()
+        try:
+            self._send(monkeypatch, None, smtp_host="127.0.0.1", smtp_port=srv.port,
+                       smtp_starttls=False, smtp_user=None, smtp_password=None)
+        finally:
+            srv.stop()
+        assert [(m[3], m[4]) for m in srv.messages] == [(None, False)]
+
+    def test_implicit_tls(self, smtp_cert, monkeypatch):
+        srv = SmtpStub(cert=smtp_cert, implicit_tls=True, credentials=("u", "p"))
+        try:
+            self._send(monkeypatch, smtp_cert, smtp_host="127.0.0.1", smtp_port=srv.port,
+                       smtp_ssl=True, smtp_user="u", smtp_password="p")
+        finally:
+            srv.stop()
+        assert [(m[3], m[4]) for m in srv.messages] == [("u", True)]
+
+    def test_an_untrusted_certificate_is_refused(self, smtp_cert):
+        srv = SmtpStub(cert=smtp_cert, credentials=("user", "pass"))
+        try:
+            with pytest.raises(ssl.SSLCertVerificationError):
+                notify.send_email(notify.NotifySettings(**{**vars(self.cfg), "unreadable": set(),
+                                  "smtp_host": "127.0.0.1", "smtp_port": srv.port}), self.msg)
+        finally:
+            srv.stop()
+        assert srv.messages == []
+
+    def test_wrong_password_raises_and_sends_nothing(self, smtp_cert, monkeypatch):
+        srv = SmtpStub(cert=smtp_cert, credentials=("user", "other"))
+        try:
+            with pytest.raises(smtplib.SMTPAuthenticationError):
+                self._send(monkeypatch, smtp_cert, smtp_host="127.0.0.1", smtp_port=srv.port)
+        finally:
+            srv.stop()
+        assert srv.messages == []
+
+
+@pytest.fixture(scope="module")
+def smtp_cert(tmp_path_factory):
+    return self_signed(tmp_path_factory.mktemp("smtp"))
 
 
 class _Ntfy(http.server.BaseHTTPRequestHandler):
@@ -245,24 +261,24 @@ class TestSendNtfy:
 
 
 class TestSendTest:
+    # through the real SENDERS table: a test that injects its own senders never checks that
+    # "email" and "ntfy" are wired to the functions that send them
     def test_send_test_email(self):
-        cfg = notify.NotifySettings(
-            email_to=["a@b.c"],
-            email_from="d@e.f",
-            smtp_host="smtp.example.com",
-        )
-        with patch("dozimetrix.notify.send_email") as mock_send:
-            # Pass custom senders to use the mock
-            notify.send_test(cfg, "email", senders={"email": mock_send})
-            mock_send.assert_called_once()
-            msg = mock_send.call_args[0][1]
-            assert "Test notification" in msg.title
+        srv = SmtpStub()
+        try:
+            notify.send_test(notify.NotifySettings(
+                email_to=["a@b.c"], email_from="d@e.f", smtp_host="127.0.0.1",
+                smtp_port=srv.port, smtp_starttls=False), "email")
+        finally:
+            srv.stop()
+        ((_, rcpt, raw, _, _),) = srv.messages
+        assert rcpt == ["<a@b.c>"] and b"Test notification" in raw
 
-    def test_send_test_ntfy(self):
-        cfg = notify.NotifySettings(ntfy_url="https://ntfy.sh/topic")
-        with patch("dozimetrix.notify.send_ntfy") as mock_send:
-            notify.send_test(cfg, "ntfy", senders={"ntfy": mock_send})
-            mock_send.assert_called_once()
+    def test_send_test_ntfy(self, ntfy_server):
+        srv, base = ntfy_server
+        notify.send_test(notify.NotifySettings(ntfy_url=f"{base}/topic"), "ntfy")
+        ((method, path, _headers, body),) = srv.got
+        assert (method, path) == ("POST", "/topic") and b"test message" in body
 
     def test_send_test_unknown_channel_raises(self):
         cfg = notify.NotifySettings()

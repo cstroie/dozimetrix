@@ -89,3 +89,27 @@ def test_command_lines():
     assert jobs.argv("classify", None, "ann") == ["classify", "--by", "ann"]
     assert jobs.argv("classify", 5, "ann") == ["classify", "--days", "5", "--by", "ann"]
     assert jobs.argv("recompute", 5, "ann") == ["recompute", "--by", "ann"]
+
+
+@pytest.mark.parametrize("name, days", [("classify", 1), ("recompute", None)])
+def test_a_job_started_from_the_web_really_runs(tmp_path, name, days):
+    """``start`` spawns a real process: the interpreter, module path, flags and database URL
+    it builds must give a job that finishes, not one the CLI rejects at once."""
+    import time
+    from types import SimpleNamespace
+
+    url = f"sqlite:///{tmp_path / 'run.sqlite3'}"
+    upgrade(url)
+    maker = make_sessionmaker(make_engine(url))
+    cfg = tmp_path / "dozimetrix.toml"  # its own config: never the machine's (and its DB)
+    cfg.write_text(f'[database]\nurl = "{url}"\n[security]\nsecret_file = "{tmp_path / "s"}"\n')
+    settings = SimpleNamespace(source=cfg, data_dir=tmp_path, database_url=url)
+    with maker() as s:
+        jobs.start(settings, s, name, days, "ann")
+    deadline = time.monotonic() + 120
+    while state(maker)["state"] == "running" and time.monotonic() < deadline:
+        time.sleep(0.2)
+    log = (jobs.lock_path(tmp_path).parent / jobs.LOG_NAME).read_text()
+    st = state(maker)
+    assert st["state"] == "done", log
+    assert st["job"] == name and st["by"] == "ann" and st["finished"]

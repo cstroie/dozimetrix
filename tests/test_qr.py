@@ -535,10 +535,10 @@ def _one_per_series(monkeypatch, sops, values):
                         lambda node, st, se: [(s, i) for i, s in enumerate(sops)])
     monkeypatch.setattr(qr, "image_values", values)
 
-    def retrieve(node, st, series, spool, instances, counts, ends):
+    def retrieve(node, st, series, spool, instances=None, counts=None, ends=None):
         seen.update(series=series, instances=instances, counts=counts, ends=ends)
         return {"claimed": 1, "delivered": 1}
-    monkeypatch.setattr(qr, "retrieve", retrieve)
+    monkeypatch.setattr(qr, "retrieve", like(qr.retrieve, retrieve))
     stats = qr.QRStats()
     n = qr.one_per_series(None, "s", [{"uid": "se", "instances": len(sops)}], None, stats,
                           "k", with_counts=True)
@@ -604,10 +604,10 @@ def test_backfills_take_the_day_only_and_survive_one_failure(env, monkeypatch):
             raise ConnectionError("association aborted")
         return 1
 
-    monkeypatch.setattr(qr, "fetch_dose_pages", fetch)
-    monkeypatch.setattr(qr, "fetch_staff", fetch)
-    monkeypatch.setattr(qr, "find_series", lambda node, uid: [])
-    monkeypatch.setattr(qr, "fetch_sr", fetch)
+    # the fakes take the real signatures: a call site that swaps spool and series fails here
+    for name in ("fetch_dose_pages", "fetch_staff", "fetch_sr"):
+        monkeypatch.setattr(qr, name, like(getattr(qr, name), fetch))
+    monkeypatch.setattr(qr, "find_series", like(qr.find_series, lambda node, uid: []))
     quiet = {"pause": 0, "progress": lambda _m: None}
 
     stats = qr.QRStats()
@@ -626,13 +626,38 @@ def test_backfills_take_the_day_only_and_survive_one_failure(env, monkeypatch):
     assert calls == ["b.pet"] and stats.counts["ct_dose_studies"] == 1
 
 
+def like(real, fake):
+    """``fake`` behind ``real``'s signature, with the arguments checked by type where the
+    real ones are a spool, a callable or a list: a mismatched call raises TypeError."""
+    import inspect
+
+    sig = inspect.signature(real)
+
+    def call(*a, **k):
+        bound = sig.bind(*a, **k)
+        for name, value in bound.arguments.items():
+            kind = str(sig.parameters[name].annotation)
+            if value is None:
+                continue
+            if kind.startswith("Spool") and not isinstance(value, qr.Spool):
+                raise TypeError(f"{real.__name__}: {name} is not a Spool: {value!r}")
+            if kind.startswith("Callable") and not callable(value):
+                raise TypeError(f"{real.__name__}: {name} is not callable: {value!r}")
+            if kind.startswith("list") and not isinstance(value, list):
+                raise TypeError(f"{real.__name__}: {name} is not a list: {value!r}")
+            if kind == "QRStats" and not isinstance(value, qr.QRStats):
+                raise TypeError(f"{real.__name__}: {name} is not QRStats: {value!r}")
+        return fake(*a, **k)
+    return call
+
+
 def test_dose_pages_only_from_short_ct_series(monkeypatch):
     got = {}
 
-    def retrieve(node, st, series, spool):
+    def retrieve(node, st, series, spool, *_rest):
         got["series"] = series
         return {"claimed": 2, "delivered": 1}
-    monkeypatch.setattr(qr, "retrieve", retrieve)
+    monkeypatch.setattr(qr, "retrieve", like(qr.retrieve, retrieve))
     drained = []
     series = [{"uid": "big", "modality": "CT", "instances": 300},
               {"uid": "page", "modality": "CT", "instances": qr.DOSE_PAGE_MAX_IMAGES},
@@ -655,8 +680,9 @@ def test_samples_end_on_the_last_numbered_image(monkeypatch):
         seen["picks"] = picks
         return [{"z": float(i), "ctdivol": 3.0} for i, _ in enumerate(picks)]
     monkeypatch.setattr(qr, "image_values", values)
-    monkeypatch.setattr(qr, "retrieve", lambda *a: seen.setdefault("ends", a[6]) and
-                        {"claimed": 1, "delivered": 1})
+    monkeypatch.setattr(qr, "retrieve", like(
+        qr.retrieve, lambda node, st, series, spool, instances=None, counts=None, ends=None:
+        seen.setdefault("ends", ends) and {"claimed": 1, "delivered": 1}))
     qr.one_per_series(None, "s", [{"uid": "se", "instances": 11}], None, qr.QRStats(), "k",
                       with_counts=True)
     assert seen["picks"][-1] == "i9" and "z" in seen["ends"]["se"]

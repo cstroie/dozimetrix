@@ -150,3 +150,56 @@ def test_known_source_weights_are_kept_unless_unrealistic(session, tables, monke
         session.refresh(s)
     assert rows[0].weight_kg == 2.2 and rows[0].weight_source == SizeSource.chart_same_day
     assert rows[1].weight_source == rows[2].weight_source == SizeSource.estimated_reference
+
+
+# ------------------------------------------------- install: download, validate, then replace
+
+def _sources(src, days=DAYS, months=MONTHS, cdc=CDC):
+    """Full-size look-alikes of the three files behind file:// URLs (urlopen reads them as it
+    reads https), so ``install`` runs its real download and validation."""
+    lms = "0.3\t10.0\t0.12"
+    (src / "weianthro.txt").write_text(days + "".join(
+        f"{s}\t{a}\t{lms}\n" for s in (1, 2) for a in range(2, 80)))
+    (src / "wfawho2007.txt").write_text(months + "".join(
+        f"{s}\t{a}\t{lms}\n" for s in (1, 2) for a in range(61, 120)))
+    (src / "wtage.csv").write_text(cdc + "".join(
+        f"{s},{a + 0.5},0.3,30.0,0.12\n" for s in (1, 2) for a in range(25, 90)))
+    return {n: (src / n).as_uri() for n in ("weianthro.txt", "wfawho2007.txt", "wtage.csv")}
+
+
+def test_install_downloads_validates_and_loads(tmp_path):
+    src, dest = tmp_path / "src", tmp_path / "growth"
+    src.mkdir()
+    report = growth.install(dest, _sources(src))
+    assert [r.split(":")[0] for r in report] == ["weianthro.txt", "wfawho2007.txt", "wtage.csv"]
+    assert "downloaded by" in (dest / "SOURCE.txt").read_text()
+    assert not list(dest.glob(".*.part"))
+    g = growth.tables(dest)
+    assert g is not None and g.max_months == 240
+    assert g.assess("M", 0, 3.3464)["percentile"] == pytest.approx(50, abs=0.5)
+
+
+def test_install_keeps_the_old_tables_when_a_download_is_wrong(tmp_path):
+    src, dest = tmp_path / "src", tmp_path / "growth"
+    src.mkdir()
+    growth.install(dest, _sources(src))
+    before = (dest / "wfawho2007.txt").read_text()
+    sources = _sources(src)
+    (src / "wfawho2007.txt").write_text(HEAD + "1\t120\t-1.44\t31.2\t0.17\n")  # an error page
+    with pytest.raises(ValueError, match="unexpected content"):
+        growth.install(dest, sources)
+    assert (dest / "wfawho2007.txt").read_text() == before
+    assert not list(dest.glob(".*.part"))
+
+
+def test_tables_are_found_under_the_configured_data_dir(tmp_path, monkeypatch):
+    from dozimetrix import config
+
+    src = tmp_path / "src"
+    src.mkdir()
+    growth.install(tmp_path / "data" / "growth", _sources(src))
+    cfg = tmp_path / "dozimetrix.toml"
+    cfg.write_text(f'[paths]\ndata_dir = "{tmp_path / "data"}"\n')
+    monkeypatch.setattr(config, "_candidate_files", lambda: [cfg])
+    growth._CACHE.clear()
+    assert growth.tables() is not None

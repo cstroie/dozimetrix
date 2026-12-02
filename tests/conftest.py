@@ -1,8 +1,10 @@
-"""Fixtures: every DB test runs on SQLite and, when [database] test_url in the config file
-points to a MariaDB test database, on MariaDB too (the schema is dropped and recreated per
-session)."""
+"""Fixtures: every DB test runs on SQLite and, when DOZIMETRIX_TEST_DB_URL or [database] test_url
+in the config file points to a MariaDB test database, on MariaDB too (the schema is dropped and
+recreated per session). The run's header names the backends, so a skipped MariaDB shows."""
 
 from __future__ import annotations
+
+import os
 
 import pytest
 from sqlalchemy import text
@@ -13,9 +15,16 @@ from dozimetrix.db.models import Base
 from dozimetrix.db.session import make_engine, make_sessionmaker
 
 BACKENDS = ["sqlite"]
-TEST_URL = load_settings().test_database_url
+# the environment first: CI's MariaDB job has no config file (the app itself reads none)
+TEST_URL = os.environ.get("DOZIMETRIX_TEST_DB_URL") or load_settings().test_database_url
 if TEST_URL:
     BACKENDS.append("mariadb")
+
+
+def pytest_report_header(config):
+    if TEST_URL:
+        return "database backends: sqlite, mariadb"
+    return "database backends: sqlite ONLY (set DOZIMETRIX_TEST_DB_URL for MariaDB)"
 
 
 def _reset_mariadb(engine) -> None:

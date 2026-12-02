@@ -246,3 +246,24 @@ def test_validate_reports_a_study_whose_report_has_no_dlp(env, monkeypatch):
     lines = []
     out = regroup.validate(maker, None, DAY, DAY, 10, progress=lines.append)
     assert len(out.rows) == 1 and "headers 10 (no report DLP), 1 vs 0 events" in lines[0]
+
+
+def test_dry_run_reads_the_real_pacs_and_changes_nothing(env):
+    """``_read`` with the real ``read_headers`` (the unit tests above replace it): what a dry
+    run reports is what ``apply`` would write."""
+    maker, *_ = env
+    imgs = images()
+    store_the_old_way(maker, imgs)
+    st, before = header_events(maker)
+    pacs = FakePACS(imgs)
+    try:
+        node = qr.Node("127.0.0.1", pacs.port, "FAKEPACS", "DOZIMETRIX", timeout=10)
+        out = regroup.dry_run(maker, node, DAY, DAY + dt.timedelta(days=1),
+                              progress=lambda _m: None)
+    finally:
+        pacs.stop()
+    (row,) = out.rows
+    assert not row.error and (row.stored_events, row.new_events) == (3, 1)
+    assert row.grouped == "3 recons (fingerprint)" and row.new_dlp < st.total_dlp / 2
+    _, after = header_events(maker)
+    assert [e.id for e in after] == [e.id for e in before]  # a dry run writes nothing

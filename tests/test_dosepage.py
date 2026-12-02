@@ -77,7 +77,8 @@ def _page(monkeypatch, text, sop="1.2.3.700.50", pid=None, date=None):
     ds.StudyDate = date or "20210414"
     ds.SOPClassUID = dosepage.SECONDARY_CAPTURE
     ds.Manufacturer = "TOSHIBA"
-    monkeypatch.setattr(dosepage, "read", lambda _ds, t=text: dosepage.parse_text(t))
+    if monkeypatch is not None:
+        monkeypatch.setattr(dosepage, "read", lambda _ds, t=text: dosepage.parse_text(t))
     return ds
 
 
@@ -118,3 +119,58 @@ def test_dose_page_replaces_header_estimates_in_either_order(session, monkeypatc
     assert store.store(parse(f.ct_series_image(study_uid="1.2.3.700", sop_uid="1.2.3.700.2",
                                                series_uid="1.2.3.700.8"))).status == "superseded"
     assert store.store(parse(_page(monkeypatch, PAGE2))).status == "duplicate"
+
+
+# ------------------------------------------------------- the real OCR: pixels -> tesseract
+
+def _screenshot(text: str, sop="1.2.3.700.51"):
+    """A dose page as the scanner sends it: light text on a dark page, in the pixel data."""
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFont
+
+    font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", 18)
+    img = Image.new("L", (900, 30 * (text.count("\n") + 2)), 20)
+    ImageDraw.Draw(img).multiline_text((15, 15), text, fill=230, font=font, spacing=10)
+    ds = _page(None, text, sop=sop)  # header only: the pixels below are what is read
+    a = np.asarray(img, dtype="uint8")
+    ds.Rows, ds.Columns = a.shape
+    ds.SamplesPerPixel, ds.PhotometricInterpretation = 1, "MONOCHROME2"
+    ds.BitsAllocated = ds.BitsStored = 8
+    ds.HighBit, ds.PixelRepresentation = 7, 0
+    for tag in ("RescaleSlope", "RescaleIntercept", "WindowCenter", "WindowWidth"):
+        ds.pop(tag, None)
+    ds.PixelData = a.tobytes()
+    from pydicom.dataset import FileMetaDataset
+    from pydicom.uid import ExplicitVRLittleEndian
+
+    ds.file_meta = getattr(ds, "file_meta", None) or FileMetaDataset()
+    ds.file_meta.TransferSyntaxUID = ExplicitVRLittleEndian  # as a received object has it
+    return ds
+
+
+needs_tesseract = pytest.mark.skipif(not dosepage.available(), reason="tesseract not installed")
+
+
+@needs_tesseract
+def test_a_summary_page_is_read_from_its_pixels():
+    got = dosepage.read(_screenshot(PAGE1))
+    want = dosepage.parse_text(PAGE1)
+    assert got is not None, "render or tesseract gave nothing"
+    assert {k: got[k] for k in ("patient_id", "study_date", "weight_kg", "total_dlp")} == \
+        {k: want[k] for k in ("patient_id", "study_date", "weight_kg", "total_dlp")}
+
+
+@needs_tesseract
+def test_a_table_page_is_stored_from_its_pixels(session):
+    p = parse(_screenshot(PAGE2))
+    assert p.kind != "ignored", p.reason
+    assert [(e["ctdivol"], e["dlp"]) for e in p.events if e["dlp"]] == [
+        (2.9, 0.6), (5.3, 1.1), (8.4, 199.0), (2.3, 57.3)]
+
+
+def test_without_tesseract_a_page_is_ignored_with_a_warning(monkeypatch, caplog):
+    monkeypatch.setattr(dosepage.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(dosepage, "_warned", False)
+    with caplog.at_level("WARNING"):
+        p = parse(_screenshot(PAGE1))
+    assert p.kind == "ignored" and "tesseract is not installed" in caplog.text
