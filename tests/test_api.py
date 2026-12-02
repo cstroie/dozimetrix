@@ -1220,9 +1220,9 @@ def test_a_query_that_does_not_parse_is_refused_not_silently_dropped(client):
 
 
 def test_live_stream_sends_current_state_per_topic(client, monkeypatch):
-    from dozimetrix.api import app as app_mod
+    from dozimetrix.api.routes import live as live_routes
 
-    monkeypatch.setattr(app_mod, "LIVE_MAX_S", 0)  # one snapshot, then the stream ends
+    monkeypatch.setattr(live_routes, "LIVE_MAX_S", 0)  # one snapshot, then the stream ends
     client.cookies.clear()
     assert client.get("/api/live").status_code == 401
     login(client, "viewer", "viewer-pass-1")
@@ -1252,9 +1252,9 @@ def test_live_stream_sends_current_state_per_topic(client, monkeypatch):
 
 
 def test_live_study_topic_stamps_one_study(client, monkeypatch):
-    from dozimetrix.api import app as app_mod
+    from dozimetrix.api.routes import live as live_routes
 
-    monkeypatch.setattr(app_mod, "LIVE_MAX_S", 0)
+    monkeypatch.setattr(live_routes, "LIVE_MAX_S", 0)
     login(client, "viewer", "viewer-pass-1")
     sid = client.get("/api/studies").json()["rows"][0]["id"]
     r = client.get(f"/api/live?topics=study:{sid},study:x1")
