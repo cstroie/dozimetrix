@@ -707,3 +707,18 @@ def test_header_estimate_of_a_calibrated_model_is_scaled_to_its_dose_report():
     assert ev["scan_length_mm"] == pytest.approx(plain["scan_length_mm"] * c["length"])
     assert ev["extra_json"]["calibration"]["model"] == "Emotion 16"
     assert plain["extra_json"]["calibration"] is None
+
+
+@pytest.mark.parametrize("iop, tilt, reformat", [
+    ([1, 0, 0, 0, 1, 0], None, False),                                  # axial
+    ([0.99, 0.05, 0.13, -0.07, 0.97, 0.22], 0, True),                    # oblique "AXIAL"
+    ([0.99, 0.05, 0.13, 0.11, 0.22, -0.97], 0, True),                    # coronal
+    ([1, 0, 0, 0, 0.9659, 0.2588], 15, False),                          # gantry tilted 15
+    ([1, 0, 0, 0, 0.9998, 0.0175], 0, False),                           # 1 degree: slack
+])
+def test_reformats_labelled_axial_give_no_dose(iop, tilt, reformat):
+    ds = f.ct_series_image(count=None)
+    ds.ImageOrientationPatient = iop
+    if tilt is not None:
+        ds.GantryDetectorTilt = tilt
+    assert (parse(ds).kind != "ct_header") is reformat

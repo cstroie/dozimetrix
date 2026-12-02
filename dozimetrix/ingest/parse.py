@@ -803,6 +803,22 @@ def ct_contrast(ds) -> dict | None:
         ("start", _s(ds.get("ContrastBolusStartTime"), 16))) if v}
 
 
+def is_reformat(ds) -> bool:
+    """An image plane the table did not scan: not perpendicular to the table axis beyond the
+    gantry tilt (5 degrees of slack). Some scanners label their oblique, coronal and sagittal
+    reformats ORIGINAL\\PRIMARY\\AXIAL (Siemens X.cite); their z range is not a scanned one."""
+    import math
+
+    iop = ds.get("ImageOrientationPatient")
+    try:
+        r, c = [float(v) for v in iop[:3]], [float(v) for v in iop[3:6]]
+    except (TypeError, ValueError, IndexError):
+        return False
+    nz = abs(r[0] * c[1] - r[1] * c[0])  # z of the plane's normal
+    tilt = abs(_f(ds.get("GantryDetectorTilt")) or 0.0)
+    return math.degrees(math.acos(min(1.0, nz))) > tilt + 5.0
+
+
 def _irradiation_identity(ds, member: dict, when: dt.datetime | None) -> dict:
     """What tells one irradiation from another (see ``ingest.merge.same_irradiation``), and
     the series as the first reconstruction of its irradiation."""
@@ -824,7 +840,7 @@ def parse_ct_header(ds) -> ParsedObject | None:
     image is not such a header (no CTDIvol, derived images): the staff names remain."""
     ctdivol = _f(ds.get("CTDIvol"))
     itype = [str(x).upper() for x in (ds.get("ImageType") or [])]
-    if "DERIVED" in itype or "SECONDARY" in itype:
+    if "DERIVED" in itype or "SECONDARY" in itype or "LOCALIZER" not in itype and is_reformat(ds):
         return None
     if not ctdivol:
         return _parse_ct_technique(ds, itype)
