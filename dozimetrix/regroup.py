@@ -73,7 +73,7 @@ def read_headers(node: qr.Node, study_uid: str) -> list[dict]:
               if s["modality"] == "CT"][:qr.MAX_CT_SERIES]
     db: list = []
     for s in series:
-        sops = qr.series_images(node, study_uid, s["uid"])
+        sops = qr.numbered(qr.series_image_numbers(node, study_uid, s["uid"]))
         if not sops:
             continue
         picks = qr.sample_images(sops)
@@ -210,10 +210,13 @@ def validate(session_factory, node: qr.Node, start: dt.date, end: dt.date, limit
     for i, row in enumerate(todo, 1):
         _read(node, row)
         out.rows.append(row)
-        progress(f"[{i}/{len(todo)}] {row.date} {row.accession or ''}: "
-                 + (row.error or f"report {row.report_dlp or 0:.0f}, headers {row.new_dlp:.0f}"
-                    f" ({row.change:+.0%}), {row.new_events} vs {row.stored_events} events"
-                    f"  {row.grouped}" if row.change is not None else row.error or "?"))
+        if row.error:
+            line = row.error
+        else:
+            vs = f" ({row.change:+.0%})" if row.change is not None else " (no report DLP)"
+            line = (f"report {row.report_dlp or 0:.0f}, headers {row.new_dlp:.0f}{vs}, "
+                    f"{row.new_events} vs {row.stored_events} events  {row.grouped}")
+        progress(f"[{i}/{len(todo)}] {row.date} {row.accession or ''}: {line}")
     return out
 
 

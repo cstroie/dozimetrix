@@ -69,9 +69,17 @@ def test_device_alerts_are_hourly_and_never_raise(worker, monkeypatch):
 def test_device_alerts_off_for_the_file_importer(worker, monkeypatch):
     monkeypatch.setattr(alerts, "evaluate_devices", lambda s: pytest.fail("ran"))
     monkeypatch.setattr(digests, "load", lambda s: pytest.fail("ran"))
-    worker.run_device_alerts = False
+    worker.run_device_alerts = worker.run_digests = False
     worker.device_alerts(every=0)
     worker.digests(every=0)
+
+
+def test_digests_have_their_own_switch(tmp_path):
+    spool = Spool(tmp_path / "spool")
+    assert not SpoolWorker(spool, None, b"w" * 32).run_digests
+    assert SpoolWorker(spool, None, b"w" * 32, device_alerts=True).run_digests
+    w = SpoolWorker(spool, None, b"w" * 32, device_alerts=False, digests=True)
+    assert w.run_digests and not w.run_device_alerts
 
 
 def test_digests_run_only_when_configured(worker, monkeypatch):

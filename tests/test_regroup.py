@@ -245,4 +245,4 @@ def test_validate_reports_a_study_whose_report_has_no_dlp(env, monkeypatch):
                         lambda node, uid: [{"event_type": "helical", "dlp": 10.0}])
     lines = []
     out = regroup.validate(maker, None, DAY, DAY, 10, progress=lines.append)
-    assert len(out.rows) == 1 and lines[0].endswith(": ?")
+    assert len(out.rows) == 1 and "headers 10 (no report DLP), 1 vs 0 events" in lines[0]

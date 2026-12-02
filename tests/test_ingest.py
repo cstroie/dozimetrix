@@ -761,8 +761,8 @@ def test_import_paths_reads_odd_files_and_skips_bad_ones(session, tmp_path):
     store = import_paths(session, [tmp_path / "a", tmp_path / "missing"], b"s" * 32, batch=1,
                          progress=lambda i, p, r: seen.append((p.name, r.status)))
     statuses = dict(seen)
-    # neither the text file nor the object without a UID is reported to progress
-    assert set(statuses) == {"ok.dcm", "bare", "cut.dcm"}
+    assert set(statuses) == {"ok.dcm", "bare", "cut.dcm", "notes.txt", "nouid.dcm"}
+    assert statuses["notes.txt"] == statuses["nouid.dcm"] == "not_dicom"
     assert statuses["cut.dcm"] == "failed" and store.stats["not_dicom"] == 2
     assert statuses["ok.dcm"] == statuses["bare"] != "failed"
     assert store.stats["failed"] == 1

@@ -87,7 +87,8 @@ class SpoolWorker(threading.Thread):
 
     def __init__(self, spool: Spool, maker: sessionmaker[Session], secret: bytes,
                  keep: bool = False, interval: float = 1.0, batch: int = 100,
-                 notify=None, device_alerts: bool = False, retention_days: int = 0):
+                 notify=None, device_alerts: bool = False, retention_days: int = 0,
+                 digests: bool | None = None):
         super().__init__(name="dozimetrix-spool", daemon=True)
         self.spool, self.maker, self.secret = spool, maker, secret
         self.keep, self.interval, self.batch = keep, interval, batch
@@ -98,6 +99,7 @@ class SpoolWorker(threading.Thread):
         self._sender: threading.Thread | None = None  # the notification run in flight
         self.run_device_alerts = device_alerts  # the live receiver: hourly device rules
         self._last_devices = 0.0
+        self.run_digests = device_alerts if digests is None else digests  # monthly mail
         self._last_digests = float("-inf")
         self._last_repair = float("-inf")
         self.stop_event = threading.Event()
@@ -126,7 +128,7 @@ class SpoolWorker(threading.Thread):
         """Scheduled report digests (digests.py): the month's mail, at most every ``every`` s."""
         import time
 
-        if not self.run_device_alerts or time.monotonic() - self._last_digests < every:
+        if not self.run_digests or time.monotonic() - self._last_digests < every:
             return
         self._last_digests = time.monotonic()
         from .. import digests, notify

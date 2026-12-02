@@ -47,9 +47,10 @@ def test_body_factor_needs_a_known_phantom_and_keeps_the_range_ends():
     assert ssde.factor(45.01, 32, head=False) is None
 
 
-def test_head_factor_has_no_diameter_range():
-    """AAPM 293 gives a fit, not a table: any measured Dw is used (pinned, see the module)."""
-    assert ssde.factor(40, 16, head=True) is not None
+def test_head_factor_only_for_a_plausible_head_diameter():
+    assert ssde.factor(6, 16, head=True) is not None and ssde.factor(30, 16, head=True)
+    assert ssde.factor(5.9, 16, head=True) is None
+    assert ssde.factor(40, 16, head=True) is None  # a body Dw on a head series
 
 
 @pytest.mark.parametrize("change", [

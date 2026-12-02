@@ -50,9 +50,10 @@ def import_paths(session: Session, paths: Iterable[str | Path], secret: bytes,
             ds = read(path)
             if "SOPInstanceUID" not in ds:
                 store.stats["not_dicom"] += 1
-                continue
-            with session.begin_nested():
-                result = store.store(parse(ds))
+                result = Result("not_dicom", message="no SOP Instance UID")
+            else:
+                with session.begin_nested():
+                    result = store.store(parse(ds))
         except Exception as e:  # one bad file must not stop the batch
             store.stats["failed"] += 1
             result = Result("failed", message=f"{type(e).__name__}: {e}"[:300])

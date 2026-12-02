@@ -252,7 +252,19 @@ def find_series(node: Node, study_uid: str) -> list[dict]:
 
 
 def series_images(node: Node, study_uid: str, series_uid: str) -> list[str]:
-    """SOP Instance UIDs of the series' images, by instance number."""
+    """SOP Instance UIDs of the series' images, by instance number (unnumbered last)."""
+    return [sop for sop, _n in series_image_numbers(node, study_uid, series_uid)]
+
+
+def numbered(rows: list[tuple[str, int | None]]) -> list[str]:
+    """The images to sample along a series: those with an instance number, whose order is
+    the scan's (all of them when none has one)."""
+    return [sop for sop, n in rows if n is not None] or [sop for sop, _n in rows]
+
+
+def series_image_numbers(node: Node, study_uid: str,
+                         series_uid: str) -> list[tuple[str, int | None]]:
+    """(SOP Instance UID, instance number or None) of the series' images, numbered first."""
     q = Dataset()
     q.QueryRetrieveLevel = "IMAGE"
     q.StudyInstanceUID = study_uid
@@ -265,13 +277,13 @@ def series_images(node: Node, study_uid: str, series_uid: str) -> list[str]:
     finally:
         assoc.release()
 
-    def number(r) -> int:
+    def number(r) -> int | None:
         try:
             return int(r.get("InstanceNumber"))
         except (TypeError, ValueError):
-            return 1 << 30
-    return [str(r.SOPInstanceUID) for r in sorted(
-        (r for r in rows if r.get("SOPInstanceUID")), key=number)]
+            return None
+    out = [(str(r.SOPInstanceUID), number(r)) for r in rows if r.get("SOPInstanceUID")]
+    return sorted(out, key=lambda x: (x[1] is None, x[1] or 0))
 
 
 def first_last_instance(node: Node, study_uid: str, series_uid: str):
@@ -645,9 +657,10 @@ def one_per_series(node: Node, study_uid: str, series: list[dict], spool: Spool,
     instances: dict[str, str] = {}
     ends: dict[str, dict] = {}
     for s in series:
-        sops = series_images(node, study_uid, s["uid"])
-        if not sops:
+        rows = series_image_numbers(node, study_uid, s["uid"])
+        if not rows:
             continue
+        sops = numbered(rows)
         instances[s["uid"]] = sops[0]
         picks = sample_images(sops) if with_counts else []
         if picks:

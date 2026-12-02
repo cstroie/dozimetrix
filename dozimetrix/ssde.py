@@ -10,8 +10,8 @@ SSDE = f(Dw) × CTDIvol, with the published exponential fits f = a·exp(−b·Dw
 
 Dw comes only from a measurement: the dose report's Water Equivalent Diameter (113980),
 as the scanner computed it from the images. AAPM 204 gives no age-based diameter table, and
-no other fallback is used. Without Dw, or outside the tabulated range, or for a head series
-on the 32 cm phantom, nothing is calculated. A scanner-reported SSDE (113930) stays in
+no other fallback is used. Without Dw, or outside the tabulated range, for a head Dw outside 6–30 cm, or for a
+head series on the 32 cm phantom, nothing is calculated. A scanner-reported SSDE (113930) stays in
 ``event.ssde``; the calculated value goes to ``event.ssde_calc`` with ``ssde_method``.
 """
 
@@ -21,6 +21,9 @@ import math
 
 BODY = {32: (3.704369, 0.03671937, 8.0, 45.0), 16: (1.874799, 0.03871313, 6.0, 45.0)}
 HEAD16 = (1.9852, 0.0486)
+# AAPM 293 gives a fit, not a table: the head Dw it was derived from spans infants to large
+# adults; outside 6–30 cm the measured diameter is taken as wrong (e.g. a body Dw)
+HEAD_RANGE = (6.0, 30.0)
 
 
 def factor(dw_cm: float, phantom_cm: int, head: bool) -> tuple[float, str] | None:
@@ -28,7 +31,7 @@ def factor(dw_cm: float, phantom_cm: int, head: bool) -> tuple[float, str] | Non
     if dw_cm is None or dw_cm <= 0:
         return None
     if head:
-        if phantom_cm != 16:
+        if phantom_cm != 16 or not HEAD_RANGE[0] <= dw_cm <= HEAD_RANGE[1]:
             return None
         a, b = HEAD16
         return a * math.exp(-b * dw_cm), "aapm293_head16"

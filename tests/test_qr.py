@@ -522,13 +522,17 @@ def test_images_without_a_number_go_last(monkeypatch):
     monkeypatch.setattr(qr, "_assoc_find", lambda node: _Assoc())
     monkeypatch.setattr(qr, "_find", lambda assoc, q: rows)
     assert qr.series_images(None, "s", "se") == ["a", "b", "c", "x", "y"]
+    rows = qr.series_image_numbers(None, "s", "se")
+    assert qr.numbered(rows) == ["a", "b", "c"]  # sampling never ends on an unnumbered one
+    assert qr.numbered([("x", None), ("y", None)]) == ["x", "y"]
     monkeypatch.setattr(qr, "_find", lambda assoc, q: [])
     assert qr.first_last_instance(None, "s", "se") == (None, None)
 
 
 def _one_per_series(monkeypatch, sops, values):
     seen = {}
-    monkeypatch.setattr(qr, "series_images", lambda node, st, se: sops)
+    monkeypatch.setattr(qr, "series_image_numbers",
+                        lambda node, st, se: [(s, i) for i, s in enumerate(sops)])
     monkeypatch.setattr(qr, "image_values", values)
 
     def retrieve(node, st, series, spool, instances, counts, ends):
@@ -640,3 +644,19 @@ def test_dose_pages_only_from_short_ct_series(monkeypatch):
     stats = qr.QRStats()
     assert qr.fetch_dose_pages(None, "s", None, lambda: 0, stats, series[:1]) == 0
     assert stats.counts["no_dose_page_series"] == 1
+
+
+def test_samples_end_on_the_last_numbered_image(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(qr, "series_image_numbers", lambda node, st, se: [
+        *[(f"i{i}", i) for i in range(10)], ("extra", None)])
+
+    def values(node, st, se, picks):
+        seen["picks"] = picks
+        return [{"z": float(i), "ctdivol": 3.0} for i, _ in enumerate(picks)]
+    monkeypatch.setattr(qr, "image_values", values)
+    monkeypatch.setattr(qr, "retrieve", lambda *a: seen.setdefault("ends", a[6]) and
+                        {"claimed": 1, "delivered": 1})
+    qr.one_per_series(None, "s", [{"uid": "se", "instances": 11}], None, qr.QRStats(), "k",
+                      with_counts=True)
+    assert seen["picks"][-1] == "i9" and "z" in seen["ends"]["se"]

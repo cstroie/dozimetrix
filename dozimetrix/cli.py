@@ -1239,7 +1239,7 @@ def _cmd_receive(args: argparse.Namespace) -> int:
     spool = Spool(s.spool_dir)
     maker = make_sessionmaker(make_engine(args.url or s.database_url))
     worker = SpoolWorker(spool, maker, _secret(), keep=s.keep_received,
-                         notify=s.notify, device_alerts=True,
+                         notify=s.notify, device_alerts=True, digests=True,
                          retention_days=s.spool_retention_days)
     from .net import nodes
 
