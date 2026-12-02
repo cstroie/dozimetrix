@@ -41,6 +41,9 @@ def wants_pixels(ds) -> bool:
         and "TOSHIBA" in str(ds.get("Manufacturer", "")).upper()
 
 
+_warned = False
+
+
 def available() -> bool:
     return shutil.which("tesseract") is not None
 
@@ -145,6 +148,10 @@ def event_uid(study_uid: str, section: int, no: int) -> str:
 def read(ds) -> dict | None:
     """OCR one Secondary Capture object; None when it is not a readable dose page."""
     if not available():
+        global _warned
+        if not _warned:
+            log.warning("tesseract is not installed: dose pages are not read")
+            _warned = True
         return None
     png = render(ds)
     text = ocr(png) if png else None

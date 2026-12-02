@@ -84,7 +84,8 @@ async function send(method, path, body) {
 export async function getPref(key) {
   if (isSample) return null;
   const r = await fetch(new URL(`/api/me/prefs/${encodeURIComponent(key)}`, MODE).href, { headers: { Accept: 'application/json' } });
-  if (!r.ok) return null;
+  if (r.status === 404) return null;  // never stored
+  if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
   return (await r.json()).value;
 }
 /** PUT /api/me/prefs/{key}  {value} */

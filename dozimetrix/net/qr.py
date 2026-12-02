@@ -633,7 +633,7 @@ def one_per_series(node: Node, study_uid: str, series: list[dict], spool: Spool,
             try:
                 got = image_values(node, study_uid, s["uid"], picks)
             except (ConnectionError, TimeoutError, RuntimeError) as e:  # the count remains
-                log.info("images along %s: %s", s["uid"], e)
+                log.warning("images along %s: %s", s["uid"], e)
                 got = []
             if got and picks[-1] == sops[-1] and len(got) == len(picks):
                 ends[s["uid"]] = {**got[-1], "samples": got}

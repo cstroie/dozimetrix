@@ -658,7 +658,11 @@ function openWs(key, q) {
   const u = new URL('charts.html', location.href);
   if (key) u.searchParams.set('ws', key);
   if (q != null) u.searchParams.set('q', q);
-  return Promise.all([flushPrefs().catch(() => {}), flushShared().catch(() => {})]).finally(() => { location.href = u.href; });
+  return Promise.allSettled([flushPrefs(), flushShared()]).then(async (rs) => {
+    const failed = rs.filter((r) => r.status === 'rejected');
+    if (failed.length && !(await confirmDialog(`Your last change was not saved (${failed[0].reason?.message || failed[0].reason}). Leave anyway?`, { title: 'Not saved', label: 'Leave', danger: true }))) return;
+    location.href = u.href;
+  });
 }
 // the modality groups of the panels shown (browser panels: their group; server panels: their modality)
 const panelGroups = () => ws.panels.flatMap((p) => (p.type in SERVER_TYPES ? groupsOfModalities(p.modality || 'CT', PROFILES) : [groupOf(p)]));
@@ -700,7 +704,7 @@ async function syncWorkspaces() {
 
 async function init() {
   page.replaceChildren(loadingPanel());  // workspaces and devices come first; the page is not blank meanwhile
-  await syncWorkspaces().catch(() => {});  // the server copy is a convenience: the page works without it
+  await syncWorkspaces().catch((e) => toast(`Workspaces kept in this browser only: ${e.message}`));  // the server copy is a convenience: the page works without it
   let user;
   [devices, drlSet, shared, user] = await Promise.all([physicalDevices(), drl(),
     sharedViews('workspace').catch(() => []), me().catch(() => null)]);

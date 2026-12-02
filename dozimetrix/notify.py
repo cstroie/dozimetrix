@@ -67,6 +67,7 @@ class NotifySettings:
     ntfy_token: str | None = None
     max_age_hours: float = 48
     timeout: float = 15
+    unreadable: set[str] = field(default_factory=set)  # sealed secrets that did not open
 
     @classmethod
     def from_dict(cls, raw: dict) -> NotifySettings:
@@ -117,6 +118,7 @@ def load_settings(session: Session, toml: dict | None = None, secret: bytes | No
                 setattr(cfg, attr, secretbox.open_(secret, stored[col]))
             except secretbox.SecretError:
                 log.warning("notify: the stored %s cannot be decrypted; enter it again", attr)
+                cfg.unreadable.add(attr)
     return cfg
 
 
@@ -168,6 +170,8 @@ def send_email(cfg: NotifySettings, m: Message) -> None:
         if cfg.smtp_starttls and not cfg.smtp_ssl:
             smtp.starttls(context=ctx)
         password = cfg.smtp_password or _secret(cfg.smtp_password_file)
+        if not password and "smtp_password" in cfg.unreadable:  # not without the credential
+            raise RuntimeError("the stored SMTP password cannot be decrypted; enter it again")
         if cfg.smtp_user and password:
             smtp.login(cfg.smtp_user, password)
         smtp.send_message(msg)
@@ -180,6 +184,8 @@ def send_ntfy(cfg: NotifySettings, m: Message) -> None:
     if m.link:
         headers["Click"] = m.link
     token = cfg.ntfy_token or _secret(cfg.ntfy_token_file)
+    if not token and "ntfy_token" in cfg.unreadable:  # never post unauthenticated instead
+        raise RuntimeError("the stored ntfy token cannot be decrypted; enter it again")
     if token:
         headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(cfg.ntfy_url, data=m.body.encode("utf-8"), headers=headers,

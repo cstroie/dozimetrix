@@ -96,8 +96,9 @@ def build(session: Session, q: str, start: dt.datetime, end: dt.datetime, now: d
     above = []
     try:
         res = drl.compare(session, conds, SET_KEY, by_device=True, min_n=20, names=names)
-    except drl.DRLError:
-        res = {"rows": []}
+    except drl.DRLError as e:
+        log.warning("digest: DRL comparison not possible: %s", e)
+        res = {"rows": [], "error": str(e)}
     for r in res["rows"]:
         for g in r.get("groups", ()):
             if g["status"] in ("above", "well_above") and g.get("ratio"):

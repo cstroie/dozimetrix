@@ -16,6 +16,7 @@ study, and its ``study_datetime`` is the moment the condition was seen.
 from __future__ import annotations
 
 import datetime as dt
+import logging
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 
@@ -879,7 +880,9 @@ def _sustained(session: Session, rule: AlertRule, now: dt.datetime) -> list[dict
                                             Study.study_datetime < hi], set_key,
                                   by_device=True, min_n=SUSTAINED_MIN_N, physical=physical,
                                   names=names)
-        except drl_mod.DRLError:
+        except drl_mod.DRLError as e:
+            logging.getLogger(__name__).warning("rule %s: DRL comparison not possible: %s",
+                                                rule.id, e)
             return []
         found.append({(r["exam"], r["band_label"], r["quantity"], g["device"]): (r, g)
                       for r in res["rows"] for g in r.get("groups", ())

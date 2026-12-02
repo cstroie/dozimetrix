@@ -19,6 +19,7 @@ Rules
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import time
 from collections import Counter
 from dataclasses import dataclass
@@ -81,7 +82,8 @@ class Helpers:
         self.classifier = classify.Classifier(self.session)
         try:
             self.matcher = indications.Matcher(self.session)
-        except ValueError:  # vocabulary not seeded: indications.update handles it
+        except ValueError as e:  # vocabulary not seeded: indications.update handles it
+            logging.getLogger(__name__).warning("indication matching off: %s", e)
             self.matcher = None
         self.evaluator = alerts.Evaluator(self.session)
         from .. import rxgroup
@@ -89,7 +91,8 @@ class Helpers:
 
         try:
             self.describer = rxgroup.Describer(self.session)
-        except StatsError:  # group schemes not seeded: rxgroup.update does nothing
+        except StatsError as e:  # group schemes not seeded: rxgroup.update does nothing
+            logging.getLogger(__name__).warning("prescription grouping off: %s", e)
             self.describer = None
         self._built = now
 
@@ -192,6 +195,8 @@ class Store:
                 with self.session.begin_nested():
                     self._centering(obj)
             except Exception:  # noqa: BLE001 – a side measurement must not fail the import
+                logging.getLogger(__name__).exception("centering of %s failed",
+                                                      getattr(obj, "study_uid", None) or "?")
                 self.stats["centering_error"] += 1
         return self._store(obj)
 
@@ -334,8 +339,6 @@ class Store:
     def _classify(self, study_id: int) -> bool:
         """Exam codes and alerts for the touched study; never blocks an import. False when
         a step failed (the study then lacks codes, weight estimates, skin dose, alerts)."""
-        import logging
-
         from .. import classify
 
         try:

@@ -117,14 +117,21 @@ async function loadQueries() {
   const local = prefs.get(SAVED_KEY);
   if (isSample) { queries.mine = local || [{ ...STARTER }]; return; }
   const [shared, mine, user] = await Promise.all([
-    sharedViews('study_query').catch(() => []), getPref('studies.saved').catch(() => null), me().catch(() => null)]);
+    sharedViews('study_query').catch(() => []), getPref('studies.saved').catch((e) => e), me().catch(() => null)]);
+  if (mine instanceof Error) {
+    // the server copy is unknown: work from this browser's, and never write over the server's
+    toast(`Saved queries not loaded: ${mine.message}`);
+    queries.shared = shared;
+    queries.mine = local || [];
+    return;
+  }
   queries.shared = shared;
   queries.admin = !!user?.roles?.includes('admin');
   if (mine) queries.mine = mine;
   else {
     // first visit since queries moved to the server: take this browser's along
     queries.mine = local || (shared.length ? [] : [{ ...STARTER }]);
-    putPref('studies.saved', queries.mine).catch(() => {});
+    putPref('studies.saved', queries.mine).catch((e) => toast(`Saved queries not stored on the server: ${e.message}`));
   }
   prefs.set(SAVED_KEY, queries.mine);
 }
