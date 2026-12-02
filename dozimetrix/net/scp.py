@@ -40,6 +40,13 @@ def build_ae(aet: str, allowed_aets: list[str] | None = None) -> AE:
     return ae
 
 
+def _peer(event) -> str:
+    try:
+        return str(event.assoc.requestor.address)
+    except Exception:  # noqa: BLE001 – statistics only
+        return "?"
+
+
 class Receiver:
     def __init__(self, spool: Spool, aet: str, port: int, bind: str = "0.0.0.0",
                  allowed_aets: list[str] | None = None, max_object_mb: float = 2048.0,
@@ -81,9 +88,12 @@ class Receiver:
 
         if caller not in self.by_aet and len(self.by_aet) >= 200:  # callers pick their own title
             caller = "(others)"
+        if caller not in self.by_aet:  # the first object from a sender: worth a log line
+            log.info("first object from calling AE %r (%s)", caller, _peer(event))
         s = self.by_aet.setdefault(caller, {"n": 0, "last": None})
         s["n"] += 1
         s["last"] = dt.datetime.now().isoformat(timespec="seconds")
+        s["ip"] = _peer(event)
         return 0x0000
 
     def _on_echo(self, event) -> int:

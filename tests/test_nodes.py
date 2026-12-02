@@ -77,12 +77,14 @@ def test_echo_and_receiver_allow_list(session, tmp_path):
         rx.stop()
 
 
-def test_receiver_counts_per_calling_aet(tmp_path):
+def test_receiver_counts_per_calling_aet(tmp_path, caplog):
     from pydicom.uid import ExplicitVRLittleEndian
     from pynetdicom.sop_class import SecondaryCaptureImageStorage
 
     port = _port()
     rx = Receiver(Spool(tmp_path / "spool"), "DOZIMETRIX", port, "127.0.0.1")
+    rx.by_aet["OLDSENDER"] = {"n": 7, "last": "2026-12-01T10:00:00"}  # carried over a restart
+    caplog.set_level("INFO", logger="dozimetrix.scp")
     rx.start()
     try:
         ae = AE(ae_title="MODALITY1")
@@ -100,7 +102,9 @@ def test_receiver_counts_per_calling_aet(tmp_path):
         assoc.release()
     finally:
         rx.stop()
-    assert rx.by_aet["MODALITY1"]["n"] == 1
+    assert rx.by_aet["MODALITY1"]["n"] == 1 and rx.by_aet["MODALITY1"]["ip"] == "127.0.0.1"
+    assert rx.by_aet["OLDSENDER"]["n"] == 7
+    assert "first object from calling AE 'MODALITY1' (127.0.0.1)" in caplog.text
 
 
 def test_status_heartbeat(session):

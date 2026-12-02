@@ -1253,10 +1253,13 @@ def _cmd_receive(args: argparse.Namespace) -> int:
     with maker() as session:
         nodes.import_config(session, s)
         allowed = nodes.allowed_senders(session, s.dicom_allowed_aets)
+        before = (nodes.read_status(session, nodes.RECEIVER_KEY, 0) or {}).get("by_aet")
         session.commit()
     rx = Receiver(spool, args.aet or s.dicom_aet, args.port or s.dicom_port,
                   args.bind or s.dicom_bind, allowed, max_object_mb=s.dicom_max_object_mb,
                   min_free_mb=s.spool_min_free_mb)
+    # the senders seen so far outlive a restart: they are what the allow-list is built from
+    rx.by_aet.update({k: dict(v) for k, v in (before or {}).items() if isinstance(v, dict)})
     worker.start()
     rx.start()
     done = threading.Event()
