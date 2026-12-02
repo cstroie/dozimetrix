@@ -61,3 +61,6 @@ def _no_explicit_config():
     from dozimetrix import config
 
     config.set_config_path(None)
+    from dozimetrix import refcache
+
+    refcache.clear()  # the cached tables belong to this test's database

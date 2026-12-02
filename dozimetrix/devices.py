@@ -36,6 +36,16 @@ def device_names(session: Session) -> dict[int, str]:
     return out
 
 
+def device_name(session: Session, device: Device) -> str:
+    """The name ``device_names`` gives one device (its physical device's label), without loading
+    them all."""
+    if device.merged_into_id is not None:
+        physical = session.get(Device, device.merged_into_id)
+        if physical is not None:
+            return label(physical)
+    return label(device)
+
+
 def overrides(session: Session) -> dict[int, str]:
     """device id -> modality override (few or none; applied at query time)."""
     return dict(session.execute(select(Device.id, Device.modality_override)

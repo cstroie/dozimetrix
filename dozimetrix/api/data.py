@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from .. import modality_profiles
 from ..alerts import fluoro_thresholds
 from ..db.models import Device, Event, Patient, SizeSource, Study
-from ..devices import device_names, overrides, physical_id, physical_ids
+from ..devices import device_name, device_names, overrides, physical_id, physical_ids
 from ..devices import label as device_label
 from ..hybrid import label as modality_label
 from ..patient_age import format_age
@@ -354,7 +354,7 @@ def study(session: Session, study_id: int) -> dict | None:
         "start": iso_min(min(times) if times else s.study_datetime),
         "end": iso_min(max(times) if times else s.study_datetime),
         "device": {"id": physical_id(d) if d else None,
-                   "name": device_names(session).get(d.id) if d else None,
+                   "name": device_name(session, d) if d else None,
                    "manufacturer": d.manufacturer if d else None,
                    "model": d.model_name if d else None, "biplane": len(planes) > 1},
         "physician": s.performing_physician, "operator": s.operator_name,
@@ -444,7 +444,6 @@ def _with_references(session: Session, s: Study, events: list, rows: list[dict])
     radiography exposure: the projection's DAP level, which the projection sums up to)."""
     from ..db.models import Classification, Code, CodeSystem
     from ..reference import CTReference
-    from ..stats import BandLookup
 
     ids = [e.id for e in events]
     own: dict[int, dict[str, str]] = {}
@@ -465,10 +464,11 @@ def _with_references(session: Session, s: Study, events: list, rows: list[dict])
             r["drl"] = {"dlp": d["dlp"], "ctdivol": d["ctdivol"], "source": d["source"]}
         return rows
     if s.modality in ("DX", "CR", "MG"):
-        from ..quality import Checker
+        from ..quality import national_drl
+        from ..refcache import band_lookup
 
-        drl = Checker(session).drl
-        band = BandLookup(session, "ro-drl-age", "age")(s.age_days)
+        drl = national_drl(session)
+        band = band_lookup(session, "ro-drl-age", "age")(s.age_days)
         from ..classify import FRONTAL_BY_DEFAULT, view_code
 
         for e, r in zip(events, rows, strict=True):
@@ -629,7 +629,6 @@ class _NationalDRL:
             ReferenceValue,
         )
         from ..drl import QUANTITY
-        from ..stats import BandLookup
 
         self.values: dict[tuple, float] = {}
         rs = session.scalar(select(ReferenceSet).filter_by(key="ro-ms838-2025"))
@@ -654,7 +653,9 @@ class _NationalDRL:
                     self.study.setdefault(sid, code)
                 else:
                     self.event.setdefault(eid, code)
-        self.band = BandLookup(session, "ro-drl-age", "age")
+        from ..refcache import band_lookup
+
+        self.band = band_lookup(session, "ro-drl-age", "age")
 
     def value(self, study_id: int, event_id: int | None, age_days: int | None,
               quantity: str) -> float | None:

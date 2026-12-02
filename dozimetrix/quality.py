@@ -34,6 +34,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import refcache
 from .db.models import (
     Classification,
     Code,
@@ -47,7 +48,6 @@ from .db.models import (
     Study,
 )
 from .devices import device_names, physical_ids
-from .stats import BandLookup
 
 RULES = {
     "ct_dlp_mismatch": ("warn", "CTDIvol × scan length differs from DLP by more than 10 %"),
@@ -113,26 +113,38 @@ def weight_bounds(age_days: int) -> tuple[float, float]:
     return 25.0, 250.0
 
 
+def _national_drl(session: Session) -> dict[tuple[str, str | None, str], float]:
+    """(national exam code, band key, quantity) -> reference value in local units."""
+    from .db.models import GroupBand
+
+    out: dict[tuple[str, str | None, str], float] = {}
+    rs = session.scalar(select(ReferenceSet).filter_by(key="ro-ms838-2025"))
+    if rs is None:
+        return out
+    for rv, code, band in session.execute(
+            select(ReferenceValue, Code.code, GroupBand.key)
+            .join(Code, Code.id == ReferenceValue.exam_code_id)
+            .outerjoin(GroupBand, GroupBand.id == ReferenceValue.band_id)
+            .where(ReferenceValue.set_id == rs.id)):
+        if (rv.quantity, rv.unit) in (("dlp", "mGy.cm"), ("dap", "Gy.cm2"),
+                                      ("mgd", "mGy"), ("activity", "MBq")):
+            out[(code, band, rv.quantity)] = rv.value
+    return out
+
+
+def national_drl(session: Session) -> dict[tuple[str, str | None, str], float]:
+    """The national DRL table, shared between callers while unchanged (refcache.py)."""
+    return refcache.cached(session, "national-drl", _national_drl)
+
+
 class Checker:
     def __init__(self, session: Session):
         from . import growth
 
         self.growth = growth.tables()
-        self.band = BandLookup(session, "ro-drl-age", "age")
+        self.band = refcache.band_lookup(session, "ro-drl-age", "age")
         # (national exam code, band key) -> reference value in local units
-        self.drl: dict[tuple[str, str | None, str], float] = {}
-        rs = session.scalar(select(ReferenceSet).filter_by(key="ro-ms838-2025"))
-        if rs is not None:
-            from .db.models import GroupBand
-
-            for rv, code, band in session.execute(
-                    select(ReferenceValue, Code.code, GroupBand.key)
-                    .join(Code, Code.id == ReferenceValue.exam_code_id)
-                    .outerjoin(GroupBand, GroupBand.id == ReferenceValue.band_id)
-                    .where(ReferenceValue.set_id == rs.id)):
-                if (rv.quantity, rv.unit) in (("dlp", "mGy.cm"), ("dap", "Gy.cm2"),
-                                              ("mgd", "mGy"), ("activity", "MBq")):
-                    self.drl[(code, band, rv.quantity)] = rv.value
+        self.drl = national_drl(session)
 
     def study(self, s: Study, p: Patient | None, events: list[Event],
               national: dict[int | None, str]) -> list[Finding]:

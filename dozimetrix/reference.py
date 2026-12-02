@@ -16,6 +16,7 @@ from collections import defaultdict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import refcache
 from .db.models import (
     Classification,
     Code,
@@ -32,27 +33,34 @@ SETS = {NATIONAL: "ro-ms838-2025", EUROPEAN: "ec-rp185-2018"}
 LABEL = {NATIONAL: "OMS 838/2025", EUROPEAN: "RP 185"}
 
 
+def _load(session: Session) -> tuple[dict[tuple, list], dict[str, BandLookup]]:
+    """(system, exam code, quantity) -> [(scheme key | None, band key | None, value)], and the
+    band schemes they use."""
+    values: dict[tuple, list] = defaultdict(list)
+    bands: dict[str, BandLookup] = {}
+    for system, set_key in SETS.items():
+        rs = session.scalar(select(ReferenceSet).filter_by(key=set_key))
+        if rs is None:
+            continue
+        for rv, code, band, scheme in session.execute(
+                select(ReferenceValue, Code.code, GroupBand.key, GroupScheme)
+                .join(Code, Code.id == ReferenceValue.exam_code_id)
+                .outerjoin(GroupBand, GroupBand.id == ReferenceValue.band_id)
+                .outerjoin(GroupScheme, GroupScheme.id == GroupBand.scheme_id)
+                .where(ReferenceValue.set_id == rs.id,
+                       ReferenceValue.quantity.in_(["dlp", "ctdivol"]))):
+            if scheme is not None and scheme.key not in bands:
+                bands[scheme.key] = BandLookup(session, scheme.key, scheme.parameter)
+            values[(system, code, rv.quantity)].append(
+                (scheme.key if scheme else None, band, rv.value))
+    return dict(values), bands
+
+
 class CTReference:
     def __init__(self, session: Session):
         self.session = session
-        # (system, exam code, quantity) -> [(scheme key | None, band key | None, value)]
-        self.values: dict[tuple, list] = defaultdict(list)
-        self.bands: dict[str, BandLookup] = {}
-        for system, set_key in SETS.items():
-            rs = session.scalar(select(ReferenceSet).filter_by(key=set_key))
-            if rs is None:
-                continue
-            for rv, code, band, scheme in session.execute(
-                    select(ReferenceValue, Code.code, GroupBand.key, GroupScheme)
-                    .join(Code, Code.id == ReferenceValue.exam_code_id)
-                    .outerjoin(GroupBand, GroupBand.id == ReferenceValue.band_id)
-                    .outerjoin(GroupScheme, GroupScheme.id == GroupBand.scheme_id)
-                    .where(ReferenceValue.set_id == rs.id,
-                           ReferenceValue.quantity.in_(["dlp", "ctdivol"]))):
-                if scheme is not None and scheme.key not in self.bands:
-                    self.bands[scheme.key] = BandLookup(session, scheme.key, scheme.parameter)
-                self.values[(system, code, rv.quantity)].append(
-                    (scheme.key if scheme else None, band, rv.value))
+        # the tables are shared between requests and imports (refcache.py); the session is not
+        self.values, self.bands = refcache.cached(session, "ct-reference", _load)
 
     def study_codes(self, study_ids: list[int]) -> dict[int, dict[str, str]]:
         out: dict[int, dict[str, str]] = defaultdict(dict)
