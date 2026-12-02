@@ -115,7 +115,8 @@ def build(session: Session, q: str, start: dt.datetime, end: dt.datetime, now: d
                   for a in alerts.listing(session, "open", 6, names=names, **in_month)]
     quiet = []
     for d in session.scalars(select(Device).where(Device.is_local.is_(True),
-                                                  Device.merged_into_id.is_(None))):
+                                                  Device.merged_into_id.is_(None),
+                                                  Device.decommissioned.is_not(True))):
         if d.last_study_at and d.last_study_at >= now - dt.timedelta(days=90) \
                 and (now - d.last_study_at).days >= SILENT_DAYS:
             quiet.append({"room": names.get(d.id) or d.display_name,

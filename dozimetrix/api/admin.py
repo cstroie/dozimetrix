@@ -2,11 +2,13 @@
 
 Model: a *record* is one equipment identity seen in the data (manufacturer, model, serial,
 station…). A *physical device* is a record that is not merged into another; records merged
-into it are its aliases (`merged_into_id`). Display name, modality override and origin
-belong to the physical device and are applied to all its aliases.
+into it are its aliases (`merged_into_id`). Display name, modality override, origin and
+decommissioning belong to the physical device and are applied to all its aliases.
 """
 
 from __future__ import annotations
+
+import datetime as dt
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -21,6 +23,10 @@ HIS_POLICIES = ("full", "patient", "none")  # HIS lookups: patient + request | p
 
 class AdminError(ValueError):
     pass
+
+
+def iso_day(d: dt.date | None) -> str | None:
+    return d.isoformat() if d else None
 
 
 def _physical(session: Session, device_id: int) -> Device:
@@ -67,6 +73,24 @@ def update_device(session: Session, device_id: int, patch: dict) -> dict:
         changes["his_policy"] = (phys.his_policy, patch["his_policy"])
         for d in group:
             d.his_policy = patch["his_policy"]
+    if "decommissioned" in patch:
+        off = bool(patch["decommissioned"])
+        changes["decommissioned"] = (phys.decommissioned, off)
+        for d in group:
+            d.decommissioned = off
+            if not off:
+                d.decommissioned_on = None
+    if "decommissioned_on" in patch:
+        raw = patch["decommissioned_on"]
+        try:
+            day = dt.date.fromisoformat(raw) if raw else None
+        except (TypeError, ValueError):
+            raise AdminError("decommissioning date must be YYYY-MM-DD") from None
+        if day is not None and not (phys.decommissioned or patch.get("decommissioned")):
+            raise AdminError("a decommissioning date needs the device marked decommissioned")
+        changes["decommissioned_on"] = (iso_day(phys.decommissioned_on), iso_day(day))
+        for d in group:
+            d.decommissioned_on = day
     if not changes:
         raise AdminError("nothing to change")
     session.flush()
@@ -94,6 +118,8 @@ def merge_devices(session: Session, record_ids: list[int], survivor_id: int,
             d.is_local = survivor.is_local
             d.modality_override = survivor.modality_override
             d.his_policy = survivor.his_policy
+            d.decommissioned = survivor.decommissioned
+            d.decommissioned_on = survivor.decommissioned_on
             moved.append(d.id)
     if display_name:
         survivor.display_name = display_name.strip()[:128]

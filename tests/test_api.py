@@ -964,6 +964,18 @@ def test_his_server_endpoints(client):
                             json={"his_policy": "patient"}).status_code == 200
         assert client.patch(f"/api/devices/{dev['id']}",
                             json={"his_policy": "maybe"}).status_code == 400
+        assert dev["decommissioned"] is False and dev["decommissioned_on"] is None
+        url = f"/api/devices/{dev['id']}"
+        assert client.patch(url, json={"decommissioned_on": "2025-02-18"}).status_code == 400
+        r = client.patch(url, json={"decommissioned": True})
+        assert r.status_code == 200 and r.json()["changes"]["decommissioned"]["to"] is True
+        assert client.patch(url, json={"decommissioned_on": "18.02.2025"}).status_code == 400
+        assert client.patch(url, json={"decommissioned_on": "2025-02-18"}).status_code == 200
+        dev = client.get("/api/devices").json()["records"][0]
+        assert (dev["decommissioned"], dev["decommissioned_on"]) == (True, "2025-02-18")
+        assert client.patch(url, json={"decommissioned": False}).status_code == 200
+        dev = client.get("/api/devices").json()["records"][0]
+        assert (dev["decommissioned"], dev["decommissioned_on"]) == (False, None)
         sid_study = client.get("/api/studies").json()["rows"][0]["id"]
         r = client.post(f"/api/studies/{sid_study}/his")
         assert r.status_code == 200 and r.json()["status"] == "pending"

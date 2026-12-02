@@ -113,6 +113,9 @@ class Device(TimestampMixin, Base):
     n_studies: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # HIS lookups for this device's studies: full (patient + request) | patient | none
     his_policy: Mapped[str] = mapped_column(AsciiId(8), default="full", server_default="full")
+    # out of service: its studies still import and count; device alerts and the digest skip it
+    decommissioned: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    decommissioned_on: Mapped[dt.date | None] = mapped_column(Date)  # optional, when known
 
     __table_args__ = (
         Index("ix_device_observer", "device_observer_uid"),

@@ -36,7 +36,8 @@ function groups() {
   });
 }
 
-function lastTag(r) {
+function lastTag(r, retired = false) {
+  if (retired) return h('span', { class: 'tag info' }, `retired · ${ago(r.last_study, nowIso)} ago`);
   const days = (new Date(nowIso) - new Date(r.last_study)) / 86400000;
   const level = r.origin === 'external' ? 'info' : days >= 5 ? 'alert' : days >= 2 ? 'warn' : 'ok';
   return h('span', { class: `tag ${level}` }, level === 'ok' || level === 'info' ? `${ago(r.last_study, nowIso)} ago` : `stale ${ago(r.last_study, nowIso)}`);
@@ -65,6 +66,31 @@ function visibleGroups() {
     const hay = recs.map((r) => `${r.display_name} ${r.manufacturer} ${r.model} ${r.serial} ${r.station} ${r.institution}`).join(' ').toLowerCase();
     return !q || hay.includes(q);
   });
+}
+
+/** In service / decommissioned, with the (optional) date it went out of service. */
+function statusCell(main) {
+  const set = (patch, msg) => {
+    if (!isSample) { save(updateDevice(main.id, patch), msg); return; }
+    Object.assign(main, patch);
+    toast(`${msg} (sample mode, this page only)`);
+    render();
+  };
+  return h('div', { class: 'row', style: { gap: '4px', 'flex-wrap': 'nowrap' } },
+    h('select', { class: 'input', 'aria-label': `Status of ${main.display_name}`, style: { height: '26px' },
+      title: 'Decommissioned: its studies still import and count, but device alerts and the digest skip it',
+      onchange: (e) => {
+        const off = e.target.value === 'decommissioned';
+        set({ decommissioned: off }, `${main.display_name}: ${off ? 'decommissioned' : 'in service'}`);
+      } },
+    [['in service', 'in service'], ['decommissioned', 'decommissioned']].map(([v, l]) =>
+      h('option', { value: v, selected: (v === 'decommissioned') === !!main.decommissioned }, l))),
+    main.decommissioned
+      ? h('input', { type: 'date', class: 'input', style: { height: '26px' }, value: main.decommissioned_on || '',
+        'aria-label': `Decommissioning date of ${main.display_name}`, title: 'Date out of service (optional)',
+        onchange: (e) => set({ decommissioned_on: e.target.value || null },
+          `${main.display_name}: ${e.target.value ? `out of service since ${e.target.value}` : 'date cleared'}`) })
+      : null);
 }
 
 function renderTable(tbody) {
@@ -107,8 +133,9 @@ function renderTable(tbody) {
           : save(updateDevice(main.id, { his_policy: e.target.value }), `${main.display_name}: HIS ${e.target.value}`)) },
       [['full', 'full'], ['patient', 'patient'], ['none', 'off']].map(([v, l]) =>
         h('option', { value: v, selected: v === (main.his_policy || 'full') }, l)))),
+      h('td', {}, statusCell(main)),
       h('td', { class: 'r num' }, num(total)),
-      h('td', {}, lastTag(last))));
+      h('td', {}, lastTag(last, main.decommissioned))));
     if (recs.length > 1) {
       for (const r of recs) {
         tbody.append(h('tr', { class: `child ${active ? 'active' : ''}` },
@@ -123,6 +150,7 @@ function renderTable(tbody) {
             ? h('button', { class: 'btn xs', type: 'button', title: 'Make this record a separate device again',
               onclick: () => save(splitDevice(r.id), `${r.station} split off`) }, 'Split')
             : null),
+          h('td', {}),
           h('td', { class: 'r num' }, num(r.studies)),
           h('td', { class: 'mono muted' }, dateTime(r.last_study).slice(0, 10))));
       }
@@ -264,8 +292,8 @@ function render() {
             h('th', { scope: 'col' }, h('input', { type: 'checkbox', 'aria-label': 'Select all shown devices',
               checked: visibleGroups().length > 0 && visibleGroups().every((g) => selected.has(g[0].id)),
               onchange: (e) => { for (const g of visibleGroups()) { if (e.target.checked) selected.add(g[0].id); else selected.delete(g[0].id); } render(); } })),
-            ['Display name', 'Manufacturer · model', 'Serial', 'Station', 'Modality', 'Origin', 'HIS', 'Studies', 'Last study']
-              .map((x, i) => h('th', { scope: 'col', class: i === 7 ? 'r' : '' }, x)))),
+            ['Display name', 'Manufacturer · model', 'Serial', 'Station', 'Modality', 'Origin', 'HIS', 'Status', 'Studies', 'Last study']
+              .map((x, i) => h('th', { scope: 'col', class: i === 8 ? 'r' : '' }, x)))),
           tbody))),
       inspector()));
   renderTable(tbody);
