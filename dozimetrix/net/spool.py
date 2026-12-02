@@ -95,10 +95,10 @@ class SpoolWorker(threading.Thread):
         # alert notifications when idle: [notify] of the toml as a dict (the settings are read
         # again for every run, so the web UI's changes apply at once), or a NotifySettings
         self.notify = notify
-        self._last_dispatch = 0.0
+        self._last_dispatch = float("-inf")  # the first run is due at once, whatever the uptime
         self._sender: threading.Thread | None = None  # the notification run in flight
         self.run_device_alerts = device_alerts  # the live receiver: hourly device rules
-        self._last_devices = 0.0
+        self._last_devices = float("-inf")
         self.run_digests = device_alerts if digests is None else digests  # monthly mail
         self._last_digests = float("-inf")
         self._last_repair = float("-inf")

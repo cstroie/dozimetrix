@@ -61,12 +61,13 @@ jobs:
       - name: Wait for MariaDB
         run: |
           for i in {1..30}; do
-            if mysqladmin ping -h 127.0.0.1 -u dozimetrix -ptest --silent; then break; fi
+            if mysqladmin ping -h 127.0.0.1 -P "${{ job.services.mariadb.ports[3306] }}" -u dozimetrix -ptest --silent; then break; fi
             sleep 1
           done
       - name: Run pytest against MariaDB
         env:
-          DOZIMETRIX_TEST_DB_URL: "mysql+pymysql://dozimetrix:test@127.0.0.1:3306/dozimetrix"
+          # the service's 3306 is mapped to a random port on the runner
+          DOZIMETRIX_TEST_DB_URL: "mysql+pymysql://dozimetrix:test@127.0.0.1:${{ job.services.mariadb.ports[3306] }}/dozimetrix"
         run: uv run pytest -q
 
   frontend-tests:
