@@ -94,6 +94,7 @@ function drawDicom(v) {
   const st = { local, receiver: aged(v.receiver), qr: aged(v.qr) };
   const rx = st.receiver;
   const senders = Object.entries(rx?.by_aet || {}).sort((a, b) => b[1].n - a[1].n);
+  const failures = Object.entries(rx?.spool || {}).filter(([k, n]) => k.endsWith('_failed') && n > 0);
   dicomBox.replaceChildren(
     h('div', { class: 'kpis drl-kpis' },
       h('div', { class: 'kpi' }, h('span', { class: 'code' }, 'This Dozimetrix'), h('span', { class: 'v mono' }, st.local.aet),
@@ -106,8 +107,10 @@ function drawDicom(v) {
         h('span', { class: 'm' }, 'nodes marked “sends”, plus allowed_aets in dozimetrix.toml')),
       h('div', { class: 'kpi' }, h('span', { class: 'code' }, 'PACS sync'), serviceTag(st.qr, 'qr'),
         h('span', { class: 'm' }, st.qr ? st.qr.message : 'no query/retrieve has run yet'))),
-    senders.length ? h('p', { class: 'muted small' }, 'Received since the receiver started: ',
-      senders.map(([aet, x]) => `${aet} ${num(x.n)} (last ${x.last?.slice(11, 16) || '—'})`).join(' · ')) : '');
+    senders.length ? h('p', { class: 'muted small' }, 'Senders seen (kept across restarts; list them as “sends” to accept only them): ',
+      senders.map(([aet, x]) => `${aet}${x.ip ? ` @ ${x.ip}` : ''} ${num(x.n)} (last ${x.last ? x.last.replace('T', ' ').slice(0, 16) : '—'})`).join(' · ')) : '',
+    failures.length ? h('p', { class: 'err small' }, 'Background tasks failed since the receiver started (see the receive log): ',
+      failures.map(([k, n]) => `${k.replace(/_failed$/, '').replace(/_/g, ' ')} ×${num(n)}`).join(' · ')) : '');
 }
 
 function nodeTable(list) {

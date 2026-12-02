@@ -118,11 +118,18 @@ class SpoolWorker(threading.Thread):
                     self.dispatch()
                     self.stop_event.wait(self.interval)
             except Exception:  # keep the worker alive; the object stays in incoming/
-                log.exception("spool worker error")
+                self._failed("worker", "spool worker error")
                 self.stop_event.wait(5)
 
     def stop(self) -> None:
         self.stop_event.set()
+
+    def _failed(self, task: str, message: str) -> None:
+        """A background task failed: logged with its traceback, and counted in ``stats``
+        (``<task>_failed``), which the DICOM page shows, so it is not only in a log file."""
+        log.exception(message)
+        key = f"{task}_failed"
+        self.stats[key] = self.stats.get(key, 0) + 1
 
     def digests(self, every: float = 3600.0) -> None:
         """Scheduled report digests (digests.py): the month's mail, at most every ``every`` s."""
@@ -143,7 +150,7 @@ class SpoolWorker(threading.Thread):
                     if sent:
                         log.info("digests: %s", sent)
         except Exception:  # noqa: BLE001 – never stops the import
-            log.exception("digests failed")
+            self._failed("digests", "digests failed")
 
     def device_alerts(self, every: float = 3600.0) -> None:
         """Device rules (silent device, dose drift), at most every ``every`` seconds."""
@@ -161,7 +168,7 @@ class SpoolWorker(threading.Thread):
             if stats.get("new"):
                 log.info("device alerts: %s", dict(stats))
         except Exception:  # noqa: BLE001 – alerts must never stop the importer
-            log.exception("device alert evaluation failed")
+            self._failed("device_alerts", "device alert evaluation failed")
 
     def repair_derived(self, every: float = 300.0) -> None:
         """Retry the studies whose exam codes / alerts failed at import (at most every
@@ -181,7 +188,7 @@ class SpoolWorker(threading.Thread):
             if done["retried"]:
                 log.info("derive retries: %s", done)
         except Exception:  # noqa: BLE001 – a repair must never stop the importer
-            log.exception("derive repair failed")
+            self._failed("derive_repair", "derive repair failed")
 
     def dispatch(self, every: float = 30.0) -> None:
         """Send pending alert notifications, at most every ``every`` seconds. Sending (SMTP,
@@ -210,7 +217,7 @@ class SpoolWorker(threading.Thread):
             if sent:
                 log.info("notifications: %s", dict(sent))
         except Exception:  # noqa: BLE001 – notifications must never stop the importer
-            log.exception("notification dispatch failed")
+            self._failed("notify", "notification dispatch failed")
 
     def prune(self) -> int:
         """Hourly: remove failed and archived objects (patient data) past the retention."""

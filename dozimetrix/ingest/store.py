@@ -198,6 +198,7 @@ class Store:
                 logging.getLogger(__name__).exception("centering of %s failed",
                                                       getattr(obj, "study_uid", None) or "?")
                 self.stats["centering_error"] += 1
+                self.stats["centering_error"] += 1
         return self._store(obj)
 
     def _store(self, obj: ParsedObject) -> Result:

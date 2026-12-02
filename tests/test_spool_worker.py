@@ -50,6 +50,7 @@ def test_the_loop_survives_a_failing_drain_and_idles_when_empty(worker, monkeypa
         worker.run()
     assert calls == ["drain", "drain", *idle]
     assert waits == [5, worker.interval] and "spool worker error" in caplog.text
+    assert worker.stats["worker_failed"] == 1  # counted for the DICOM page, not only logged
 
 
 def test_device_alerts_are_hourly_and_never_raise(worker, monkeypatch):
@@ -63,7 +64,7 @@ def test_device_alerts_are_hourly_and_never_raise(worker, monkeypatch):
     worker.device_alerts()  # within the hour: skipped
     assert runs == [1]
     worker.device_alerts(every=0)
-    assert runs == [1, 1]
+    assert runs == [1, 1] and worker.stats["device_alerts_failed"] == 2
 
 
 def test_device_alerts_off_for_the_file_importer(worker, monkeypatch):
@@ -96,6 +97,7 @@ def test_digests_run_only_when_configured(worker, monkeypatch):
     assert sent == [worker.notify]
     monkeypatch.setattr(digests, "load", lambda s: 1 / 0)
     worker.digests(every=0)  # logged, not raised
+    assert worker.stats["digests_failed"] == 1
 
 
 def test_repair_publishes_the_status_and_is_throttled(worker, monkeypatch):
@@ -108,3 +110,13 @@ def test_repair_publishes_the_status_and_is_throttled(worker, monkeypatch):
     assert runs == [1] and worker.stats["derive_waiting"] == 3
     monkeypatch.setattr(maintenance, "repair_failed_derive", lambda s: 1 / 0)
     worker.repair_derived(every=0)  # logged, not raised
+    assert worker.stats["derive_repair_failed"] == 1
+
+
+def test_a_failed_notification_run_is_counted(worker, monkeypatch):
+    from dozimetrix import notify
+
+    worker.notify = notify.NotifySettings()
+    monkeypatch.setattr(notify, "dispatch", lambda *a, **k: 1 / 0)
+    worker._send_notifications()  # logged, not raised
+    assert worker.stats["notify_failed"] == 1
