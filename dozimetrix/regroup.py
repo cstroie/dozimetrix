@@ -223,3 +223,167 @@ def write_csv(summary: Summary, path) -> None:
             w.writerow([f"{r.change:.3f}" if k == "change" and r.change is not None else
                         (f"{getattr(r, k):.1f}" if isinstance(getattr(r, k, None), float)
                          else getattr(r, k, "")) for k in CSV_FIELDS])
+
+
+# ------------------------------------------------------------------------------- apply
+
+RECENT_DAYS = 3  # the Q/R run (every 15 min) still writes these: left alone
+REPAIRER = "dozimetrix-regroup"
+
+
+def _header_events(session: Session, study_id: int) -> list[Event]:
+    return [e for e in session.scalars(select(Event).where(Event.study_id == study_id)
+                                       .order_by(Event.id))
+            if (e.extra_json or {}).get("source") == "header"]
+
+
+def repaired(events: list[Event]) -> bool:
+    """Every header event already carries a reconstruction list: nothing left to regroup."""
+    return bool(events) and all("reconstructions" in (e.extra_json or {}) for e in events)
+
+
+def check_read(stored: list[Event], new: list[dict]) -> str | None:
+    """Why the re-read must not replace the stored events (None: it may).
+
+    A partial read (a series the PACS did not answer for, a deadline) would lose dose: every
+    stored series must come back, as an event or as one of its reconstructions."""
+    if not new:
+        return "nothing read"
+    back = set()
+    for e in new:
+        back.add(e.get("event_uid"))
+        back |= {m.get("series_uid") for m in (e.get("extra_json") or {})
+                 .get("reconstructions") or []}
+    missing = [e.event_uid for e in stored if e.event_uid and e.event_uid not in back]
+    if missing:
+        return f"{len(missing)} stored series not read again"
+    if sum(e.dlp or 0 for e in stored) > 0 and not sum(e.get("dlp") or 0 for e in new):
+        return "no DLP read where one was stored"
+    return None
+
+
+def _snapshot(e: Event) -> dict:
+    from sqlalchemy import inspect
+
+    out = {}
+    for c in inspect(Event).columns:
+        v = getattr(e, c.key)
+        out[c.key] = v.isoformat() if isinstance(v, (dt.datetime, dt.date)) else v
+    return out
+
+
+def _replace(session: Session, study: Study, stored_ids: list[int], new: list[dict],
+             backup) -> tuple[float | None, float | None]:
+    """Inside the caller's transaction: swap the header events, recompute the study."""
+    import json
+
+    from . import classify
+    from .db.models import Alert
+    from .ingest.store import Helpers, derive, update_study_totals, zero_as_missing
+
+    old = _header_events(session, study.id)
+    backup.write(json.dumps({"study_id": study.id, "study_uid": study.study_uid,
+                             "total_dlp": study.total_dlp,
+                             "events": [_snapshot(e) for e in old]}) + "\n")
+    backup.flush()
+    before = study.total_dlp
+    open_before = {a.id for a in session.scalars(select(Alert).where(
+        Alert.study_id == study.id, Alert.status == "open"))}
+    for e in old:
+        session.delete(e)
+    session.flush()
+    columns = {c.key for c in Event.__table__.columns} - {"id", "study_id"}
+    for ev in new:
+        ev = zero_as_missing({k: v for k, v in ev.items() if k in columns})
+        session.add(Event(study_id=study.id, **ev))
+    session.flush()
+    update_study_totals(session, study)
+    h = Helpers(session).get()
+    classify.run(session, [study.id], classifier=h.classifier)
+    derive(session, [study.id], h)  # weights, skin dose, alerts on the new values
+    session.flush()
+    # an open alert the corrected dose no longer raises is acknowledged with the reason
+    # (alerts are never deleted)
+    still: set[int] = set()
+    if h.evaluator is not None and h.evaluator.rules:
+        from .quality import _national_codes
+
+        events = list(session.scalars(select(Event).where(Event.study_id == study.id)))
+        national = _national_codes(session, [study.id]).get(study.id, {})
+        h.evaluator.prefetch([study])
+        still = {a["rule_id"] for a in h.evaluator.check(study, events, national)}
+        h.evaluator.prefetch([])
+    now = dt.datetime.now()
+    for a in session.scalars(select(Alert).where(Alert.id.in_(open_before))):
+        if a.rule_id not in still:
+            a.status, a.ack_by, a.ack_at = "acknowledged", REPAIRER, now
+            a.ack_note = (f"dose recomputed ({before or 0:.0f} -> {study.total_dlp or 0:.0f} "
+                          "mGy.cm): the reconstructions of one scan were counted once each; "
+                          "the corrected value no longer raises this alert")
+    session.flush()
+    return before, study.total_dlp
+
+
+def apply(session_factory, node: qr.Node, start: dt.date, end: dt.date, backup_path,
+          limit: int | None = None, progress=print) -> Summary:
+    """Replace the header events of the suspect studies by the regrouped ones. PACS reads
+    happen outside any transaction; each study is then changed in a short transaction of its
+    own, after checking nothing changed meanwhile. Resumable: a repaired study is skipped."""
+    end = min(end, dt.date.today() - dt.timedelta(days=RECENT_DAYS))
+    with session_factory() as session:
+        todo = []
+        for st in suspects(session, start, end):
+            stored = _header_events(session, st.id)
+            if repaired(stored):
+                continue
+            row = _row(st, list(session.scalars(select(Event).where(Event.study_id == st.id))))
+            todo.append((row, [e.id for e in stored]))
+            if limit and len(todo) >= limit:
+                break
+    progress(f"{len(todo)} studies to repair {start}..{end}")
+    out = Summary()
+    with open(backup_path, "a") as backup:
+        for i, (row, stored_ids) in enumerate(todo, 1):
+            out.rows.append(row)
+            new = _read_new(node, row)
+            if new is None:
+                progress(f"[{i}/{len(todo)}] {row.date} {row.accession or ''}: skipped, {row.error}")
+                continue
+            with session_factory() as session, session.begin():
+                st = session.scalar(select(Study).where(Study.id == row.study_id)
+                                    .with_for_update())
+                stored = _header_events(session, row.study_id)
+                why = None
+                if st is None or st.source_kind != "ct_header":
+                    why = "the study changed source (a dose report arrived?)"
+                elif [e.id for e in stored] != stored_ids:
+                    why = "its events changed while it was read"
+                else:
+                    why = check_read(stored, new)
+                if why:
+                    row.error = why
+                    progress(f"[{i}/{len(todo)}] {row.date} {row.accession or ''}: skipped, {why}")
+                    continue
+                before, after = _replace(session, st, stored_ids, new, backup)
+                row.new_events = sum(1 for e in new if e.get("event_type") != "localizer")
+                row.new_dlp = after
+            progress(f"[{i}/{len(todo)}] {row.date} {row.accession or ''}: "
+                     f"{row.stored_events} -> {row.new_events} events, "
+                     f"{before or 0:.0f} -> {after or 0:.0f}")
+    return out
+
+
+def _read_new(node: qr.Node, row: Row) -> list[dict] | None:
+    import signal
+
+    old = signal.signal(signal.SIGALRM, _deadline)
+    signal.alarm(STUDY_DEADLINE_S)
+    try:
+        return read_headers(node, row.study_uid)
+    except Exception as e:  # noqa: BLE001 - one study must not stop the run
+        log.warning("study %s: %s", row.study_uid, e, exc_info=True)
+        row.error = f"{type(e).__name__}: {e}"[:200]
+        return None
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, old)

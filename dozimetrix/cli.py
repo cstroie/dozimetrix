@@ -1275,7 +1275,11 @@ def _cmd_ct_regroup(args: argparse.Namespace) -> int:
     node = qr.Node(s.pacs_host, s.pacs_port, s.pacs_aet, s.dicom_aet)
     start = dt.date.fromisoformat(args.date_from)
     end = dt.date.fromisoformat(args.date_to) if args.date_to else dt.date.today()
-    if args.validate:
+    if args.apply:
+        backup = args.backup or f"var/ct-regroup-backup-{dt.datetime.now():%Y%m%d-%H%M%S}.jsonl"
+        print(f"replaced events are written to {backup} first")
+        summary = regroup.apply(maker, node, start, end, backup, limit=args.limit)
+    elif args.validate:
         summary = regroup.validate(maker, node, start, end, args.validate)
     else:
         summary = regroup.dry_run(maker, node, start, end)
@@ -1789,12 +1793,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     rg = sub.add_parser("ct-regroup", help="CT studies estimated from image headers: read the "
                         "headers again and show how the reconstructions of one scan regroup "
-                        "(dry run: writes nothing to the database)")
+                        "(a dry run unless --apply)")
     rg.add_argument("--from", dest="date_from", required=True, help="first study date")
     rg.add_argument("--to", dest="date_to", help="last study date (default today)")
     rg.add_argument("--validate", type=int, metavar="N",
                     help="instead: N studies WITH a dose report, header estimate vs report")
     rg.add_argument("--csv", help="write one row per study to this file")
+    rg.add_argument("--apply", action="store_true",
+                    help="replace the header events of the studies by the regrouped ones "
+                         "(skips the last 3 days, partial reads and changed studies; resumable)")
+    rg.add_argument("--limit", type=int, help="with --apply: at most N studies")
+    rg.add_argument("--backup", help="with --apply: JSON lines file for the replaced events")
     rg.add_argument("--url")
     rg.set_defaults(func=_cmd_ct_regroup)
 
