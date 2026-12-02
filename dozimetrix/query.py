@@ -204,77 +204,94 @@ def _flagged(v: str) -> ColumnElement:
     return exists(q)
 
 
+def _modality(v: str, now: dt.datetime, overrides: dict[int, str] | None) -> ColumnElement:
+    mods = [m.upper() for m in split_list(v)]
+    c = Study.modality.in_(mods)
+    if overrides:  # a device-level override replaces the stored modality
+        c = or_(and_(c, or_(Study.device_id.is_(None), Study.device_id.not_in(list(overrides)))),
+                Study.device_id.in_([d for d, m in overrides.items() if m in mods] or [-1]))
+    return c
+
+
+def _date(v: str, now: dt.datetime, _overrides=None) -> ColumnElement:
+    lo, hi = date_cond(v, now)
+    end = (dt.datetime.combine(hi, dt.time()) + dt.timedelta(days=1)
+           if hi < dt.date.max else dt.datetime.max)
+    return and_(Study.study_datetime >= dt.datetime.combine(lo, dt.time()),
+                Study.study_datetime < end)
+
+
+def _device(v: str, *_ctx) -> ColumnElement:
+    hay = [func.coalesce(Device.display_name, ""), func.coalesce(Device.model_name, ""),
+           func.coalesce(Device.station_name, "")]
+    return _devices_where(or_(*[_contains(col, x) for x in split_list(v) for col in hay]))
+
+
+def _proto(v: str, *_ctx) -> ColumnElement:
+    return exists(select(Event.id).where(
+        Event.study_id == Study.id, _contains(func.coalesce(Event.protocol, ""), v)))
+
+
+def _accession(v: str, *_ctx) -> ColumnElement:
+    acc = func.coalesce(Study.accession, "")
+    return acc.startswith(v[:-1], autoescape=True) if v.endswith("*") else acc == v
+
+
+def _origin(v: str, *_ctx) -> ColumnElement:
+    if v == "any":
+        return true()
+    ext = _devices_where(Device.is_local.is_(False))
+    return ext if v == "external" else or_(Study.device_id.is_(None), not_(ext))
+
+
+def _numeric(col) -> callable:
+    return lambda v, *_ctx: _num(col, v)
+
+
+# key -> builder(value, now, overrides): the SQL condition one token stands for
+BUILDERS = {
+    "text": lambda v, *_: _contains(func.coalesce(Study.study_description, ""), v),
+    "desc": lambda v, *_: _contains(func.coalesce(Study.study_description, ""), v),
+    "modality": _modality,
+    "date": _date,
+    "device": _device,
+    "proto": _proto,
+    "acc": _accession,
+    "pid": lambda v, *_: Study.patient_id.in_(
+        select(Patient.id).where(Patient.pseudo_id == v.upper())),
+    "age": lambda v, *_: _age(v),
+    "weight": lambda v, *_: and_(Study.weight_kg.is_not(None), Study.weight_kg > 0,
+                                 _num(Study.weight_kg, v)),
+    "dlp": _numeric(func.coalesce(Study.total_dlp, 0)),
+    "ctdi": _numeric(func.coalesce(Study.ctdivol_max, 0)),
+    "spiral": _numeric(Study.n_spiral),
+    "axial": _numeric(Study.n_axial),
+    "loc": _numeric(Study.n_localizer),
+    "origin": _origin,
+    "ind": lambda v, *_: _indication(v),
+    "flag": lambda v, *_: _flagged(v),
+}
+
+
 def conditions(tokens: list[Token], now: dt.datetime,
                overrides: dict[int, str] | None = None) -> list[ColumnElement]:
     """SQL conditions on Study only (device/patient criteria become IN-subqueries), so counts
-    and pages need no joins and can use the study indexes."""
+    and pages need no joins and can use the study indexes. Test and phantom studies are left
+    out unless a ``phantom`` token asks for them."""
     conds: list[ColumnElement] = []
     phantom_allowed = False
     for t in tokens:
         if t.error:
             continue
-        v = t.value
-        k = t.key
-        if k in ("text", "desc"):
-            c = _contains(func.coalesce(Study.study_description, ""), v)
-        elif k == "modality":
-            mods = [m.upper() for m in split_list(v)]
-            c = Study.modality.in_(mods)
-            if overrides:  # a device-level override replaces the stored modality
-                c = or_(and_(c, or_(Study.device_id.is_(None),
-                                    Study.device_id.not_in(list(overrides)))),
-                        Study.device_id.in_([d for d, m in overrides.items() if m in mods]
-                                            or [-1]))
-        elif k == "date":
-            lo, hi = date_cond(v, now)
-            end = (dt.datetime.combine(hi, dt.time()) + dt.timedelta(days=1)
-                   if hi < dt.date.max else dt.datetime.max)
-            c = and_(Study.study_datetime >= dt.datetime.combine(lo, dt.time()),
-                     Study.study_datetime < end)
-        elif k == "device":
-            hay = [func.coalesce(Device.display_name, ""), func.coalesce(Device.model_name, ""),
-                   func.coalesce(Device.station_name, "")]
-            c = _devices_where(or_(*[_contains(col, x) for x in split_list(v) for col in hay]))
-        elif k == "proto":
-            c = exists(select(Event.id).where(
-                Event.study_id == Study.id, _contains(func.coalesce(Event.protocol, ""), v)))
-        elif k == "acc":
-            acc = func.coalesce(Study.accession, "")
-            c = acc.startswith(v[:-1], autoescape=True) if v.endswith("*") else acc == v
-        elif k == "pid":
-            c = Study.patient_id.in_(select(Patient.id).where(Patient.pseudo_id == v.upper()))
-        elif k == "age":
-            c = _age(v)
-        elif k == "weight":
-            c = and_(Study.weight_kg.is_not(None), Study.weight_kg > 0, _num(Study.weight_kg, v))
-        elif k == "dlp":
-            c = _num(func.coalesce(Study.total_dlp, 0), v)
-        elif k == "ctdi":
-            c = _num(func.coalesce(Study.ctdivol_max, 0), v)
-        elif k == "spiral":
-            c = _num(Study.n_spiral, v)
-        elif k == "axial":
-            c = _num(Study.n_axial, v)
-        elif k == "loc":
-            c = _num(Study.n_localizer, v)
-        elif k == "origin":
-            if v == "any":
-                c = true()
-            else:
-                ext = _devices_where(Device.is_local.is_(False))
-                c = ext if v == "external" else or_(Study.device_id.is_(None), not_(ext))
-        elif k == "phantom":
-            if not t.neg:
-                phantom_allowed = True
+        if t.key == "phantom":  # also lifts the default exclusion below
+            phantom_allowed = phantom_allowed or not t.neg
             is_test = and_(Study.patient_id.is_not(None), Study.patient_id.in_(_test_patients()))
             conds.append(not_(is_test) if t.neg else is_test)
             continue
-        elif k == "ind":
-            c = _indication(v)
-        elif k == "flag":
-            c = _flagged(v)
-        else:
+        build = BUILDERS.get(t.key)
+        if build is None:
             continue
+        c = build(t.value, now, overrides)
         conds.append(not_(c) if t.neg else c)
     if not phantom_allowed:
         conds.append(or_(Study.patient_id.is_(None),
