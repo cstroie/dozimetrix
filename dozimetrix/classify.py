@@ -198,6 +198,21 @@ def default_rules() -> Rules:
     return _DEFAULT
 
 
+Row = tuple[int, "int | None", "int | None"]  # code_id, mapping_id, event_id
+
+
+def _study_pairs(study: dict) -> list[tuple[str, str | None]]:
+    return [(f, study.get(f)) for f in STUDY_FIELDS]
+
+
+def effective_family(study: dict, events: list[dict]) -> str | None:
+    """The modality's family; NM with CT dose (SPECT/CT) is the hybrid family."""
+    family = FAMILY.get((study.get("modality") or "").upper())
+    if family == "nm" and any(e.get("dlp") is not None for e in events):
+        return "nmh"
+    return family
+
+
 @dataclass
 class Result:
     rows: list[dict] = field(default_factory=list)
@@ -272,96 +287,109 @@ class Classifier:
     # -------------------------------------------------------------- one study
 
     def classify(self, study: dict, events: list[dict]) -> Result:
-        family = FAMILY.get((study.get("modality") or "").upper())
-        out = Result()
-        if family is None:
-            return out
+        """The study's exam codes (and per-event codes where the family has them), each with
+        its DRL crosswalk codes. One method per family; each returns plain rows."""
+        family = effective_family(study, events)
+        handler = {"mg": self._mg, "nm": self._nm, "nmh": self._nm, "rx": self._rx,
+                   "ct": self._ct, "rf": self._rf}.get(family)
+        if handler is None:
+            return Result()
+        rows, contrast = handler(family, study, events)
         sid = study["id"]
-        study_pairs = [(f, study.get(f)) for f in STUDY_FIELDS]
+        return Result(rows=[{"study_id": sid, "event_id": event_id, "code_id": code_id,
+                             "status": ClassificationStatus.confirmed if mapping_id
+                             else ClassificationStatus.auto, "mapping_id": mapping_id}
+                            for code_id, mapping_id, event_id in rows], contrast=contrast)
 
-        def row(code_id, mapping_id, event_id=None):
-            status = (ClassificationStatus.confirmed if mapping_id
-                      else ClassificationStatus.auto)
-            out.rows.append({"study_id": sid, "event_id": event_id, "code_id": code_id,
-                             "status": status, "mapping_id": mapping_id})
+    # Each family handler returns ([(code_id, mapping_id, event_id)], contrast). A mapping id
+    # marks a human decision (status confirmed); event_id None is a study-level row.
 
-        if family == "mg":
-            return self._mammography(study, events, out, row)
-        if family in ("nm", "nmh"):
-            if family == "nm" and any(e.get("dlp") is not None for e in events):
-                family = "nmh"  # SPECT/CT
-            hit = self.first(family, study_pairs)
-            if hit is None:
-                code = self.rules.match(family, nm_text(study, events))
-                cid = self.code_id.get((NOMENCLATOR[family], code)) if code else None
-                hit = (cid, None) if cid else None
-            if hit:
-                row(*hit)
-                for dst in self.drl_codes(hit[0], None):
-                    row(dst, None)
-            return out
+    def _with_drl(self, cid: int, mid: int | None, event_id: int | None = None,
+                  view: str | None = None, contrast: str | None = None) -> list[Row]:
+        """The exam's row, then its DRL crosswalk rows (the contrast variant for CT)."""
+        return [(cid, mid, event_id), *[(self.contrast_variant(dst, contrast), None, event_id)
+                                        for dst in self.drl_codes(cid, view)]]
 
-        if family == "rx":
-            found: dict[int, int | None] = {}
-            for e in events:
-                pairs = [("protocol", e.get("protocol")), ("anatomy", e.get("anatomy")),
-                         *study_pairs]
-                hit = self.first(family, pairs) or self.last_resort(family, pairs)
-                if not hit:
-                    continue
-                cid, mid = hit
-                row(cid, mid, e["id"])
-                view = view_code(e.get("view"), e.get("protocol"))
-                if view is None and self.code_key.get(cid, ("", ""))[1] in FRONTAL_BY_DEFAULT:
-                    view = "AP"
-                for dst in self.drl_codes(cid, view):
-                    row(dst, None, e["id"])
-                found.setdefault(cid, mid)
-            if not found and not events:
-                hit = self.first(family, study_pairs)
-                if hit:
-                    found[hit[0]] = hit[1]
-            for cid, mid in found.items():
-                row(cid, mid)
-            return out
+    def _vote(self, family: str, events: list[dict], skip_localizers: bool):
+        """The (code, mapping) most event protocols match; ties go to the first seen."""
+        votes = Counter(h for e in events
+                        if not (skip_localizers and e.get("is_localizer"))
+                        if (h := self.match(family, "protocol", e.get("protocol"))))
+        return votes.most_common(1)[0][0] if votes else None
 
-        # CT and fluoroscopy: one exam per study
-        hit = self.first(family, study_pairs)
-        if hit is None:
-            votes = Counter()
-            for e in events:
-                if e.get("is_localizer"):
-                    continue
-                h = self.match(family, "protocol", e.get("protocol"))
-                if h:
-                    votes[h] += 1
-            hit = votes.most_common(1)[0][0] if votes else None
-        if family == "ct":
-            texts = [normalise(study.get(f)) for f in STUDY_FIELDS]
-            texts += [normalise(e.get("protocol")) for e in events if not e.get("is_localizer")]
-            # an image header naming a contrast agent (0018,0010) is direct evidence
-            if any((e.get("extra_json") or {}).get("contrast") for e in events
-                   if not e.get("is_localizer")):
-                texts.append("contrast")
-            out.contrast = self.rules.contrast_mode(texts)
-        if hit:
+    def _exam(self, family: str, study: dict, events: list[dict], skip_localizers: bool):
+        """One exam per study: a decision or rule on the study's text, else the protocol
+        the most events name."""
+        return self.first(family, _study_pairs(study)) \
+            or self._vote(family, events, skip_localizers)
+
+    def _nm(self, family: str, study: dict, events: list[dict]):
+        hit = self.first(family, _study_pairs(study))
+        if hit is None:  # NM descriptions are vague: the agent and the events say more
+            code = self.rules.match(family, nm_text(study, events))
+            cid = self.code_id.get((NOMENCLATOR[family], code)) if code else None
+            hit = (cid, None) if cid else None
+        return (self._with_drl(*hit) if hit else []), None
+
+    def _rx(self, family: str, study: dict, events: list[dict]):
+        """Per exposure: its own code (and view-specific DRL codes); the study gets each
+        distinct code once, with the first mapping seen for it."""
+        rows: list[Row] = []
+        found: dict[int, int | None] = {}
+        study_pairs = _study_pairs(study)
+        for e in events:
+            pairs = [("protocol", e.get("protocol")), ("anatomy", e.get("anatomy")),
+                     *study_pairs]
+            hit = self.first(family, pairs) or self.last_resort(family, pairs)
+            if not hit:
+                continue
             cid, mid = hit
-            row(cid, mid)
-            for dst in self.drl_codes(cid, None):
-                row(self.contrast_variant(dst, out.contrast), None)
-        if family == "ct":
-            self._ct_series(events, hit[0] if hit else None, row)
-        if family == "rf":  # interventional procedures: national code straight from text
-            xa = self.first("xa", study_pairs)
-            if xa is None:
-                votes = Counter(h for e in events
-                                if (h := self.match("xa", "protocol", e.get("protocol"))))
-                xa = votes.most_common(1)[0][0] if votes else None
-            if xa:
-                row(xa[0], xa[1])
-        return out
+            rows += self._with_drl(cid, mid, e["id"], view=self._rx_view(cid, e))
+            found.setdefault(cid, mid)
+        if not events:  # a study stored without its exposures: the study text alone
+            hit = self.first(family, study_pairs)
+            if hit:
+                found[hit[0]] = hit[1]
+        # exposures that all failed to match leave the study without a code (no guess)
+        rows += [(cid, mid, None) for cid, mid in found.items()]
+        return rows, None
 
-    def _mammography(self, study: dict, events: list[dict], out: Result, row) -> Result:
+    def _rx_view(self, code_id: int, event: dict) -> str | None:
+        view = view_code(event.get("view"), event.get("protocol"))
+        if view is None and self.code_key.get(code_id, ("", ""))[1] in FRONTAL_BY_DEFAULT:
+            return "AP"
+        return view
+
+    def _ct(self, family: str, study: dict, events: list[dict]):
+        """Contrast first (it picks the DRL codes' variant), then the exam with its DRL
+        codes, then series that name another body region than the exam."""
+        contrast = self._ct_contrast(study, events)
+        hit = self._exam(family, study, events, skip_localizers=True)
+        rows = self._with_drl(*hit, contrast=contrast) if hit else []
+        rows += self._ct_series(events, hit[0] if hit else None)
+        return rows, contrast
+
+    def _ct_contrast(self, study: dict, events: list[dict]) -> str | None:
+        scans = [e for e in events if not e.get("is_localizer")]
+        texts = [normalise(study.get(f)) for f in STUDY_FIELDS]
+        texts += [normalise(e.get("protocol")) for e in scans]
+        # an image header naming a contrast agent (0018,0010) is direct evidence
+        if any((e.get("extra_json") or {}).get("contrast") for e in scans):
+            texts.append("contrast")
+        return self.rules.contrast_mode(texts)
+
+    def _rf(self, family: str, study: dict, events: list[dict]):
+        """Fluoroscopy: the exam with its DRL codes, and the interventional procedure's
+        national (xa) code straight from the text."""
+        hit = self._exam(family, study, events, skip_localizers=True)
+        rows = self._with_drl(*hit) if hit else []
+        # unlike the exam vote, the xa vote counts localizer events too (as it always has)
+        xa = self._exam("xa", study, events, skip_localizers=False)
+        if xa:
+            rows.append((xa[0], xa[1], None))
+        return rows, None
+
+    def _mg(self, family: str, study: dict, events: list[dict]):
         """Per exposure: the OMS 1255 code (side and view) and the OMS 838 DRL code; the
         study gets the distinct OMS 1255 codes. A human decision on the protocol or the
         description (family mg) replaces the OMS 1255 code."""
@@ -374,30 +402,30 @@ class Classifier:
             _MG_DBT.search(normalise(e.get("protocol")) or " ") for e in exposures)
         drl = MG_DBT_BI if dbt and bilateral else MG_DBT_UNI if dbt else MG_2D
         drl_id = self.code_id.get(("ro-drl-ms838-2025", drl))
+        rows: list[Row] = []
         found: dict[int, int | None] = {}
         for e in exposures:
-            hit = self.first("mg", [("protocol", e.get("protocol")),
-                                    *[(f, study.get(f)) for f in STUDY_FIELDS]]) \
+            hit = self.first("mg", [("protocol", e.get("protocol")), *_study_pairs(study)]) \
                 if self.overrides else None
             if hit is None:
                 code = MG_INSP.get((bilateral, mg_view(e.get("view"), e.get("protocol"))))
                 cid = self.code_id.get(("ro-insp-1255-rx", code)) if code else None
                 hit = (cid, None) if cid else None
             if hit:
-                row(hit[0], hit[1], e["id"])
+                rows.append((hit[0], hit[1], e["id"]))
                 found.setdefault(hit[0], hit[1])
             if drl_id and e.get("agd") is not None:
-                row(drl_id, None, e["id"])
-        for cid, mid in found.items():
-            row(cid, mid)
-        return out
+                rows.append((drl_id, None, e["id"]))
+        rows += [(cid, mid, None) for cid, mid in found.items()]
+        return rows, None
 
-    def _ct_series(self, events: list[dict], study_code: int | None, row) -> None:
+    def _ct_series(self, events: list[dict], study_code: int | None) -> list[Row]:
         """A series whose own protocol names another region than the study, head vs not
         head (a trunk series in a 'head' trauma study, a head series in a 'TAP' study),
         gets its own nomenclator and DRL codes: the head DRLs (16 cm phantom) and the body
         DRLs must not be mixed. Series that name no region, or the same kind, follow the
         study."""
+        rows: list[Row] = []
         study_head = self._is_head(study_code)
         for e in events:
             if e.get("is_localizer"):
@@ -408,10 +436,10 @@ class Classifier:
             if study_code is not None and self._is_head(own[0]) == study_head:
                 continue
             cid, mid = own
-            row(cid, mid, e["id"])
-            for dst in self.drl_codes(cid, None):
-                if self.code_key[dst][0] in DRL_SYSTEMS:
-                    row(dst, None, e["id"])
+            rows.append((cid, mid, e["id"]))
+            rows += [(dst, None, e["id"]) for dst in self.drl_codes(cid, None)
+                     if self.code_key[dst][0] in DRL_SYSTEMS]
+        return rows
 
     def _is_head(self, code_id: int | None) -> bool:
         return code_id is not None and self.code_key.get(code_id, ("", ""))[1] in HEAD_CT
