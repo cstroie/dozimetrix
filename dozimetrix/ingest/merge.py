@@ -199,8 +199,9 @@ def fold(old, ev: dict) -> dict:
     """The values of ``old`` (an irradiation) once the reconstruction ``ev`` is added."""
     members = [m for m in _members_of(old) if m["series_uid"] != ev.get("event_uid")]
     members += _members_of(ev)
-    est = ct_estimate(members, _get(old, "collimation_mm"), _get(old, "event_type") == "spiral")
     xo, xe = _extra(old), _extra(ev)
+    est = ct_estimate(members, _get(old, "collimation_mm"), _get(old, "event_type") == "spiral",
+                      xo.get("calibration") or xe.get("calibration"))
     zs = [z for x in (xo, xe) for z in (x.get("z_range") or [])]
     ts = [t for x in (xo, xe) for t in (x.get("acquisition_time_range") or [])]
     ieu = sorted(set(xo.get("irradiation_event_uids") or []) |

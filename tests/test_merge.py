@@ -283,3 +283,13 @@ def test_estimate_of_one_irradiation():
     assert est["overrange_mm"] == pytest.approx(7.0)
     assert est["ctdivol"] == pytest.approx(20.0)
     assert est["dlp"] == pytest.approx(20.0 * 160.0 / 10)
+
+
+def test_a_folded_irradiation_keeps_its_calibration():
+    cal = {"ctdivol": 1.2, "length": 1.1, "basis": "test"}
+    a, b = recon(*RECONS[0]), recon(*RECONS[1])
+    a["extra_json"]["calibration"] = b["extra_json"]["calibration"] = cal
+    (scan,) = ingest([a, b])
+    raw = ingest([recon(*RECONS[0]), recon(*RECONS[1])])[0]
+    assert scan.ctdivol == pytest.approx(raw.ctdivol * 1.2)
+    assert scan.scan_length_mm == pytest.approx(raw.scan_length_mm * 1.1)

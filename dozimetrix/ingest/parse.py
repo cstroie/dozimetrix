@@ -715,7 +715,25 @@ def _image_z(ds) -> float | None:
 OVERRANGE_PER_COLLIMATION = 0.7
 
 
-def ct_estimate(members: list[dict], collimation: float | None, spiral: bool) -> dict:
+# The header estimate against the scanner's own dose report, per scanner model: images see
+# neither the dose delivered outside the imaged range nor all of the overrange. Fitted on
+# header/report pairs of the same irradiations (``dozimetrix ct-regroup --validate``); only
+# models with enough pairs, others stay uncorrected.
+HEADER_CALIBRATION = {
+    "emotion 16": {"ctdivol": 1 / 0.879, "length": 1 / 0.969,
+                   "basis": "Siemens Emotion 16: 77 header/report pairs, median ratio CTDIvol "
+                            "0.879 (IQR 0.87-0.89), length 0.969 (IQR 0.96-0.98); 2026-12-02"},
+}
+
+
+def header_calibration(model: str | None) -> dict | None:
+    """The calibration of a scanner model's header estimate, None when it has none."""
+    c = HEADER_CALIBRATION.get((model or "").strip().lower())
+    return {"model": model, **c} if c else None
+
+
+def ct_estimate(members: list[dict], collimation: float | None, spiral: bool,
+                calibration: dict | None = None) -> dict:
     """CTDIvol, scan length and DLP of one irradiation from its reconstructions.
 
     Each member is one reconstructed series: ``z`` (first and last image position, mm),
@@ -723,7 +741,8 @@ def ct_estimate(members: list[dict], collimation: float | None, spiral: bool) ->
     the union of the members' ranges (each image covers half a slice either side) plus the
     helical overrange, counted once; the CTDIvol is the mean of all samples (with tube
     current modulation the images of one scan differ). Members without a z range are
-    ignored for the length.
+    ignored for the length. ``calibration`` (``header_calibration``) scales the CTDIvol and
+    the length to what the scanner's dose report would say.
     """
     lo = hi = None
     for m in members:
@@ -738,6 +757,9 @@ def ct_estimate(members: list[dict], collimation: float | None, spiral: bool) ->
     over = OVERRANGE_PER_COLLIMATION * collimation if recon is not None and spiral \
         and collimation else 0.0
     length = recon + over if recon is not None else None
+    if calibration:  # see HEADER_CALIBRATION
+        ctdivol = ctdivol * calibration["ctdivol"] if ctdivol else ctdivol
+        length = length * calibration["length"] if length else length
     return {"ctdivol": ctdivol, "recon_length_mm": recon, "overrange_mm": over or None,
             "scan_length_mm": length,
             "dlp": ctdivol * length / 10 if ctdivol and length else None}
@@ -823,10 +845,12 @@ def parse_ct_header(ds) -> ParsedObject | None:
               "kernel": _s(ds.get("ConvolutionKernel"), 64), "thickness_mm": thickness,
               "z": [z0, z1] if z0 is not None and z1 is not None else None,
               "ctdivol": samples}
+    calibration = None
     if member["z"]:
         # the true z range of the reconstruction: first to last image position plus one
         # slice (the series' image count x thickness is wrong when the images overlap)
-        est = ct_estimate([member], collimation, etype == "spiral")
+        calibration = header_calibration(device.get("model_name"))
+        est = ct_estimate([member], collimation, etype == "spiral", calibration)
         method, recon, over = "z_extent", est["recon_length_mm"], est["overrange_mm"] or 0.0
         length, ctdivol = est["scan_length_mm"], est["ctdivol"]
     else:
@@ -859,7 +883,7 @@ def parse_ct_header(ds) -> ParsedObject | None:
                        "dlp_estimated": length is not None,
                        "series_instances": n, "slice_spacing_mm": spacing,
                        "dlp_method": method, "recon_length_mm": recon,
-                       "overrange_mm": over or None,
+                       "overrange_mm": over or None, "calibration": calibration,
                        **_irradiation_identity(ds, member, when)},
     }
     return ParsedObject("ct_header", str(ds.SOPInstanceUID), str(ds.SOPClassUID),

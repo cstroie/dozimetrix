@@ -691,3 +691,19 @@ def test_legacy_ge_reconstructions_of_one_axial_scan_are_one_event(session):
     assert len(evs) == 1 and len(evs[0].extra_json["reconstructions"]) == 3
     # CTDIw = 5.2 x 3.49 = 18.15 mGy over 160 mm (the 5 mm series alone: 32 x 5 mm)
     assert st.total_dlp == pytest.approx(18.148 * 16.0, rel=0.01)
+
+
+def test_header_estimate_of_a_calibrated_model_is_scaled_to_its_dose_report():
+    from dozimetrix.ingest.parse import HEADER_CALIBRATION
+
+    ds = _recon_image("1.2.3.900.2", "1.2.3.900.2.1", "H31s", 3.0, -600.0, -320.0, 50.0, 50.0,
+                      "100000", "100030")
+    ds.ManufacturerModelName = "Somatom X"
+    plain = parse(ds).events[0]
+    ds.ManufacturerModelName = "Emotion 16"
+    (ev,) = parse(ds).events
+    c = HEADER_CALIBRATION["emotion 16"]
+    assert ev["ctdivol"] == pytest.approx(plain["ctdivol"] * c["ctdivol"])
+    assert ev["scan_length_mm"] == pytest.approx(plain["scan_length_mm"] * c["length"])
+    assert ev["extra_json"]["calibration"]["model"] == "Emotion 16"
+    assert plain["extra_json"]["calibration"] is None
