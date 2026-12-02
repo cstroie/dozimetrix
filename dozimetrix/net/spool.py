@@ -18,7 +18,7 @@ import threading
 import time
 from pathlib import Path
 
-from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.exc import IntegrityError, OperationalError, SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from ..ingest.files import read
@@ -242,7 +242,15 @@ class SpoolWorker(threading.Thread):
         files = self.spool.pending()[: self.batch]
         if not files:
             return 0
-        handled = 0
+        # files leave the queue only once their rows are committed: a rollback puts the whole
+        # batch back, so nothing is deleted or counted that the database does not hold
+        done: list[tuple[Path, str, str]] = []
+
+        def put_back() -> None:
+            for work, _, _ in done:
+                work.rename(work.with_suffix(".dcm"))
+            self.stats["retried"] = self.stats.get("retried", 0) + len(done)
+
         with self.maker() as session:
             store = Store(session, self.secret, source="scp")
             for path in files:
@@ -250,22 +258,25 @@ class SpoolWorker(threading.Thread):
                 if work is None:
                     continue
                 status, message = self._one(session, store, work)
-                if status == "retry":  # put it back and try the batch again later
-                    work.rename(work.with_suffix(".dcm"))
-                    self.stats["retried"] = self.stats.get("retried", 0) + 1
+                if status == "retry":  # put it back, with the batch, and try again later
+                    done.append((work, status, message))
                     log.warning("database error, will retry %s: %s", path.name,
                                 message.split(":", 1)[0])
                     session.rollback()
-                    break
-                self.stats[status] = self.stats.get(status, 0) + 1
-                self._dispose(work, status, message)
-                handled += 1
+                    put_back()
+                    return 0
+                done.append((work, status, message))
             try:
                 session.commit()
-            except OperationalError as e:
+            except SQLAlchemyError as e:
                 log.warning("commit failed, batch will be retried: %s", e)
                 session.rollback()
-        return handled
+                put_back()
+                return 0
+        for work, status, message in done:
+            self.stats[status] = self.stats.get(status, 0) + 1
+            self._dispose(work, status, message)
+        return len(done)
 
     def _one(self, session: Session, store: Store, path: Path) -> tuple[str, str]:
         try:

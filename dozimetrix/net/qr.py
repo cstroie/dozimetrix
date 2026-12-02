@@ -127,12 +127,16 @@ class QRStats:
             self.add("not_delivered", r["claimed"] - r["delivered"])
         if r.get("failed"):
             self.add("failed_suboperations", r["failed"])
+        if r.get("warnings"):  # stored, but the PACS flagged them: counted, not retried
+            self.add("warning_suboperations", r["warnings"])
+            log.warning("%d object(s) delivered with warnings", r["warnings"])
 
     @property
     def incomplete(self) -> bool:
-        """A study failed, or the PACS did not deliver everything it announced."""
+        """A study failed, the PACS did not deliver everything it announced, or a delivered
+        object could not be imported."""
         return any(self.counts.get(k) for k in
-                   ("study_errors", "not_delivered", "failed_suboperations"))
+                   ("study_errors", "not_delivered", "failed_suboperations", "import_failed"))
 
 
 # --------------------------------------------------------------------------- C-FIND
@@ -362,7 +366,7 @@ def move_series(node: Node, study_uid: str, series_uids: list[str],
     assoc = ae.associate(node.host, node.port, ae_title=node.aet)
     if not assoc.is_established:
         raise ConnectionError("C-MOVE association refused")
-    claimed = failed = 0
+    claimed = failed = warnings = 0
     try:
         for uid in series_uids:
             q = Dataset()
@@ -378,11 +382,12 @@ def move_series(node: Node, study_uid: str, series_uids: list[str],
                 raise RuntimeError(f"C-MOVE failed with status 0x{last.Status:04X}")
             claimed += int(last.get("NumberOfCompletedSubOperations", 0) or 0)
             failed += int(last.get("NumberOfFailedSubOperations", 0) or 0)
+            warnings += int(last.get("NumberOfWarningSubOperations", 0) or 0)
     finally:
         assoc.release()
     # the final C-MOVE response comes after every sub-operation; the receiver acknowledges
     # only once an object is in the spool, so everything is there now
-    return {"delivered": claimed, "claimed": claimed, "failed": failed}
+    return {"delivered": claimed, "claimed": claimed, "failed": failed, "warnings": warnings}
 
 
 def retrieve(node: Node, study_uid: str, series_uids: list[str], spool: Spool,
@@ -440,7 +445,7 @@ def get_series(node: Node, study_uid: str, series_uids: list[str], spool: Spool,
                          evt_handlers=[(evt.EVT_C_STORE, on_store)])
     if not assoc.is_established:
         raise ConnectionError("C-GET association refused")
-    claimed = failed = 0
+    claimed = failed = warnings = 0
     try:
         for uid in series_uids:
             q = Dataset()
@@ -455,9 +460,10 @@ def get_series(node: Node, study_uid: str, series_uids: list[str], spool: Spool,
                 raise TimeoutError("no answer to C-GET within the timeout")
             claimed += int(last.get("NumberOfCompletedSubOperations", 0) or 0)
             failed += int(last.get("NumberOfFailedSubOperations", 0) or 0)
+            warnings += int(last.get("NumberOfWarningSubOperations", 0) or 0)
     finally:
         assoc.release()
-    return {"delivered": delivered, "claimed": claimed, "failed": failed}
+    return {"delivered": delivered, "claimed": claimed, "failed": failed, "warnings": warnings}
 
 
 # ------------------------------------------------------------------------- workflow

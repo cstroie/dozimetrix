@@ -1368,6 +1368,7 @@ def _cmd_qr(args: argparse.Namespace) -> int:
     try:
         while day >= start:  # newest first
             stats = None
+            failed_before = worker.stats.get("failed", 0)
             if backfill is None and day.isoformat() in done and day < today - dt.timedelta(days=1):
                 report(f"{day}: already done")
             elif backfill is not None:
@@ -1375,6 +1376,8 @@ def _cmd_qr(args: argparse.Namespace) -> int:
                 if not args.dry_run:
                     backfill(node, day, worker.spool, drain, maker, stats, args.pause,
                              progress=report)
+                    if (nf := worker.stats.get("failed", 0) - failed_before) > 0:
+                        stats.add("import_failed", nf)
                 if stats.counts or backfill is qr.staff_backfill:
                     report(f"{day}: {dict(stats.counts)}; imported {worker.stats}", force=True)
             else:
@@ -1383,6 +1386,8 @@ def _cmd_qr(args: argparse.Namespace) -> int:
                            args.dry_run,
                            args.pause, progress=report,
                            workers=args.workers)
+                if (nf := worker.stats.get("failed", 0) - failed_before) > 0:
+                    stats.add("import_failed", nf)
                 report(f"{day}: {dict(stats.counts)}; imported {worker.stats}", force=True)
                 # a day is finished only after a full run (no modality subset) in which no study
                 # failed and the PACS delivered everything it announced
@@ -1407,7 +1412,7 @@ def _cmd_qr(args: argparse.Namespace) -> int:
             receiver.stop()
     report(f"finished {start}..{end}", force=True)
     if incomplete:  # a timer unit must not look healthy after an incomplete run
-        print(f"incomplete days (failed studies or objects not delivered): "
+        print(f"incomplete days (failed studies, objects not delivered or not imported): "
               f"{', '.join(d.isoformat() for d in sorted(incomplete))}", file=sys.stderr)
         return 1
     return 0

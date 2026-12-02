@@ -66,7 +66,7 @@ FILES="$WORK/files-$STAMP.tar.gz"
 TREE="$WORK/tree"; mkdir -p "$TREE"
 if [ "$MODE" = docker ]; then
     dc exec -T web tar -C /var/lib/dozimetrix -cf - secret setup-token spool/failed spool/archive \
-        --ignore-failed-read 2>/dev/null | tar -C "$TREE" -xf - || true
+        --ignore-failed-read | tar -C "$TREE" -xf -  # a missing path warns; any other error stops the backup
     for f in ${HOST_FILES:-}; do [ -e "$f" ] && { mkdir -p "$TREE/host"; cp -a "$f" "$TREE/host/"; }; done
 else
     CDIR=$(dirname "$CONFIG")
@@ -83,7 +83,7 @@ PY
         [ -d "$DATA_DIR/spool/$d" ] && { mkdir -p "$TREE/spool"; cp -a "$DATA_DIR/spool/$d" "$TREE/spool/"; }
     done
 fi
-[ -e "$TREE/secret" ] || echo "warning: no site secret found; the backup cannot restore sessions, pseudonyms or the HIS password" >&2
+[ -e "$TREE/secret" ] || { echo "no site secret found: without it a restore cannot open sessions, pseudonyms or the stored passwords; backup not marked ok" >&2; false; }
 tar -C "$TREE" -czf "$FILES" .
 rm -rf "$TREE"
 

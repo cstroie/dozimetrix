@@ -132,6 +132,26 @@ def test_database_error_keeps_object_queued(rx, monkeypatch):
     assert worker.stats["imported"] == 1 and not spool.pending()
 
 
+def test_failed_commit_puts_the_batch_back(rx, monkeypatch):
+    from sqlalchemy.exc import OperationalError
+    from sqlalchemy.orm import Session
+
+    _, worker, spool, maker, port = rx
+    _send(port, [f.dx_image(study_uid="1.2.7.2", sop_uid=f"1.2.7.2.{i}") for i in (1, 2)])
+
+    def boom(self):
+        raise OperationalError("COMMIT", {}, Exception("server has gone away"))
+
+    monkeypatch.setattr(Session, "commit", boom)
+    assert worker.drain() == 0
+    assert len(spool.pending()) == 2 and "imported" not in worker.stats
+    monkeypatch.undo()
+    assert worker.drain() == 2
+    assert worker.stats["imported"] == 2 and not spool.pending()
+    with maker() as session:
+        assert session.scalar(select(Study).filter_by(study_uid="1.2.7.2")) is not None
+
+
 def test_forget_studies_for_refetch(session):
     import datetime as dt
 
