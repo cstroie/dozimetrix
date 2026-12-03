@@ -451,16 +451,39 @@ def _alerts(session: Session, study_id: int) -> list[dict]:
             for a, r in rows]
 
 
+# The order the Exam codes panel lists them: the exam, then what it leads to.
+_EXAM_ORDER = ("ro-nom-", "ro-insp-", "ro-drl-", "ec-")
+
+
 def _exams(session: Session, study_id: int) -> list[dict]:
-    from ..db.models import Classification, Code, CodeSystem
+    """Every code of the study: its own (the exam) and those on its exposures (radiography: the
+    INSP and DRL codes follow the projection, so they sit on the exposure), each once, with the
+    projections it came from and on how many exposures."""
+    from ..db.models import Classification, Code, CodeSystem, Event
 
     rows = session.execute(
-        select(CodeSystem.key, CodeSystem.name, Code.code, Code.meaning)
+        select(CodeSystem.key, CodeSystem.name, Code.code, Code.meaning,
+               Classification.event_id, Event.view)
         .join(Code, Code.system_id == CodeSystem.id)
         .join(Classification, Classification.code_id == Code.id)
-        .where(Classification.study_id == study_id, Classification.event_id.is_(None))
-        .order_by(CodeSystem.key, Code.code)).all()
-    return [{"system": k, "system_name": n, "code": c, "meaning": m} for k, n, c, m in rows]
+        .outerjoin(Event, Event.id == Classification.event_id)
+        .where(Classification.study_id == study_id)).all()
+    out: dict[tuple[str, str], dict] = {}
+    for k, n, c, m, eid, view in rows:
+        x = out.setdefault((k, c), {"system": k, "system_name": n, "code": c, "meaning": m,
+                                    "study": False, "events": set(), "views": set()})
+        if eid is None:
+            x["study"] = True
+        else:
+            x["events"].add(eid)
+            if view:
+                x["views"].add(view)
+
+    def rank(x):
+        return (next((i for i, p in enumerate(_EXAM_ORDER) if x["system"].startswith(p)), 9),
+                x["system"], x["code"])
+    return [{**x, "events": len(x["events"]), "views": sorted(x["views"])}
+            for x in sorted(out.values(), key=rank)]
 
 
 def _with_references(session: Session, s: Study, events: list, rows: list[dict]) -> list[dict]:

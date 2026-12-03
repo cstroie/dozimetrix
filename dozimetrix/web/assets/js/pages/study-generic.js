@@ -503,7 +503,8 @@ export function renderStudy(page, s, { revealButton, ackAlert }) {
         h('section', { class: 'panel', 'aria-labelledby': 'h-ro' }, panelHead(t('study.readouts'), { id: 'h-ro' }), ...ro),
         h('section', { class: 'panel', 'aria-labelledby': 'h-ex' }, panelHead('Exam codes', { id: 'h-ex' }),
           (s.exams || []).length ? s.exams.map((x) => h('div', { class: 'readout' }, h('span', { class: 'l' }, SYSTEMS[x.system] || x.system),
-            h('span', { class: 'sub' }, h('span', { class: 'mono' }, x.code), ` · ${x.meaning}`)))
+            h('span', { class: 'sub' }, h('span', { class: 'mono' }, x.code), ` · ${x.meaning}`,
+              !x.study && x.events ? h('span', { class: 'muted' }, ` · ${x.views.length ? x.views.join('/') : `${x.events} exp.`}`) : '')))
             : h('p', { class: 'muted small', style: { padding: '0 12px' } }, 'No exam code: map this study in Admin › Protocol mappings.')),
         hisPanel(s),
         alerts.length ? h('section', { class: 'panel' }, panelHead('Alerts', {}), ...alerts) : null,
