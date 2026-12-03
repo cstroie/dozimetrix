@@ -244,10 +244,9 @@ function preview(s, profile, profiles) {
     kv.push([c.unit ? `${c.label} (${c.unit})` : c.label, typeof v === 'string' ? v : v.textContent, true]);
   }
 
-  // CT series: the study's own events, loaded on selection (the list rows carry only counts)
-  const ev = s.events || {};
-  const eventsPanel = s.group === 'CT' && (ev.spiral || 0) + (ev.axial || 0) + (ev.localizer || 0) > 0
-    ? ctEvents(s) : null;
+  // the study's own events (series, exposures, runs, views, administrations), loaded on
+  // selection: the list rows carry only counts
+  const eventsPanel = eventBars(s);
 
   return h('div', {},
     h('div', { class: 'row', style: { padding: '12px 12px 0' } }, h('a', { class: 'btn xs', href: studyHref(s) }, `Open ${studyLabel(s)}`)),
@@ -414,31 +413,119 @@ async function init() {
 
 init().catch((err) => page.replaceChildren(h('div', { class: 'state' }, h('span', { class: 'tag alert' }, 'Error'), t('state.error'), h('span', { class: 'muted mono' }, err.message))));
 
-/** The CT events of a study as a bar grid: event, DLP (bar, share of the study's DLP), CTDIvol. */
+// The events of a study as a bar grid, one layout per modality group: a name, the event's share
+// of the study's main dose quantity (bar) and a second quantity. Rows are grouped where a study
+// has many events (radiography retakes per projection, as on the study page; fluoroscopy runs per
+// protocol, type and plane) and capped at EVB_MAX rows. A bar is tinted when over its DRL (CT
+// series DLP; radiography projection DAP, retakes added up); MG and RF/XA have no per-event DRL.
+const EVB_MAX = 12;
+const sumOf = (xs, k) => (xs.some((e) => e[k] != null) ? xs.reduce((a, e) => a + (e[k] || 0), 0) : null);
+const times = (n) => (n > 1 ? ` ×${n}` : '');
+const rxName = (e) => [e.projection, e.anatomy].filter(Boolean).join(' · ') || e.protocol || `#${e.no}`;
+function groupBy(events, keyOf) {
+  const by = new Map();
+  for (const e of events) {
+    const k = keyOf(e);
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(e);
+  }
+  return [...by.values()];
+}
+function span(xs, d) {
+  if (!xs.length) return '—';
+  const lo = Math.min(...xs);
+  const hi = Math.max(...xs);
+  return lo === hi ? num(lo, d) : `${num(lo, d)}…${num(hi, d)}`;
+}
+const EVB = {
+  CT: () => ({
+    aria: t('overview.events'), head: [t('overview.event'), t('overview.dlp'), t('overview.ctdivol')],
+    rows: (ev) => ev.filter((e) => e.agent === undefined && (e.dlp != null || e.ctdivol != null)).map((e) => ({
+      name: e.protocol || (e.localizer ? 'Topogram' : e.type) || `#${e.no}`, value: e.dlp, alt: e.localizer,
+      ref: e.localizer ? null : e.drl?.dlp, title: `${num(e.dlp, 1)} mGy·cm`,
+      right: e.ctdivol != null ? num(e.ctdivol, 2) : '—' })),
+  }),
+  DX: () => ({
+    aria: t('preview.exposures'), head: [t('preview.projection'), `DAP ${dapUnit()}`, 'DI'],
+    rows: (ev) => groupBy(ev.filter((e) => e.dap_gycm2 != null || e.deviation_index != null),
+      (e) => rxName(e).toLowerCase()).map((g) => {
+      const v = sumOf(g, 'dap_gycm2');
+      return { name: `${rxName(g[0])}${times(g.length)}`, value: v, ref: g[0].drl?.dap, code: g[0].drl?.code,
+        title: `${dap(v)} ${dapUnit()}${g.length > 1 ? ` (${g.length} exposures)` : ''}`,
+        right: span(g.map((e) => e.deviation_index).filter((x) => x != null), 1) };
+    }),
+  }),
+  RF: () => ({
+    aria: t('preview.runs'), head: [t('preview.protocol'), `DAP ${dapUnit()}`, 'Ka,r mGy'],
+    rows: (ev) => groupBy(ev, (e) => `${e.type === 'fluoro' ? 'f' : 'a'}|${e.protocol || ''}|${e.plane || ''}`).map((g) => {
+      const e = g[0];
+      const fl = e.type === 'fluoro';
+      const v = sumOf(g, 'dap_gycm2');
+      const k = sumOf(g, 'kar_mgy');
+      const secs = sumOf(g, 'duration_s');
+      return { name: `${e.protocol || (fl ? 'Fluoro' : 'Acquisition')}${e.plane === 'B' ? ' (B)' : ''}${times(g.length)}`,
+        value: v, alt: !fl,
+        title: `${fl ? 'fluoro' : 'acquisition'} · ${g.length} event${g.length > 1 ? 's' : ''} · ${dap(v)} ${dapUnit()}${secs ? ` · ${mmss(secs)}` : ''}`,
+        right: k != null ? num(k, k < 10 ? 2 : 1) : '—' };
+    }),
+  }),
+  MG: () => ({
+    aria: t('preview.views'), head: [t('preview.view'), 'AGD mGy', 'mm'],
+    rows: (ev) => ev.filter((e) => e.agd_mgy != null).map((e) => ({
+      name: [e.laterality, e.view].filter(Boolean).join(' ') || `#${e.no}`, value: e.agd_mgy,
+      title: [`AGD ${num(e.agd_mgy, 2)} mGy`, e.kvp != null ? `${num(e.kvp)} kV` : null,
+        [e.target, e.filter].filter(Boolean).join('/') || null].filter(Boolean).join(' · '),
+      right: e.thickness_mm != null ? num(e.thickness_mm) : '—' })),
+  }),
+  NM: () => ({
+    aria: t('preview.admins'), head: [t('preview.agent'), 'MBq', t('preview.nuclide')],
+    rows: (ev) => ev.filter((e) => e.agent !== undefined && e.activity_mbq != null).map((e) => ({
+      name: e.agent || `#${e.no}`, value: e.activity_mbq, alt: !!e.same_administration_as,
+      title: `${num(e.activity_mbq, 1)} MBq${e.route ? ` · ${e.route}` : ''}${e.same_administration_as ? ' · counted on an earlier study' : ''}`,
+      right: (e.nuclide || '—').replace(/\^(\d+)\^(\S+)/, '$2-$1') })),  // DICOM "^18^Fluorine" → "Fluorine-18"
+  }),
+};
+EVB.XA = EVB.RF;
+EVB.PT = EVB.NM;
+
 const eventCache = new Map();
-function ctEvents(s) {
+function eventBars(s) {
+  const layout = EVB[s.group];
+  if (!layout || !(s.n_events > 0)) return null;
+  if (isSample && s.accession !== 'A2026112100123') return null;  // sample mode carries one study's events
+  const cfg = layout();
   const ref = s.id ?? s.accession;
-  const grid = h('div', { class: 'evb', role: 'table', 'aria-label': t('overview.events') },
+  const grid = h('div', { class: 'evb', role: 'table', 'aria-label': cfg.aria },
     loading(t('state.loading'), { cls: 'span-all' }));
   if (!eventCache.has(ref)) eventCache.set(ref, study(ref).then((d) => d.events || []));
   eventCache.get(ref).then((events) => {
-    const rows = events.filter((e) => e.dlp != null || e.ctdivol != null);
-    const total = rows.reduce((a, e) => a + (e.dlp || 0), 0);
-    const head = (k, right) => h('span', { class: 'evb-h', role: 'columnheader', style: right ? { 'text-align': 'right' } : {} }, t(k));
-    grid.replaceChildren(head('overview.event'), head('overview.dlp'), head('overview.ctdivol', true));
+    let rows = cfg.rows(events);
+    const total = rows.reduce((a, r) => a + (r.value || 0), 0);
+    const head = (text, right) => h('span', { class: 'evb-h', role: 'columnheader', style: right ? { 'text-align': 'right' } : {} }, text);
+    grid.replaceChildren(head(cfg.head[0]), head(cfg.head[1]), head(cfg.head[2], true));
     if (!rows.length) {
       grid.append(h('span', { class: 'muted', style: { 'grid-column': '1 / -1' } }, t('state.empty')));
       return;
     }
-    for (const e of rows) {
-      const name = e.protocol || (e.localizer ? 'Topogram' : e.type) || `#${e.no}`;
-      const pct = total > 0 && e.dlp ? Math.max(1, (100 * e.dlp) / total) : 0;
+    const more = rows.length - EVB_MAX;
+    if (more > 0) {  // the largest rows, kept in the study's order
+      const keep = new Set([...rows].sort((a, b) => (b.value || 0) - (a.value || 0)).slice(0, EVB_MAX));
+      rows = rows.filter((r) => keep.has(r));
+    }
+    for (const r of rows) {
+      const pct = total > 0 && r.value ? Math.max(1, (100 * r.value) / total) : 0;
+      const q = r.ref && r.value != null ? r.value / r.ref : null;
+      const tint = q == null ? '' : q > 1.5 ? 'alert' : q > 1 ? 'warn' : '';
+      const drlNote = q == null ? '' : ` · ${Math.round(q * 100)}% of DRL${r.code ? ` ${r.code}` : ''}`;
       grid.append(
-        h('span', { class: 'evb-n', title: name, role: 'cell' }, name),
-        h('i', { class: e.localizer ? 'loc' : '', style: { width: `${pct}%` }, role: 'cell',
-                 title: e.dlp != null ? `${num(e.dlp, 1)} mGy·cm` : '—' }),
-        h('span', { class: 'mono', role: 'cell', style: { 'text-align': 'right' } },
-          e.ctdivol != null ? num(e.ctdivol, 2) : '—'));
+        h('span', { class: 'evb-n', title: r.name, role: 'cell' }, r.name),
+        h('i', { class: [r.alt ? 'alt' : '', tint].filter(Boolean).join(' '), style: { width: `${pct}%` }, role: 'cell',
+                 title: r.value != null ? `${r.title}${drlNote}` : '—' }),
+        h('span', { class: 'mono', role: 'cell', style: { 'text-align': 'right' } }, r.right));
+    }
+    if (more > 0) {
+      grid.append(h('a', { class: 'muted', href: studyHref(s), style: { 'grid-column': '1 / -1' } },
+        t('preview.more').replace('{n}', num(more))));
     }
   }).catch(() => {
     eventCache.delete(ref);

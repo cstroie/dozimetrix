@@ -171,12 +171,16 @@ table.grid.svc-table { width: 100%; min-width: 0; table-layout: auto; }
 .res:hover { border-color: var(--accent); }
 .res .d { grid-column: 2 / 4; color: var(--muted); }
 
-/* CT series (events) panel: event · DLP bar (share of the study's DLP) · CTDIvol */
-.evb { display: grid; grid-template-columns: minmax(0, 9em) 1fr 4.5em; gap: 4px 8px; padding: 8px 12px 12px; font-size: 12px; align-items: center; }
+/* study events panel (preview): name · dose bar (share of the study's total) · second quantity.
+   alt: CT localizer, RF/XA acquisition (fluoro is the default colour), repeated administration;
+   warn/alert: over the DRL (≤ 1.5× / above) */
+.evb { display: grid; grid-template-columns: minmax(0, 9em) 1fr minmax(4.5em, max-content); gap: 4px 8px; padding: 8px 12px 12px; font-size: 12px; align-items: center; }
 .evb-h { font-size: 11px; color: var(--muted); text-transform: uppercase; }
 .evb-n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .evb i { display: block; height: 10px; background: var(--d1); border-radius: 1px; }
-.evb i.loc { background: var(--d2); }
+.evb i.alt { background: var(--d2); }
+.evb i.warn { background: var(--warn); }
+.evb i.alert { background: var(--alert); }
 
 /* ---------- studies: split view ---------- */
 .split { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
