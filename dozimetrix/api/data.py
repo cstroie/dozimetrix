@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
+
 import datetime as dt
 from collections import Counter, defaultdict
 
@@ -499,6 +501,17 @@ def _with_references(session: Session, s: Study, events: list, rows: list[dict])
             .join(Code, Code.id == Classification.code_id).join(CodeSystem)
             .where(Classification.event_id.in_(ids or [-1]))):
         own.setdefault(eid, {})[system] = code
+    # every code of the event, for the hidden code columns: its own (radiography: per exposure;
+    # a CT series of another region), else the study's
+    study_level: dict[str, list[str]] = defaultdict(list)
+    for system, code in session.execute(
+            select(CodeSystem.key, Code.code).join(Code, Code.system_id == CodeSystem.id)
+            .join(Classification, Classification.code_id == Code.id)
+            .where(Classification.study_id == s.id, Classification.event_id.is_(None))
+            .order_by(Code.code)):
+        study_level[system].append(code)
+    for e, r in zip(events, rows, strict=True):
+        r["codes"] = ({k: [v] for k, v in own[e.id].items()} if e.id in own else dict(study_level))
     if s.modality == "CT":
         ref = CTReference(session)
         study_codes = ref.study_codes([s.id]).get(s.id, {})

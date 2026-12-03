@@ -12,6 +12,7 @@ import { num, smart, dap, dapUnit, clock, DAP_UNITS } from '../core/format.js';
 import { studyActions } from '../components/study-actions.js';
 import { studyHref, setGlandularity, isSample } from '../core/api.js';
 import { studyNav } from '../core/study-nav.js';
+import { prefs } from '../core/prefs.js';
 import '../components/dx-chart.js';
 import { baseOption } from '../components/dx-chart.js';
 
@@ -290,6 +291,27 @@ function drlPanel(kind, events, grid, unitOf) {
     h('div', { class: 'panel-body' }, chart));
 }
 
+// The codes of each event, one column per coding (hidden by default: for checking the mapping).
+// Nomenclator also covers the CT native/contrast list; a study-level code applies to every row.
+const CODE_COLS = [['code_nom', 'Nomenclator', (k) => k.startsWith('ro-nom-')], ['code_insp', 'INSP 1255', (k) => k.startsWith('ro-insp-1255')],
+  ['code_nrd', 'NRD 838', (k) => k === 'ro-drl-ms838-2025'], ['code_rp185', 'RP 185', (k) => k === 'ec-rp185']];
+const codeColumns = () => CODE_COLS.map(([key, label, pick]) => ({ key, label, hidden: true, sortable: false,
+  render: (e) => h('span', { class: 'mono' }, Object.entries(e.codes || {}).filter(([k]) => pick(k)).flatMap(([, v]) => v).join(' · ')) }));
+// A column marked hidden starts hidden the first time the grid meets it, without touching the
+// columns the user has already shown or hidden.
+function seedHidden(storageKey, cols) {
+  const seen = new Set(prefs.get(`${storageKey}.seen`) || []);
+  const hidden = new Set(prefs.get(`${storageKey}.hidden`) || []);
+  for (const c of cols) {
+    if (seen.has(c.key)) continue;
+    seen.add(c.key);
+    if (c.hidden) hidden.add(c.key);
+  }
+  prefs.set(`${storageKey}.seen`, [...seen]);
+  prefs.set(`${storageKey}.hidden`, [...hidden]);
+  return cols;
+}
+
 function ctColumns() {
   return [
     { key: 'no', label: '#', align: 'right', width: '40px' },
@@ -306,6 +328,7 @@ function ctColumns() {
     { key: 'exam', label: 'DRL exam', render: (e) => e.exam || '' },
     { key: 'drl_dlp', label: 'DLP / DRL', align: 'right', render: (e) => (e.drl ? ratioTag(e.dlp, e.drl.dlp) : '') },
     { key: 'drl_ctdi', label: 'CTDIvol / DRL', align: 'right', render: (e) => (e.drl ? ratioTag(e.ctdivol, e.drl.ctdivol) : '') },
+    ...codeColumns(),
   ];
 }
 
@@ -324,6 +347,7 @@ function rxColumns() {
     { key: 'sid_cm', label: 'SID', unit: 'cm', align: 'right' },
     { key: 'exam', label: 'Exam', render: (e) => e.exam || '' },
     { key: 'drl', label: 'DAP / DRL', align: 'right', render: (e) => (e.drl?.dap ? h('span', { title: `${e.drl.code}: DRL ${dap(e.drl.dap)} ${dapUnit()} per projection (retakes add up)` }, ratioTag(e.dap_gycm2, e.drl.dap, diOf(e))) : '') },
+    ...codeColumns(),
   ];
 }
 
@@ -354,6 +378,7 @@ function mgColumns() {
     { key: 'force_n', label: 'Force', unit: 'N', align: 'right' },
     { key: 'esd_mgy', label: 'ESD', unit: 'mGy', align: 'right', render: (e) => (e.esd_mgy == null ? '' : num(e.esd_mgy, 2)) },
     { key: 'agd_mgy', label: 'AGD', unit: 'mGy', align: 'right', render: (e) => (e.agd_mgy == null ? '' : h('strong', {}, num(e.agd_mgy, 2))) },
+    ...codeColumns(),
   ];
 }
 
@@ -370,6 +395,7 @@ function nmColumns() {
       ? h('span', { class: 'muted', title: 'No coefficient entered for this nuclide and radiopharmaceutical (dozimetrix effective-dose set)' }, '—')
       : h('span', { title: `${e.e_coefficient} mSv/MBq × ${num(e.activity_mbq, 0)} MBq` }, num(e.e_msv, 2))) },
     { key: 'same_administration_as', label: 'Counted', render: (e) => (e.same_administration_as ? h('a', { href: studyHref({ id: e.same_administration_as }) }, 'on an earlier study') : 'here') },
+    ...codeColumns(),
   ];
 }
 
@@ -454,7 +480,7 @@ export function renderStudy(page, s, { revealButton, ackAlert }) {
   let adminGrid = null;
   if (kind === 'ct' && admins.length) {
     adminGrid = h('dx-data-grid', { class: 'study-events', label: 'Administrations', noun: 'administrations', 'storage-key': 'grid.nm-admin' });
-    adminGrid.columns = nmColumns();
+    adminGrid.columns = seedHidden('grid.nm-admin', nmColumns());
     adminGrid.rowId = (e) => e.no;
     adminGrid.setState({ sort: 'no', dir: 'asc', page: 1, size: 500 });
     adminGrid.fetcher = async () => ({ total: admins.length, rows: admins });
@@ -462,7 +488,7 @@ export function renderStudy(page, s, { revealButton, ackAlert }) {
   const shown = kind === 'ct' ? ev.filter((e) => e.agent === undefined) : ev;
   const grid = h('dx-data-grid', { class: 'study-events', label: KIND[0], noun: KIND[1], 'storage-key': KIND[2] },
     h('button', { slot: 'actions', class: 'btn', type: 'button', onclick: () => exportRows(s, kind) }, 'CSV'));
-  grid.columns = KIND[3]();
+  grid.columns = seedHidden(KIND[2], KIND[3]());
   grid.rowId = (e) => e.no;
   grid.setState({ sort: 'no', dir: 'asc', page: 1, size: 500 });
   grid.fetcher = async ({ sort, dir }) => {
