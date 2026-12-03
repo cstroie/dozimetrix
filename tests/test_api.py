@@ -1580,3 +1580,27 @@ def test_code_filters_parse_and_run(client):
     assert all(t.error is None for t in parse("exam:RG-TH insp:T1 nrd:RX-* -rp185:CT-HEAD"))
     login(client, "viewer", "viewer-pass-1")
     assert client.get("/api/studies", params={"q": "exam:RG-*,CT-CR -insp:T1"}).status_code == 200
+
+
+def test_indication_registry_and_audit(client):
+    login(client, "viewer", "viewer-pass-1")
+    reg = client.get("/api/indications/registry")
+    assert reg.status_code == 200
+    rows = reg.json()
+    assert rows and {"code", "meaning", "chapter", "by_status", "used", "suggested"} <= rows[0].keys()
+    assert client.get("/api/indications/audit").status_code == 403  # admin only, like Indications
+    login(client, "boss", "boss-pass-123")
+    items = client.get("/api/indications/audit").json()
+    assert isinstance(items, list)
+    for it in items:
+        assert {"text", "code", "studies", "by_status", "sources", "other_codes", "age_pair"} <= it.keys()
+    for page in ("/indication-codes.html", "/indication-audit.html"):
+        assert client.get(page).status_code == 200
+
+
+def test_age_pair():
+    from dozimetrix.indications import _age_pair
+
+    assert _age_pair("PED-TUS", {"PED-TUS", "RSP-TUS"}) and _age_pair("RSP-TUS", {"PED-TUS", "RSP-TUS"})
+    assert not _age_pair("RSP-TUS", {"RSP-TUS"})
+    assert not _age_pair("NEU-CFA", {"NEU-CFA", "NEU-AVC"})

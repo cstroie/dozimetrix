@@ -68,7 +68,8 @@ PAGES = {"": "index.html", "index.html": "index.html", "studies.html": "studies.
          "analysis.html": "analysis.html", "followups.html": "followups.html",
          "incidents.html": "incidents.html", "qa.html": "qa.html",
          "digests.html": "digests.html", "kfactors.html": "kfactors.html",
-         "regulations.html": "regulations.html", "mapping-audit.html": "mapping-audit.html"}
+         "regulations.html": "regulations.html", "mapping-audit.html": "mapping-audit.html",
+         "indication-codes.html": "indication-codes.html", "indication-audit.html": "indication-audit.html"}
 OLD_PAGES = {"dicom.html": "integration.html"}
 
 

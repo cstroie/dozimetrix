@@ -329,3 +329,74 @@ def of_study(session: Session, study_id: int) -> dict | None:
 def summary(session: Session) -> dict:
     return dict(session.execute(select(StudyIndication.status, func.count())
                                 .group_by(StudyIndication.status)).all())
+
+
+# ------------------------------------------------------------------ registry and audit
+
+STATUSES = ("auto", "confirmed", "manual", "suggested")
+
+
+def registry(session: Session) -> list[dict]:
+    """Every indication code, in the list's order, with how many studies have it per status
+    (statistics count auto, confirmed and manual; suggested is shown, not used)."""
+    counts: dict[int, Counter] = {}
+    for cid, status, n in session.execute(
+            select(StudyIndication.code_id, StudyIndication.status, func.count())
+            .group_by(StudyIndication.code_id, StudyIndication.status)):
+        counts.setdefault(cid, Counter())[status] = n
+    out = []
+    for c in session.scalars(select(Code).join(CodeSystem).where(CodeSystem.key == SYSTEM)
+                             .order_by(Code.sort_order, Code.code)):
+        by = counts.get(c.id, Counter())
+        out.append({"code": c.code, "meaning": c.meaning, "chapter": c.chapter,
+                    "by_status": {s: by[s] for s in STATUSES if by[s]},
+                    "used": sum(by[s] for s in USED), "suggested": by["suggested"]})
+    return out
+
+
+def audit(session: Session, limit: int = 1000) -> list[dict]:
+    """Every text that got an indication code, the most frequent first: the code, the studies
+    per status, where the text came from, the match score, and the other codes the same text
+    went to (a child and an adult can get different codes for one text: PED-… wins for
+    children; otherwise the place to look first)."""
+    rows = session.execute(
+        select(StudyIndication.matched_text, Code.code, Code.meaning, StudyIndication.status,
+               StudyIndication.source, func.count(), func.min(StudyIndication.score),
+               func.avg(StudyIndication.score))
+        .join(Code, Code.id == StudyIndication.code_id)
+        .group_by(StudyIndication.matched_text, Code.code, Code.meaning,
+                  StudyIndication.status, StudyIndication.source))
+    merged: dict[tuple[str, str], dict] = {}
+    for text, code, meaning, status, source, n, lo, mean in rows:
+        it = merged.setdefault((text or "", code), {
+            "text": text, "code": code, "meaning": meaning, "studies": 0, "by_status": Counter(),
+            "sources": Counter(), "score_min": None, "_sum": 0.0, "_n": 0})
+        it["studies"] += n
+        it["by_status"][status] += n
+        it["sources"][source or "?"] += n
+        if lo is not None:
+            it["score_min"] = lo if it["score_min"] is None else min(it["score_min"], lo)
+            it["_sum"] += float(mean) * n
+            it["_n"] += n
+    per_text: dict[str, set] = {}
+    for text, code in merged:
+        per_text.setdefault(text, set()).add(code)
+    items = sorted(merged.values(), key=lambda x: -x["studies"])[:limit]
+    return [{"text": (it["text"] or "").strip() or None, "code": it["code"], "meaning": it["meaning"],
+             "studies": it["studies"], "by_status": dict(it["by_status"]),
+             "sources": dict(it["sources"]),
+             "score_min": None if it["score_min"] is None else round(float(it["score_min"]), 2),
+             "score_mean": round(it["_sum"] / it["_n"], 2) if it["_n"] else None,
+             "other_codes": sorted(per_text[it["text"] or ""] - {it["code"]}),
+             "age_pair": _age_pair(it["code"], per_text[it["text"] or ""])}
+            for it in items]
+
+
+def _age_pair(code: str, codes: set[str]) -> bool:
+    """The other codes of a text differ only as the child (PED-…) and adult versions: expected,
+    the patient's age picks one."""
+    others = codes - {code}
+    if not others:
+        return False
+    ped = [c for c in codes if c.startswith("PED-")]
+    return 0 < len(ped) < len(codes) and len(ped) == 1

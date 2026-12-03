@@ -176,6 +176,20 @@ def register(app, h) -> dict:
 
         return indications.review(session, min(max(limit, 1), 1000))
 
+    @app.get("/api/indications/registry")
+    def indications_registry(user: User = Depends(current_user), session: Session = Depends(db)):
+        """Every indication code with its studies per status (Indication codes page)."""
+        from ... import indications
+
+        return indications.registry(session)
+
+    @app.get("/api/indications/audit")
+    def indications_audit(user: User = Depends(admin_user), session: Session = Depends(db)):
+        """Every text that got an indication code (Indication audit page)."""
+        from ... import indications
+
+        return indications.audit(session)
+
     @app.put("/api/indications/mappings")
     def indications_decide(body: IndicationMapIn, request: Request,
                            user: User = Depends(admin_user), session: Session = Depends(db)):
@@ -368,7 +382,9 @@ def register(app, h) -> dict:
         "group_rows": group_rows,
         "identify": identify,
         "import_sizes": import_sizes,
+        "indications_audit": indications_audit,
         "indications_decide": indications_decide,
+        "indications_registry": indications_registry,
         "indications_review": indications_review,
         "quality_report": quality_report,
         "size_bands": size_bands,

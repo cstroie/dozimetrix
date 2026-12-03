@@ -349,6 +349,17 @@ export const setGlandularity = (id, percent) => send('PUT', `/api/studies/${id}/
 /** PUT /api/studies/{id}/indication {code|null} (admin); PUT /api/indications/mappings. */
 export const setStudyIndication = (id, code) => send('PUT', `/api/studies/${id}/indication`, { code });
 export const decideIndication = (text, code) => send('PUT', '/api/indications/mappings', { text, code });
+/** GET /api/indications/registry → [{ code, meaning, chapter, by_status, used, suggested }] */
+export function indicationRegistry() {
+  return isSample ? serverOnly('Indication codes') : remote('/api/indications/registry');
+}
+
+/** GET /api/indications/audit (admin) → [{ text, code, meaning, studies, by_status, sources,
+ *  score_min, score_mean, other_codes[], age_pair }] */
+export function indicationAudit() {
+  return isSample ? serverOnly('Indication audit') : remote('/api/indications/audit');
+}
+
 export function indicationReview() {
   return isSample ? serverOnly('Indications') : remote('/api/indications/review');
 }
