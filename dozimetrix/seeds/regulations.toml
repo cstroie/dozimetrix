@@ -178,3 +178,39 @@ article = "sections 2-3"
 what = "Local DRLs: medians per facility and room against the national value"
 page = "local-drl.html"
 page_label = "Local DRLs"
+
+[[document]]
+key = "dozimetrix-nomenclatures"
+short = "Dozimetrix nomenclatures"
+title = "Nomenclatoare de investigații și indicații radioimagistice (propunere)"
+title_en = "Nomenclatures of imaging examinations and referral indications (proposal)"
+issuer = "Costin Stroie (MIT licence)"
+published = "CT v1.2, conventional radiology v1.3, indications v1.0; bundled in seeds/codes/ro-nom-*.csv"
+status = "Proposal"
+role = "Classification"
+scope = """Not a regulation: proposed national lists that every exam is classified into first. The \
+crosswalk (seeds/crosswalk.csv) maps them to the codes the regulations ask for: the INSP codes of \
+the OMS 1255/2016 reports and the DRL codes of OMS 838/2025 and RP 185."""
+summary = [
+  "CT: one code per anatomical region and scan extent, for DLP reporting; a companion list says native, contrast or multiphase.",
+  "Conventional radiology: one code per region for radiography and fluoroscopy, for DAP reporting; a companion list gives the projection (AP/PA, LL, oblique).",
+  "Indications: the referral reasons, mainly from the SRIM imaging referral guideline (2nd ed., 2019).",
+  "References: EC RP 109, RP 180, RP 185, ICRP 135 and Directive 2013/59/Euratom.",
+  "A code here leads to one or more regulatory codes; the projection can decide which (e.g. AP/PA and LL map to different DRLs).",
+]
+systems = ["ro-nom-ct", "ro-nom-ct-contrast", "ro-nom-rx", "ro-nom-rx-projection", "ro-nom-indications"]
+# Show which list each exam family's protocols are mapped to (read from classify.NOMENCLATOR):
+# interventional, mammography and nuclear medicine map straight to the INSP lists.
+classification = true
+
+[[document.obligation]]
+article = "OMS 1255/2016 annex 1"
+what = "Classify each exam (procedure, region, projection or native/contrast) so it reaches the right report code"
+page = "review.html"
+page_label = "Protocol mappings"
+
+[[document.obligation]]
+article = "OMS 1255/2016 annex 1"
+what = "Record the clinical indication of each exam"
+page = "indications.html"
+page_label = "Indications"

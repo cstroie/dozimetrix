@@ -1554,3 +1554,8 @@ def test_regulations_endpoints(client):
     assert any(c["from"] for c in codes)
     assert client.get("/api/regulations/codes/nope").status_code == 404
     assert client.get("/regulations.html").status_code == 200
+    nom = client.get("/api/regulations/codes/ro-nom-rx").json()
+    assert any(c["to"] for c in nom) and not any(c["from"] for c in nom)
+    assert docs[-1]["key"] == "dozimetrix-nomenclatures" and docs[-1]["status"] == "Proposal"
+    fams = {c["family"]: c["system"] for c in docs[-1]["classification"]}
+    assert fams["ct"] == "ro-nom-ct" and fams["xa"] == "ro-insp-1255-xa"

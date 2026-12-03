@@ -38,7 +38,8 @@ function codeList(sys) {
         sys.source ? h('p', { class: 'muted small' }, sys.source) : '',
         dataTable([{ key: 'code', label: 'Code' }, { key: 'meaning', label: 'Meaning' },
           { key: 'chapter', label: 'Chapter' }, { key: 'modality', label: 'Mod.' },
-          { get: (r) => r.from.join(', '), label: 'From nomenclator codes' }], rows));
+          ...(rows.some((r) => r.from.length) ? [{ get: (r) => r.from.join(', '), label: 'From nomenclator codes' }] : []),
+          ...(rows.some((r) => r.to.length) ? [{ get: (r) => r.to.join('; '), label: 'Leads to' }] : [])], rows));
     } catch (e) { clear(host).append(h('p', { class: 'error' }, e.message)); }
   });
   return det;
@@ -67,7 +68,9 @@ function tableModel(t) {
 
 function documentView(d) {
   const blocks = [
-    pageHead(d.short, { sub: d.title_en || d.title }, tag(d.status, tone(d.status))),
+    // One line: the status tag stays beside the title (top), pushed to the right margin.
+    pageHead(d.short, { sub: d.title_en || d.title, style: { 'flex-wrap': 'nowrap', 'align-items': 'flex-start' } },
+      h('span', { style: { 'margin-left': 'auto', 'flex-shrink': '0', 'padding-top': '4px' } }, tag(d.status, tone(d.status)))),
     dl([['Title', d.title], ['Issuer', d.issuer], ['Published', d.published], ['In force since', d.in_force], ['Role', d.role]]),
     section('Scope', {}, h('p', {}, d.scope)),
     section('What it says', {}, list(d.summary || [])),
@@ -79,6 +82,11 @@ function documentView(d) {
       { key: 'article', label: 'Article' }, { key: 'what', label: 'Obligation' }, { key: 'deadline', label: 'Deadline' },
       { get: (o) => (o.page ? h('a', { href: o.page }, o.page_label || o.page) : tag('not covered', 'warn')), label: 'In dozimetrix' }],
     d.obligations)));
+  }
+  if (d.classification?.length) {
+    blocks.push(section('Exam codes: what protocols are mapped to', { sub: 'Per exam family, the list offered on Protocol mappings.' }, dataTable([
+      { key: 'label', label: 'Exam family' }, { get: (c) => c.modalities.join(', '), label: 'Modalities' },
+      { get: (c) => codeList({ key: c.system, name: c.name, codes: c.codes }), label: 'Exam codes' }], d.classification)));
   }
   if (d.systems.length) blocks.push(section('Code lists', {}, ...d.systems.map(codeList)));
   if (d.schemes.length) {

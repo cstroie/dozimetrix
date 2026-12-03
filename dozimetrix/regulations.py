@@ -63,6 +63,22 @@ def _table_model(spec) -> dict:
     return out
 
 
+FAMILY_LABEL = {"rx": "Radiography", "rf": "Fluoroscopy", "ct": "CT", "xa": "Interventional",
+                "mg": "Mammography", "nm": "Nuclear medicine", "nmh": "Hybrid (PET-CT, SPECT-CT)"}
+
+
+def _classification(systems: dict) -> list[dict]:
+    """Per exam family, the code list its protocols are mapped to (classify.NOMENCLATOR, the one
+    the Protocol mappings page offers), with the modalities it covers."""
+    from . import classify
+
+    return [{"family": fam, "label": FAMILY_LABEL.get(fam, fam),
+             "modalities": classify.FAMILY_MODALITIES.get(fam, []),
+             "system": key, "name": systems[key]["name"] if key in systems else key,
+             "codes": len(_csv(SEEDS / "codes" / f"{key}.csv"))}
+            for fam, key in classify.NOMENCLATOR.items()]
+
+
 @lru_cache(maxsize=1)
 def documents() -> list[dict]:
     from .specs import loader
@@ -73,7 +89,7 @@ def documents() -> list[dict]:
     specs = loader.discover(None).specs
     out = []
     for d in _toml("regulations.toml")["document"]:
-        doc = {k: v for k, v in d.items() if k not in ("systems", "schemes", "reference_sets", "specs", "obligation")}
+        doc = {k: v for k, v in d.items() if k not in ("systems", "schemes", "reference_sets", "specs", "obligation", "classification")}
         doc["obligations"] = d.get("obligation", [])
         doc["systems"] = [{"key": k, "name": systems[k]["name"], "source": systems[k].get("source"),
                            "codes": len(_csv(SEEDS / "codes" / f"{k}.csv"))}
@@ -86,20 +102,27 @@ def documents() -> list[dict]:
                                   "values": len(_csv(SEEDS / "drl" / f"{k}.csv"))}
                                  for k in d.get("reference_sets", []) if k in sets]
         doc["tables"] = [_table_model(specs[k]) for k in d.get("specs", []) if k in specs]
+        if d.get("classification"):
+            doc["classification"] = _classification(systems)
         out.append(doc)
     return out
 
 
 @lru_cache(maxsize=32)
 def codes(system: str) -> list[dict] | None:
-    """One code list, each code with the nomenclator codes (and projections) that lead to it."""
+    """One code list, each code with the codes (and projections) that lead to it in the crosswalk
+    ("from") and those it leads to ("to", as "system: code")."""
     if system not in {s["key"] for s in _toml("systems.toml")["system"]}:
         return None
     sources: dict[str, list[str]] = defaultdict(list)
+    targets: dict[str, list[str]] = defaultdict(list)
     for r in _csv(SEEDS / "crosswalk.csv"):
+        views = "" if r["views"] in ("", "*") else f" ({r['views'].replace('|', '/')})"
         if r["to_system"] == system:
-            views = "" if r["views"] in ("", "*") else f" ({r['views'].replace('|', '/')})"
             sources[r["to_code"]].append(r["from_code"] + views)
+        if r["from_system"] == system:
+            targets[r["from_code"]].append(f"{r['to_system']}: {r['to_code']}{views}")
     return [{"code": r["code"], "meaning": r["meaning"], "chapter": r["chapter"] or None,
-             "modality": r["modality"] or None, "from": sources.get(r["code"], [])}
+             "modality": r["modality"] or None, "from": sources.get(r["code"], []),
+             "to": targets.get(r["code"], [])}
             for r in _csv(SEEDS / "codes" / f"{system}.csv")]
