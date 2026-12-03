@@ -1538,3 +1538,19 @@ def test_devices_page_is_cached(client):
     first = client.get("/api/devices").json()
     hits = rc.hits
     assert client.get("/api/devices").json() == first and rc.hits == hits + 1
+
+
+def test_regulations_endpoints(client):
+    login(client, "viewer", "viewer-pass-1")
+    docs = client.get("/api/regulations").json()
+    keys = [d["key"] for d in docs]
+    assert keys[0] == "ro-oms-1255-2016" and "ro-oms-1245-2021" in keys
+    d = docs[0]
+    assert d["obligations"] and d["systems"] and d["schemes"] and d["tables"]
+    assert all(o["page"] for o in d["obligations"])
+    assert {t["id"] for t in d["tables"]} == {"ro-insp-1255-quarterly", "ro-insp-1255-art12"}
+    codes = client.get("/api/regulations/codes/ro-insp-1255-rx").json()
+    assert codes and {"code", "meaning", "from"} <= codes[0].keys()
+    assert any(c["from"] for c in codes)
+    assert client.get("/api/regulations/codes/nope").status_code == 404
+    assert client.get("/regulations.html").status_code == 200

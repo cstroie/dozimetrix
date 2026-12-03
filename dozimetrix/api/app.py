@@ -67,7 +67,8 @@ PAGES = {"": "index.html", "index.html": "index.html", "studies.html": "studies.
          "maintenance.html": "maintenance.html",
          "analysis.html": "analysis.html", "followups.html": "followups.html",
          "incidents.html": "incidents.html", "qa.html": "qa.html",
-         "digests.html": "digests.html", "kfactors.html": "kfactors.html"}
+         "digests.html": "digests.html", "kfactors.html": "kfactors.html",
+         "regulations.html": "regulations.html"}
 OLD_PAGES = {"dicom.html": "integration.html"}
 
 
@@ -688,6 +689,23 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         from .. import drl as drl_mod
 
         return drl_mod.reference_sets(session)
+
+    @app.get("/api/regulations")
+    def regulations_list(user: User = Depends(current_user)):
+        """The normative documents (Regulatory framework page); read from the bundled seeds."""
+        from .. import regulations
+
+        return regulations.documents()
+
+    @app.get("/api/regulations/codes/{system}")
+    def regulations_codes(system: str, user: User = Depends(current_user)):
+        """One bundled code list, each code with the nomenclator codes that lead to it."""
+        from .. import regulations
+
+        out = regulations.codes(system)
+        if out is None:
+            raise HTTPException(404, f"unknown code system {system!r}")
+        return out
 
     @app.get("/api/drl/sets/{key}")
     def drl_set(key: str, user: User = Depends(current_user), session: Session = Depends(db)):

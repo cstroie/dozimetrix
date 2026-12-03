@@ -398,6 +398,17 @@ export function localDrlReviewUrl(params) {
   return u.href;
 }
 
+/** GET /api/regulations → [{ key, short, title, title_en, issuer, published, status, role, scope,
+ *  summary[], responsibles[], chain, obligations[], systems[], schemes[], reference_sets[], tables[] }] */
+export function regulations() {
+  return isSample ? serverOnly('Regulatory framework') : remote('/api/regulations');
+}
+
+/** GET /api/regulations/codes/{system} → [{ code, meaning, chapter, modality, from[] }] */
+export function regulationCodes(system) {
+  return isSample ? serverOnly('Regulatory framework') : remote(`/api/regulations/codes/${encodeURIComponent(system)}`);
+}
+
 export function drlSet(key) {
   return isSample ? serverOnly('Reference levels') : remote(`/api/drl/sets/${encodeURIComponent(key)}`);
 }

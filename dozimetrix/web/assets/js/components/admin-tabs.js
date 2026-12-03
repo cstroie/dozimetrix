@@ -23,7 +23,7 @@ export const ANALYSIS_PAGES = [
 ];
 export const REGISTER_PAGES = [
   ['Follow-ups', 'followups.html'], ['Incidents', 'incidents.html'], ['QA register', 'qa.html'],
-  ['Regulatory reports', 'reports.html'],
+  ['Regulatory reports', 'reports.html'], ['Regulatory framework', 'regulations.html'],
 ];
 
 function bar(label, pages, current, adminOnly) {
