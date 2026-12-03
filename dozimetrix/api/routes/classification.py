@@ -35,6 +35,14 @@ def register(app, h) -> dict:
                                     session: Session = Depends(db)):
         return _review(lambda: review.cached_unclassified(session, family, min(max(limit, 1), review.STORE_LIMIT)))
 
+    @app.get("/api/classification/audit")
+    def classification_audit(family: str = "rx", user: User = Depends(current_user),
+                             session: Session = Depends(db)):
+        """Every local text that got an exam code (Mapping audit); stored, recounted nightly."""
+        out = _review(lambda: review.cached_audit(session, family))
+        session.commit()  # a recount is stored
+        return out
+
     @app.get("/api/classification/mappings")
     def classification_mappings(user: User = Depends(current_user),
                                 session: Session = Depends(db)):
@@ -58,6 +66,7 @@ def register(app, h) -> dict:
 
     return {
         "_review": _review,
+        "classification_audit": classification_audit,
         "classification_decide": classification_decide,
         "classification_mappings": classification_mappings,
         "classification_summary": classification_summary,

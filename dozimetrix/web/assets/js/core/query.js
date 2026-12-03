@@ -26,6 +26,10 @@ export const KEYS = {
   phantom: { label: 'phantom', kind: 'flag', hint: 'test / phantom studies; use -phantom to exclude' },
   flag: { label: 'flag', kind: 'enum', values: ['drl', 'alert', 'any'], hint: 'studies above DRL or with an alert' },
   ind: { label: 'indication', kind: 'text', hint: 'clinical indication codes, e.g. PED-TCE,TRM-TCE or TRM-* (a chapter)' },
+  exam: { label: 'exam', kind: 'text', hint: 'exam code protocols map to, e.g. RG-TH, CT-CR or RG-* (a prefix)' },
+  insp: { label: 'insp', kind: 'text', hint: 'INSP 1255 report code, e.g. T1' },
+  nrd: { label: 'nrd', kind: 'text', hint: 'national DRL exam (OMS 838/2025), e.g. RX-TORACE-PA-AP' },
+  rp185: { label: 'rp185', kind: 'text', hint: 'European DRL exam (RP 185), e.g. CT-HEAD' },
 };
 
 // Romanian aliases are accepted on input and normalised to the English key.
@@ -191,6 +195,7 @@ export function matchStudy(s, tokens, ctx) {
       case 'origin': ok = v === 'any' || (dev?.origin || 'local') === v; break;
       case 'phantom': if (!t.neg) phantomAllowed = true; ok = t.neg ? !s.test : s.test; break;
       case 'ind': ok = splitList(v).some((x) => { const c = (s.indication || '').toUpperCase(); const w = x.toUpperCase(); return w.endsWith('*') ? c.startsWith(w.slice(0, -1)) && !!c : c === w; }); break;
+      case 'exam': case 'insp': case 'nrd': case 'rp185': ok = splitList(v).some((x) => { const w = x.toUpperCase(); return (s.codes?.[t.key] || []).some((c) => (w.endsWith('*') ? c.startsWith(w.slice(0, -1)) : c === w)); }); break;
       case 'flag': ok = v === 'any' ? s.flags.length > 0 : s.flags.some((f) => (v === 'alert' ? f.level === 'alert' : v === 'drl' && f.kind === 'drl')); break;
       default: ok = true;
     }

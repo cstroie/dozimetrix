@@ -439,6 +439,12 @@ export function mappings() {
 }
 
 /** GET /api/codes/{system} → [{ code, meaning, chapter, modality }] */
+/** GET /api/classification/audit?family= → { counted_at, items: [{ texts, code, meaning, count, unit,
+ *  source: rule|person|both, other_codes[], leads_to[] }] } */
+export function mappingAudit(family) {
+  return isSample ? serverOnly('Mapping audit') : remote('/api/classification/audit', { family });
+}
+
 export function codes(system) {
   return isSample ? serverOnly('Exam mapping') : remote(`/api/codes/${encodeURIComponent(system)}`);
 }

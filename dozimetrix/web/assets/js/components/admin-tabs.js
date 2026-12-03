@@ -5,7 +5,7 @@ import { h } from '../core/dom.js';
 import { me } from '../core/api.js';
 
 export const ADMIN_PAGES = [
-  ['Devices', 'devices.html'], ['Integration', 'integration.html'], ['Protocol mappings', 'review.html'], ['Indications', 'indications.html'],
+  ['Devices', 'devices.html'], ['Integration', 'integration.html'], ['Protocol mappings', 'review.html'], ['Mapping audit', 'mapping-audit.html'], ['Indications', 'indications.html'],
   ['Local DRLs', 'local-drl.html'], ['Alerts', 'rules.html'],
   ['Report digests', 'digests.html'], ['CT coefficients', 'kfactors.html'],
   ['Users', 'users.html'], ['Audit log', 'audit.html'], ['Maintenance', 'maintenance.html'], ['Settings', 'settings.html'],

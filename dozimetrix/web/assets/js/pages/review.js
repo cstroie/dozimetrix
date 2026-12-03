@@ -6,38 +6,11 @@ import '../components/dx-shell.js';
 import { adminTabs } from '../components/admin-tabs.js';
 import { h, clear, loading, section, toast } from '../core/dom.js';
 import { num } from '../core/format.js';
-import { classificationSummary, unclassified, mappings, codes, decideMapping } from '../core/api.js';
+import { classificationSummary, unclassified, mappings, decideMapping } from '../core/api.js';
+import { FAMILIES, FIELD_LABEL, codeList, codeSelect } from '../components/exam-codes.js';
 
 const page = document.getElementById('page');
-const FAMILIES = { rx: 'Radiography', rf: 'Fluoroscopy / angiography', ct: 'CT', mg: 'Mammography', nm: 'Nuclear medicine', nmh: 'PET/CT, SPECT/CT' };
-const SYSTEM = { rx: 'ro-nom-rx', rf: 'ro-nom-rx', ct: 'ro-nom-ct', mg: 'ro-insp-1255-rx', nm: 'ro-insp-1255-nm', nmh: 'ro-insp-1255-nm-hybrid' };
-const FIELD_LABEL = { protocol: 'Protocol', anatomy: 'Anatomy', study_description: 'Study description', procedure_name: 'Procedure' };
-const codeCache = new Map();
 let family = 'rx';
-
-async function codeList(fam) {
-  const sys = SYSTEM[fam];
-  if (!codeCache.has(sys)) codeCache.set(sys, await codes(sys));
-  const all = codeCache.get(sys);
-  // radiography and fluoroscopy share one nomenclator: offer the relevant half
-  if (fam === 'rx') return all.filter((c) => c.code.startsWith('RG-'));
-  if (fam === 'rf') return all.filter((c) => c.code.startsWith('RF-'));
-  if (fam === 'mg') return all.filter((c) => c.code.startsWith('SM'));
-  return all;
-}
-
-function codeSelect(list) {
-  const groups = new Map();
-  for (const c of list) {
-    if (!groups.has(c.chapter)) groups.set(c.chapter, []);
-    groups.get(c.chapter).push(c);
-  }
-  return h('select', { class: 'input', 'aria-label': 'Exam code' },
-    h('option', { value: '' }, '— choose exam —'),
-    [...groups].map(([chapter, cs]) => h('optgroup', { label: chapter || '' },
-      cs.map((c) => h('option', { value: c.code }, `${c.code} · ${c.meaning}`)))));
-}
-
 async function render() {
   clear(page);
   page.append(adminTabs('review.html'));

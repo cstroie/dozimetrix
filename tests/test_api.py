@@ -1559,3 +1559,24 @@ def test_regulations_endpoints(client):
     assert docs[-1]["key"] == "dozimetrix-nomenclatures" and docs[-1]["status"] == "Proposal"
     fams = {c["family"]: c["system"] for c in docs[-1]["classification"]}
     assert fams["ct"] == "ro-nom-ct" and fams["xa"] == "ro-insp-1255-xa"
+
+
+def test_mapping_audit_endpoint(client):
+    login(client, "viewer", "viewer-pass-1")
+    for fam in ("rx", "ct", "rf"):
+        r = client.get("/api/classification/audit", params={"family": fam})
+        assert r.status_code == 200, fam
+        body = r.json()
+        assert "counted_at" in body and isinstance(body["items"], list)
+        for it in body["items"]:
+            assert {"texts", "code", "count", "source", "other_codes", "leads_to"} <= it.keys()
+    assert client.get("/api/classification/audit", params={"family": "zz"}).status_code == 400
+    assert client.get("/mapping-audit.html").status_code == 200
+
+
+def test_code_filters_parse_and_run(client):
+    from dozimetrix.query import parse
+
+    assert all(t.error is None for t in parse("exam:RG-TH insp:T1 nrd:RX-* -rp185:CT-HEAD"))
+    login(client, "viewer", "viewer-pass-1")
+    assert client.get("/api/studies", params={"q": "exam:RG-*,CT-CR -insp:T1"}).status_code == 200

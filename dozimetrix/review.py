@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import datetime as dt
 
-from sqlalchemy import and_, func, select
+import csv
+from collections import defaultdict
+from functools import lru_cache
+from pathlib import Path
+
+from sqlalchemy import and_, case, func, select
 from sqlalchemy.orm import Session, aliased
 
 from . import classify, settings_keys
@@ -84,6 +89,70 @@ def unclassified(session: Session, family: str, limit: int = 100) -> list[dict]:
     return items
 
 
+@lru_cache(maxsize=1)
+def _leads_to() -> dict[tuple[str, str], list[str]]:
+    """(system, code) -> the crosswalk targets, as "system: code (views)"."""
+    out: dict[tuple[str, str], list[str]] = defaultdict(list)
+    with (Path(classify.__file__).parent / "seeds" / "crosswalk.csv").open(encoding="utf-8") as fh:
+        for r in csv.DictReader(fh):
+            views = "" if r["views"] in ("", "*") else f" ({r['views'].replace('|', '/')})"
+            out[(r["from_system"], r["from_code"])].append(f"{r['to_system']}: {r['to_code']}{views}")
+    return out
+
+
+def audit(session: Session, family: str, limit: int = 500) -> list[dict]:
+    """Every local text that got an exam code, with the code, how many studies (radiography:
+    exposures) it covers and whether a rule or a person decided; the most frequent first. A text
+    that went to more than one code is marked: the place to look first (or another field
+    decided: radiography falls back to the study description, CT and fluoroscopy to the series
+    protocols, which is how a study with no description gets its code).
+
+    Radiography per exposure (protocol / anatomy), the others per study (description /
+    procedure), as on the review page."""
+    if family not in FAMILIES:
+        raise ReviewError(f"unknown family {family!r}")
+    mods = FAMILIES[family]
+    system = classify.NOMENCLATOR[family]
+    meta = {cid: (c, m) for cid, c, m in session.execute(
+        select(Code.id, Code.code, Code.meaning).join(CodeSystem, CodeSystem.id == Code.system_id)
+        .where(CodeSystem.key == system))}
+    human = func.sum(case((Classification.mapping_id.is_not(None), 1), else_=0))
+    # code ids first and local studies as a subquery: 9 s over a million exposures (joining
+    # the code table and counting distinct studies took 100 s)
+    local = _local(select(Study.id)).where(Study.modality.in_(mods))
+    if family == "rx":
+        fields = ("protocol", "anatomy")
+        a, b = Event.protocol, Event.anatomy
+        q = (select(a, b, Classification.code_id, func.count(), human).select_from(Classification)
+             .join(Event, Event.id == Classification.event_id))
+    else:
+        fields = ("study_description", "procedure_name")
+        a, b = Study.study_description, Study.procedure_name
+        q = (select(a, b, Classification.code_id, func.count(), human).select_from(Classification)
+             .join(Study, Study.id == Classification.study_id)
+             .where(Classification.event_id.is_(None)))
+    q = (q.where(Classification.code_id.in_(list(meta) or [-1]), Classification.study_id.in_(local))
+         .group_by(a, b, Classification.code_id))
+    merged: dict[tuple, dict] = {}
+    for ta, tb, cid, n, nh in session.execute(q):
+        code, meaning = meta[cid]
+        key = (classify.normalise(ta), classify.normalise(tb), code)
+        it = merged.setdefault(key, {"texts": {fields[0]: ta, fields[1]: tb}, "code": code,
+                                     "meaning": meaning, "count": 0, "human": 0})
+        it["count"] += n
+        it["human"] += int(nh or 0)
+    codes_per_text: dict[tuple, set] = defaultdict(set)
+    for (a, b, code) in merged:
+        codes_per_text[(a, b)].add(code)
+    leads = _leads_to()
+    items = sorted(merged.items(), key=lambda kv: -kv[1]["count"])[:limit]
+    return [{**it, "unit": "exposures" if family == "rx" else "studies",
+             "source": "person" if it["human"] == it["count"] else "rule" if not it["human"] else "both",
+             "other_codes": sorted(codes_per_text[(k[0], k[1])] - {it["code"]}),
+             "leads_to": leads.get((system, it["code"]), [])}
+            for k, it in items]
+
+
 def codes(session: Session, system: str) -> list[dict]:
     rows = session.execute(
         select(Code.code, Code.meaning, Code.chapter, Code.modality).join(Code.system)
@@ -114,6 +183,7 @@ def mappings(session: Session) -> list[dict]:
 
 SUMMARY_KEY = settings_keys.REVIEW_SUMMARY
 TODO_KEY = settings_keys.REVIEW_TODO_PREFIX  # + family
+AUDIT_KEY = settings_keys.REVIEW_AUDIT_PREFIX  # + family
 MAX_AGE = dt.timedelta(hours=12)
 STORE_LIMIT = 500  # the most the endpoint serves
 
@@ -149,9 +219,27 @@ def refresh_todo(session: Session, family: str) -> list[dict]:
     return items
 
 
+def refresh_audit(session: Session, family: str) -> list[dict]:
+    items = audit(session, family, STORE_LIMIT)
+    _save(session, AUDIT_KEY + family, {"at": _now().isoformat(timespec="seconds"), "items": items})
+    return items
+
+
+def cached_audit(session: Session, family: str, limit: int = STORE_LIMIT) -> dict:
+    if family not in FAMILIES:
+        raise ReviewError(f"unknown family {family!r}")
+    v = _stored(session, AUDIT_KEY + family)
+    if not v:
+        refresh_audit(session, family)
+        v = _stored(session, AUDIT_KEY + family)
+    return {"counted_at": v["at"], "items": v["items"][:limit]}
+
+
 def refresh(session: Session) -> dict:
     """Recount everything the review page shows (the nightly maintenance)."""
     refresh_summary(session)
+    for fam in FAMILIES:
+        refresh_audit(session, fam)
     return {"families": {fam: len(refresh_todo(session, fam)) for fam in FAMILIES}}
 
 
@@ -203,6 +291,10 @@ def decide(session: Session, family: str, field: str, text: str, code: str | Non
     ids = classify.studies_with_text(session, family, field, text)
     stats = classify.run(session, ids) if ids else {}
     _forget(session, family, field, text, bool(code))
+    stale = session.get(AppSetting, AUDIT_KEY + family)  # recounted on the next visit
+    if stale is not None:
+        session.delete(stale)
+        session.flush()
     return {"family": family, "field": field, "text": text, "code": code,
             "studies_reclassified": len(ids),
             "classified": stats.get("classified", 0) if stats else 0}

@@ -11,6 +11,7 @@ SETUP_DONE = "setup.done"  # setup
 SITE = "site"  # setup
 REVIEW_SUMMARY = "review.summary"  # review
 REVIEW_TODO_PREFIX = "review.todo."  # review
+REVIEW_AUDIT_PREFIX = "review.audit."  # review: the mapping audit, + family
 DEADLINES_DONE = "deadlines.done"  # deadlines
 MERGE_SUGGESTIONS_DISMISSED = "devices.merge_suggestions.dismissed"  # api.admin
 MAINTENANCE_STATUS = "maintenance.status"  # maintenance

@@ -25,6 +25,7 @@ KEYS = {
     "age": "number", "weight": "number", "acc": "text", "pid": "text", "dlp": "number",
     "ctdi": "number", "spiral": "number", "axial": "number", "loc": "number",
     "origin": "enum", "phantom": "flag", "flag": "enum", "ind": "text",
+    "exam": "text", "insp": "text", "nrd": "text", "rp185": "text",
 }
 ALIASES = {
     "aparat": "device", "vârstă": "age", "varsta": "age", "greutate": "weight", "data": "date",
@@ -190,6 +191,32 @@ def _indication(v: str) -> ColumnElement:
                         .where(StudyIndication.status.in_(USED), match))
 
 
+def _coded(systems):
+    """Studies with one of the codes (``RG-*``: a prefix) in the given code systems, on the study
+    or on one of its exposures (radiography keeps INSP and DRL codes per exposure)."""
+    def build(v: str, *_ctx) -> ColumnElement:
+        from .db.models import Classification, Code, CodeSystem
+
+        want = [x.upper() for x in split_list(v)]
+        match = or_(*[Code.code.startswith(x[:-1], autoescape=True) if x.endswith("*")
+                      else Code.code == x for x in want]) if want else false()
+        sys_match = (CodeSystem.key.in_(systems) if isinstance(systems, (list, tuple, set))
+                     else CodeSystem.key.startswith(systems, autoescape=True))
+        # the matching code ids first (a handful), then a correlated EXISTS on the study's
+        # rows: fast both ways, also negated (NOT IN over 600k rows took 13 s)
+        ids = (select(Code.id).join(CodeSystem, CodeSystem.id == Code.system_id)
+               .where(sys_match, match))
+        return exists(select(Classification.id).where(Classification.study_id == Study.id,
+                                                      Classification.code_id.in_(ids)))
+    return build
+
+
+def _exam_systems() -> list[str]:
+    from .classify import NOMENCLATOR
+
+    return sorted(set(NOMENCLATOR.values()))
+
+
 def _flagged(v: str) -> ColumnElement:
     """flag:any – the study has an alert; flag:alert – one of severity "alert"; flag:drl – one
     from a DRL rule. Acknowledged alerts count: the study was flagged."""
@@ -270,6 +297,12 @@ BUILDERS = {
     "origin": _origin,
     "ind": lambda v, *_: _indication(v),
     "flag": lambda v, *_: _flagged(v),
+    # the codes a study was classified to: the exam (what protocols map to), the INSP report
+    # code, the national and the European DRL exam
+    "exam": lambda v, *c: _coded(_exam_systems())(v, *c),
+    "insp": _coded("ro-insp-1255"),
+    "nrd": _coded(["ro-drl-ms838-2025"]),
+    "rp185": _coded(["ec-rp185"]),
 }
 
 
