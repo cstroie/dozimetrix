@@ -288,3 +288,19 @@ def test_generic_limb_ct():
     assert rules.match("ct", classify.normalise("Upper Extremities^MEMBRU_SUP (Child)")) == "CT-MBS"
     knee = classify.normalise("Lower Extremities^Knee")
     assert rules.match("ct", knee) == "CT-MIGN"  # a specific segment wins
+
+
+def test_xa_is_its_own_family(session):
+    """XA studies get only the OMS 1255 interventional code; RF ones keep their exam and DRL
+    codes, plus the interventional code when the text names one."""
+    load_all(session)
+    xa = Study(study_uid="x.1", modality="XA", study_datetime=T, source_kind="test",
+               study_description="Torace coronarografie")
+    xa.events = [Event(protocol="Coronary")]
+    rf = Study(study_uid="x.2", modality="RF", study_datetime=T, source_kind="test",
+               study_description="Gastrointestinal Sup. 15-30kg")
+    session.add_all([xa, rf])
+    session.flush()
+    classify.run(session)
+    assert _codes(session, xa.id) == {"ro-insp-1255-xa:C1"}
+    assert "ro-nom-rx:RF-ABGD" in _codes(session, rf.id)

@@ -1,7 +1,7 @@
 """Exam classification: local text -> standard exam codes, and on to DRL codes.
 
 * **Rules** (seeds/classify_rules.toml) map normalised text to a nomenclator code, per
-  family: rx = DX/CR, rf = RF/XA, ct = CT. The first matching rule wins.
+  family: rx = DX/CR, rf = RF, xa = XA, ct = CT. The first matching rule wins.
 * **Straight to national codes** where no local nomenclator exists:
   * mammography (MG): per exposure, the OMS 1255 code by side and view (bilateral /
     unilateral, CC / MLO), plus the OMS 838 DRL code (2D: per breast; tomosynthesis: per
@@ -51,10 +51,10 @@ SEEDS = Path(__file__).parent / "seeds"
 NOMENCLATOR = {"rx": "ro-nom-rx", "rf": "ro-nom-rx", "ct": "ro-nom-ct",
                "xa": "ro-insp-1255-xa", "mg": "ro-insp-1255-rx", "nm": "ro-insp-1255-nm",
                "nmh": "ro-insp-1255-nm-hybrid"}
-FAMILY = {"DX": "rx", "CR": "rx", "PX": "rx", "RF": "rf", "XA": "rf", "CT": "ct",
+FAMILY = {"DX": "rx", "CR": "rx", "PX": "rx", "RF": "rf", "XA": "xa", "CT": "ct",
           "MG": "mg", "NM": "nm", "PT": "nmh"}
 # modalities whose studies a family's human decisions apply to (NM with a CT dose is nmh)
-FAMILY_MODALITIES = {"rx": ["DX", "CR", "PX"], "rf": ["RF", "XA"], "ct": ["CT"],
+FAMILY_MODALITIES = {"rx": ["DX", "CR", "PX"], "rf": ["RF"], "xa": ["XA"], "ct": ["CT"],
                      "mg": ["MG"], "nm": ["NM"], "nmh": ["PT", "NM"]}
 STUDY_FIELDS = ("study_description", "procedure_name", "requested_procedure")
 DRL_SYSTEMS = ("ro-drl-ms838-2025", "ec-rp185")
@@ -291,7 +291,7 @@ class Classifier:
         its DRL crosswalk codes. One method per family; each returns plain rows."""
         family = effective_family(study, events)
         handler = {"mg": self._mg, "nm": self._nm, "nmh": self._nm, "rx": self._rx,
-                   "ct": self._ct, "rf": self._rf}.get(family)
+                   "ct": self._ct, "rf": self._rf, "xa": self._xa}.get(family)
         if handler is None:
             return Result()
         rows, contrast = handler(family, study, events)
@@ -388,6 +388,12 @@ class Classifier:
         if xa:
             rows.append((xa[0], xa[1], None))
         return rows, None
+
+    def _xa(self, family: str, study: dict, events: list[dict]):
+        """Angiography (XA): only the interventional procedure's national code, no exam or
+        DRL codes (the RF nomenclator and DRLs are for fluoroscopy)."""
+        hit = self._exam(family, study, events, skip_localizers=False)
+        return ([(hit[0], hit[1], None)] if hit else []), None
 
     def _mg(self, family: str, study: dict, events: list[dict]):
         """Per exposure: the OMS 1255 code (side and view) and the OMS 838 DRL code; the

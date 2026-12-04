@@ -13,8 +13,8 @@
 # Human decisions are stored in the database (code_mapping, status "confirmed") and always
 # win over these rules.
 #
-# Families: rx = DX/CR, rf = RF/XA, ct = CT.
-# xa = interventional procedures on RF/XA studies, mapped straight to the national codes
+# Families: rx = DX/CR, rf = RF, xa = XA, ct = CT.
+# xa = interventional procedures: the only codes of XA studies, and an extra code on RF ones, mapped straight to the national codes
 # of OMS 1255/2016 (sheet "Interventionala RX"): no local nomenclator exists for them.
 # Mammography (MG) is coded by side and view in classify.py, not by rules.
 # nm / nmh = nuclear medicine, straight to the OMS 1255 codes ("MN diagnostic" / "MN

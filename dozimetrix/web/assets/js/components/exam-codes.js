@@ -4,8 +4,8 @@
 import { h } from '../core/dom.js';
 import { codes } from '../core/api.js';
 
-export const FAMILIES = { rx: 'Radiography', rf: 'Fluoroscopy / angiography', ct: 'CT', mg: 'Mammography', nm: 'Nuclear medicine', nmh: 'PET/CT, SPECT/CT' };
-export const SYSTEM = { rx: 'ro-nom-rx', rf: 'ro-nom-rx', ct: 'ro-nom-ct', mg: 'ro-insp-1255-rx', nm: 'ro-insp-1255-nm', nmh: 'ro-insp-1255-nm-hybrid' };
+export const FAMILIES = { rx: 'Radiography', rf: 'Fluoroscopy', xa: 'Interventional (XA)', ct: 'CT', mg: 'Mammography', nm: 'Nuclear medicine', nmh: 'PET/CT, SPECT/CT' };
+export const SYSTEM = { rx: 'ro-nom-rx', rf: 'ro-nom-rx', xa: 'ro-insp-1255-xa', ct: 'ro-nom-ct', mg: 'ro-insp-1255-rx', nm: 'ro-insp-1255-nm', nmh: 'ro-insp-1255-nm-hybrid' };
 export const FIELD_LABEL = { protocol: 'Protocol', anatomy: 'Anatomy', study_description: 'Study description', procedure_name: 'Procedure' };
 const codeCache = new Map();
 
