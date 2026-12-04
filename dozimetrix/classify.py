@@ -165,7 +165,7 @@ class Rules:
         with path.open("rb") as fh:
             raw = tomllib.load(fh)
         fams = {f: [(r["code"], re.compile(r["match"])) for r in raw.get(f, [])]
-                for f in ("rx", "rx_last", "rf", "ct", "xa", "nm", "nmh")}
+                for f in ("rx", "rx_last", "rf", "ct", "xa", "xa_last", "nm", "nmh")}
         con = {k: re.compile(v) for k, v in raw.get("contrast", {}).items()}
         return cls(fams, con)
 
@@ -392,7 +392,9 @@ class Classifier:
     def _xa(self, family: str, study: dict, events: list[dict]):
         """Angiography (XA): only the interventional procedure's national code, no exam or
         DRL codes (the RF nomenclator and DRLs are for fluoroscopy)."""
-        hit = self._exam(family, study, events, skip_localizers=False)
+        hit = self._exam(family, study, events, skip_localizers=False) \
+            or self.last_resort(family, _study_pairs(study)
+                                + [("protocol", e.get("protocol")) for e in events])
         return ([(hit[0], hit[1], None)] if hit else []), None
 
     def _mg(self, family: str, study: dict, events: list[dict]):

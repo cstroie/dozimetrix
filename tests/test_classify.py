@@ -304,3 +304,20 @@ def test_xa_is_its_own_family(session):
     classify.run(session)
     assert _codes(session, xa.id) == {"ro-insp-1255-xa:C1"}
     assert "ro-nom-rx:RF-ABGD" in _codes(session, rf.id)
+
+
+@pytest.mark.parametrize("text,family,code", [
+    ("EMBOLISATION DE MAV", "xa", "EC"),
+    ("Embolisation hepatique", "xa", "EP"),
+    ("Cerebral 2 fps Low", "xa", "A1"),
+    ("DSA Extremities", "xa", "A5"),
+    ("Upper Legs 3 fps One Leg", "xa", "A5"),
+    ("Metallentfernung KiO Hüfte LCP ()", "xa", "O"),
+    ("Head", "xa_last", "A1"),
+    ("Neuro", "xa_last", "A1"),
+    ("Extremities", "xa_last", "O"),
+    ("Thorax", "xa_last", None),
+    ("Extremities", "xa", None),
+])
+def test_xa_rules(text, family, code):
+    assert Rules.load().match(family, normalise(text)) == code

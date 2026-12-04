@@ -242,19 +242,25 @@ code = "IS"
 match = 'pacemaker|stimulator|defibril|\bicd\b'
 [[xa]]
 code = "EC"
-match = 'emboliz\w* (cerebr|neuro)|neuro\w* emboliz'
+match = 'emboli[sz]\w* (cerebr|neuro)|neuro\w* emboli[sz]|emboli[sz]\w* (de )?mav\b|\bmav\b\w* emboli[sz]'
 [[xa]]
 code = "EP"
-match = 'emboliz'
+match = 'emboli[sz]'
 [[xa]]
 code = "Vp"
 match = 'vertebropl|cifopl|kyphopl'
+[[xa]]
+code = "O"
+match = 'metallentfernung'
 [[xa]]
 code = "F"
 match = 'flebogr|phlebogr|venogr'
 [[xa]]
 code = "A1"
-match = 'dsa neuro|angiogr\w* cerebr|cerebral angio'
+match = 'dsa neuro|angiogr\w* cerebr|cerebral angio| cerebral \d+ fps '
+[[xa]]
+code = "A5"
+match = 'dsa extremit| (upper|lower) legs \d+ fps '
 [[xa]]
 code = "A2"
 match = 'carotid'
@@ -553,3 +559,13 @@ match = '\bhdp\b|\bhmdp\b|oxidronat|\bmdp\b|medronat|\bosoas|\bbone\b|schelet|tr
 [[rx_last]]
 code = "RG-CVNS"
 match = 'coloan|\bspine\b|\bspine ?(ap|lat)|orto ?spine'
+
+# Vague XA names, tried only on XA studies and only when no [[xa]] rule matched any text:
+# a bare "Head"/"Neuro" protocol on an angiography room is a cerebral angiogram; "Extremities"
+# on a surgical C-arm is orthopaedic fluoroscopy. "Thorax", "General" are left for review.
+[[xa_last]]
+code = "A1"
+match = '^ (head|neuro) $'
+[[xa_last]]
+code = "O"
+match = '^ extremities $'
