@@ -329,6 +329,15 @@ def test_ct_without_a_dose_report_falls_back_to_one_image_per_series(env):
         stats2 = qr.QRStats()  # known only by headers: looked at again for a dose report
         qr.run_day(node, DAY, spool, drain, maker, stats2, pause=0, progress=lambda _m: None)
         assert stats2.counts["ct_dose_studies"] == 1 and stats2.counts["no_sr_series"] == 1
+        stats2b = qr.QRStats()  # the PACS has none: not asked again on every run ...
+        qr.run_day(node, DAY, spool, drain, maker, stats2b, pause=0, progress=lambda _m: None)
+        assert stats2b.counts["skipped_known"] == 1 and not stats2b.counts["ct_dose_studies"]
+        with maker() as s:  # ... only after the recheck period
+            st = s.scalar(select(Study).filter_by(study_uid="6.9"))
+            st.ct_dose_checked_at = dt.datetime.now() - dt.timedelta(
+                days=qr.CT_DOSE_RECHECK_DAYS + 1)
+            s.commit()
+            assert qr.needs_ct_sr(s, "6.9")
     finally:
         pacs.stop()
     sr = _date(f.ct_rdsr(study_uid="6.9", sop_uid="6.9.50"))

@@ -7,7 +7,8 @@ Selection per study (OpenREM's proven order, adapted):
    report covered the study – their headers carry the dose;
 4. NM / PET: one image per series (its header holds the administered activity). A PET/CT
    or SPECT/CT whose images came first is revisited for its CT dose report (SR series
-   only) until an SR of it has been seen;
+   only) until an SR of it has been seen, or for a week after the last look (a PACS that
+   has no dose report is not asked again on every run);
 5. CT: one image of the smallest series, only for its header – the operator and the
    performing physician, which most CT dose reports leave out. Other CT images never.
 
@@ -516,6 +517,24 @@ def needs_activity(session: Session, study_uid: str) -> bool:
 
 
 SR_CLASS = "1.2.840.10008.5.1.4.1.1.88."
+CT_DOSE_RECHECK_DAYS = 7  # a study whose PACS has no (usable) dose report is asked again after this
+
+
+def _recently_checked(session: Session, sid: int) -> bool:
+    """The study's dose report was looked for within CT_DOSE_RECHECK_DAYS."""
+    at = session.scalar(select(Study.ct_dose_checked_at).where(Study.id == sid))
+    return at is not None and at > dt.datetime.now() - dt.timedelta(days=CT_DOSE_RECHECK_DAYS)
+
+
+def mark_ct_dose_checked(session_factory, study_uid: str) -> None:
+    """Record that the dose report was looked for, whether or not one was found: an absent
+    one (no SR series) or an ignored one (no study link in IngestedObject) would otherwise
+    be fetched again on every run."""
+    with session_factory() as session:
+        st = session.scalar(select(Study).where(Study.study_uid == study_uid))
+        if st is not None:
+            st.ct_dose_checked_at = dt.datetime.now()
+            session.commit()
 
 
 def needs_ct_dose(session: Session, study_uid: str) -> bool:
@@ -523,9 +542,10 @@ def needs_ct_dose(session: Session, study_uid: str) -> bool:
     the CT dose report of a PET/CT whose images came first."""
     sid = session.scalar(select(Study.id).where(
         Study.study_uid == study_uid, Study.modality.in_(NM_IMAGES), Study.total_dlp.is_(None)))
-    return sid is not None and session.scalar(select(IngestedObject.id).where(
-        IngestedObject.study_id == sid,
-        IngestedObject.sop_class_uid.startswith(SR_CLASS)).limit(1)) is None
+    return (sid is not None and not _recently_checked(session, sid)
+            and session.scalar(select(IngestedObject.id).where(
+                IngestedObject.study_id == sid,
+                IngestedObject.sop_class_uid.startswith(SR_CLASS)).limit(1)) is None)
 
 
 def needs_ct_sr(session: Session, study_uid: str) -> bool:
@@ -533,9 +553,10 @@ def needs_ct_sr(session: Session, study_uid: str) -> bool:
     of whose SR objects we have seen: look again, the dose report may have arrived."""
     sid = session.scalar(select(Study.id).where(
         Study.study_uid == study_uid, Study.modality == "CT", Study.source_kind == "ct_header"))
-    return sid is not None and session.scalar(select(IngestedObject.id).where(
-        IngestedObject.study_id == sid,
-        IngestedObject.sop_class_uid.startswith(SR_CLASS)).limit(1)) is None
+    return (sid is not None and not _recently_checked(session, sid)
+            and session.scalar(select(IngestedObject.id).where(
+                IngestedObject.study_id == sid,
+                IngestedObject.sop_class_uid.startswith(SR_CLASS)).limit(1)) is None)
 
 
 DOSE_PAGE_MAX_IMAGES = 5  # the console's dose screenshot is a series of a few pages
@@ -778,6 +799,7 @@ def run_day(node: Node, day: dt.date, spool: Spool, drain: Callable[[], int],
     for h in ct_dose:
         try:
             fetch_sr(node, h.uid, spool, drain, stats)
+            mark_ct_dose_checked(session_factory, h.uid)
             stats.add("ct_dose_studies")
         except Exception as e:  # keep going
             stats.add("study_errors")
@@ -864,6 +886,7 @@ def ct_dose_backfill(node: Node, day: dt.date, spool: Spool, drain: Callable[[],
     for uid in uids:
         try:
             fetch_sr(node, uid, spool, drain, stats)
+            mark_ct_dose_checked(session_factory, uid)
             stats.add("ct_dose_studies")
         except Exception as e:  # keep going
             stats.add("study_errors")

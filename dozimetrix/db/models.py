@@ -241,6 +241,10 @@ class Study(TimestampMixin, Base):
     admin_activity_mbq: Mapped[float | None] = mapped_column(Float)
     psd_mgy: Mapped[float | None] = mapped_column(Float)  # estimated peak skin dose
 
+    # when query/retrieve last looked for this PET/CT or header-only CT's dose report (SR);
+    # stops a PACS that has none from being asked again on every run
+    ct_dose_checked_at: Mapped[dt.datetime | None] = mapped_column(DateTime)
+
     source_kind: Mapped[str] = mapped_column(AsciiId(32))  # rdsr, dx_header, openrem, ...
     source_json: Mapped[dict | None] = mapped_column(JSONType)
 
