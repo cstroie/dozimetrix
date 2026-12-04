@@ -513,15 +513,20 @@ function eventBars(s) {
       const keep = new Set([...rows].sort((a, b) => (b.value || 0) - (a.value || 0)).slice(0, EVB_MAX));
       rows = rows.filter((r) => keep.has(r));
     }
+    // with DRLs the bars share one scale (the largest of a value and its DRL) and the DRL is a
+    // tick on the bar; without, a bar is the event's share of the study's total
+    const scale = rows.some((r) => r.ref) ? Math.max(...rows.map((r) => Math.max(r.value || 0, r.ref || 0))) : 0;
     for (const r of rows) {
-      const pct = total > 0 && r.value ? Math.max(1, (100 * r.value) / total) : 0;
+      const pct = scale > 0 ? (r.value ? Math.max(1, (100 * r.value) / scale) : 0)
+        : total > 0 && r.value ? Math.max(1, (100 * r.value) / total) : 0;
       const q = r.ref && r.value != null ? r.value / r.ref : null;
       const tint = q == null ? '' : q > 1.5 ? 'alert' : q > 1 ? 'warn' : '';
       const drlNote = q == null ? '' : ` · ${Math.round(q * 100)}% of DRL${r.code ? ` ${r.code}` : ''}`;
       grid.append(
         h('span', { class: 'evb-n', title: r.name, role: 'cell' }, r.name),
-        h('i', { class: [r.alt ? 'alt' : '', tint].filter(Boolean).join(' '), style: { width: `${pct}%` }, role: 'cell',
-                 title: r.value != null ? `${r.title}${drlNote}` : '—' }),
+        h('div', { class: 'evb-bar', role: 'cell', title: r.value != null ? `${r.title}${drlNote}` : '—' },
+          h('i', { class: [r.alt ? 'alt' : '', tint].filter(Boolean).join(' '), style: { width: `${pct}%` } }),
+          scale > 0 && r.ref ? h('b', { style: { left: `${Math.min(100, (100 * r.ref) / scale)}%` } }) : null),
         h('span', { class: 'mono', role: 'cell', style: { 'text-align': 'right' } }, r.right));
     }
     if (more > 0) {

@@ -173,10 +173,12 @@ table.grid.svc-table { width: 100%; min-width: 0; table-layout: auto; }
 
 /* study events panel (preview): name · dose bar (share of the study's total) · second quantity.
    alt: CT localizer, RF/XA acquisition (fluoro is the default colour), repeated administration;
-   warn/alert: over the DRL (≤ 1.5× / above) */
+   warn/alert: over the DRL (≤ 1.5× / above); the tick is the DRL, on a scale the bars share */
 .evb { display: grid; grid-template-columns: minmax(0, 9em) 1fr minmax(4.5em, max-content); gap: 4px 8px; padding: 8px 12px 12px; font-size: 12px; align-items: center; }
 .evb-h { font-size: 11px; color: var(--muted); text-transform: uppercase; }
 .evb-n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.evb-bar { position: relative; height: 10px; }
+.evb-bar b { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--text); opacity: .75; }  /* the DRL */
 .evb i { display: block; height: 10px; background: var(--d1); border-radius: 1px; }
 .evb i.alt { background: var(--d2); }
 .evb i.warn { background: var(--warn); }
