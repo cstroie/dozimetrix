@@ -418,7 +418,7 @@ init().catch((err) => page.replaceChildren(h('div', { class: 'state' }, h('span'
 // has many events (radiography retakes per projection, as on the study page; fluoroscopy runs per
 // protocol, type and plane) and capped at EVB_MAX rows. A bar is tinted when over its DRL (CT
 // series DLP; radiography projection DAP, retakes added up); MG and RF/XA have no per-event DRL.
-const EVB_MAX = 12;
+const EVB_MAX = 16;  // CT studies have up to 15 series: all shown, as before
 const sumOf = (xs, k) => (xs.some((e) => e[k] != null) ? xs.reduce((a, e) => a + (e[k] || 0), 0) : null);
 const times = (n) => (n > 1 ? ` ×${n}` : '');
 const rxName = (e) => [e.projection, e.anatomy].filter(Boolean).join(' · ') || e.protocol || `#${e.no}`;
@@ -463,9 +463,10 @@ const EVB = {
       const v = sumOf(g, 'dap_gycm2');
       const k = sumOf(g, 'kar_mgy');
       const secs = sumOf(g, 'duration_s');
+      const noDap = v == null ? 0 : g.filter((x) => x.dap_gycm2 == null).length;  // a partial sum says so
       return { name: `${e.protocol || (fl ? 'Fluoro' : 'Acquisition')}${e.plane === 'B' ? ' (B)' : ''}${times(g.length)}`,
         value: v, alt: !fl,
-        title: `${fl ? 'fluoro' : 'acquisition'} · ${g.length} event${g.length > 1 ? 's' : ''} · ${dap(v)} ${dapUnit()}${secs ? ` · ${mmss(secs)}` : ''}`,
+        title: `${fl ? 'fluoro' : 'acquisition'} · ${g.length} event${g.length > 1 ? 's' : ''} · ${dap(v)} ${dapUnit()}${noDap ? ` (${noDap} without DAP)` : ''}${secs ? ` · ${mmss(secs)}` : ''}`,
         right: k != null ? num(k, k < 10 ? 2 : 1) : '—' };
     }),
   }),
@@ -503,7 +504,7 @@ function eventBars(s) {
     const total = rows.reduce((a, r) => a + (r.value || 0), 0);
     const head = (text, right) => h('span', { class: 'evb-h', role: 'columnheader', style: right ? { 'text-align': 'right' } : {} }, text);
     grid.replaceChildren(head(cfg.head[0]), head(cfg.head[1]), head(cfg.head[2], true));
-    if (!rows.length) {
+    if (!rows.some((r) => r.value != null || r.right !== '—')) {  // e.g. XA runs the device sent no dose for
       grid.append(h('span', { class: 'muted', style: { 'grid-column': '1 / -1' } }, t('state.empty')));
       return;
     }
