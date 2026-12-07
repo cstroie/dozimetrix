@@ -387,6 +387,7 @@ ro-nom-indications,nom-indications,TRM-CRS,TRA-FBD
 ro-nom-indications,nom-indications,PED-APD,PED-APP
 ro-nom-indications,nom-indications,PED-DAB,PED-ABP
 ro-nom-indications,nom-indications,PED-VRS,PED-VOM
+ro-nom-indications,nom-indications,PED-VAC,PED-VAC
 ro-nom-indications,nom-indications,PED-INV,PED-INT
 ro-nom-indications,nom-indications,PED-CST,PED-CON
 ro-nom-indications,nom-indications,PED-MAS,PED-MAS
