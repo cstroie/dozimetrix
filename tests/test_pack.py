@@ -2,7 +2,7 @@
 
 import pytest
 
-from dozimetrix import localdrl, nationalid, pack, quality, refcache, regulations, reference
+from dozimetrix import localdrl, nationalid, pack, quality, refcache, reference, regulations
 from dozimetrix.db.models import AppSetting
 from dozimetrix.seeds.loader import load_all
 from dozimetrix.specs import loader
@@ -65,3 +65,24 @@ def test_specs_and_regulations_follow_the_pack():
     keys = {d["key"] for d in regulations.documents("generic")}
     assert "ro-oms-1255-2016" not in keys and "icrp-135-2017" in keys
     assert "ro-oms-1255-2016" in {d["key"] for d in regulations.documents("ro")}
+
+
+def test_population_defaults(session):
+    from dozimetrix import population
+
+    assert population.get(session) == "mixed" and population.has_children(session)
+    assert population.age_scheme(session) == "ro-drl-age"  # the ro pack's groups
+    population.set_(session, "adult")
+    assert not population.has_children(session)
+    assert population.age_scheme(session) == "ext-head-age"
+    pack.set_active(session, "generic")
+    population.set_(session, "paediatric")
+    assert population.age_scheme(session) == "rp185-head-age"
+    with pytest.raises(ValueError):
+        population.set_(session, "elderly")
+
+
+def test_paediatric_specs_hidden_for_adults():
+    assert "dozimetrix-icrp135-grid" in loader.discover(None, "generic").specs
+    assert "dozimetrix-icrp135-grid" not in loader.discover(None, "generic", children=False).specs
+    assert "ro-sdnp-paediatric-survey" not in loader.discover(None, "ro", children=False).specs

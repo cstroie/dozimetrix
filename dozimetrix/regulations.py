@@ -97,7 +97,9 @@ def documents(pack_key: str | None = None) -> list[dict]:
     specs = loader.discover(None, p.key).specs
     out = []
     for d in docs:
-        doc = {k: v for k, v in d.items() if k not in ("systems", "schemes", "reference_sets", "specs", "obligation", "classification")}
+        doc = {k: v for k, v in d.items()
+               if k not in ("systems", "schemes", "reference_sets", "specs", "obligation",
+                            "classification")}
         doc["obligations"] = d.get("obligation", [])
         doc["systems"] = [{"key": k, "name": systems[k]["name"], "source": systems[k].get("source"),
                            "codes": len(_csv(SEEDS / "codes" / f"{k}.csv"))}

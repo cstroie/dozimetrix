@@ -103,11 +103,17 @@ function adminView() {
     }, [el('button', { class: 'btn', type: 'button', onclick: () => go('checks') }, 'Back')]));
 }
 
+const POPULATION = { paediatric: 'Children only', mixed: 'Children and adults', adult: 'Adults only' };
+
 function siteView() {
   return el('section', {}, el('hgroup', {}, el('h2', {}, 'Site'), el('p', { class: 'note' }, 'The institution this server collects for. The name appears on reports; the code identifies the site in survey exports.')),
     form([
       el('label', {}, 'Institution name', el('input', { name: 'name', required: true, value: st.site.name || '' })),
       el('label', {}, 'Short code (letters and digits)', el('input', { name: 'code', value: st.site.code || '', placeholder: 'e.g. HOSP1', class: 'mono' })),
+      el('label', {}, 'Country pack (national DRLs, reports, regulations)', el('select', { name: 'pack' },
+        st.pack.packs.map((p) => el('option', { value: p.key, selected: p.key === st.pack.active }, p.name)))),
+      el('label', {}, 'Patients examined', el('select', { name: 'population' },
+        st.pack.populations.map((p) => el('option', { value: p, selected: p === st.pack.population }, POPULATION[p] || p)))),
     ], 'Save', async (d) => { await api('POST', '/api/setup/site', d); await refresh(); go('dicom'); }, [skip('dicom')]));
 }
 

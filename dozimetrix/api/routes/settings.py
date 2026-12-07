@@ -6,7 +6,7 @@ from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from ...db.models import User
-from ..app import JobIn, SettingsIn, _audit  # imported when create_app() runs
+from ..app import JobIn, PackIn, SettingsIn, _audit  # imported when create_app() runs
 
 
 def register(app, h) -> dict:
@@ -108,8 +108,54 @@ def register(app, h) -> dict:
         session.commit()
         return {"changes": changes}
 
+    # ------------------------------------------------------------ country pack, population
+
+    def _pack_state(session: Session) -> dict:
+        from ... import pack, population
+
+        p = pack.active(session)
+        return {"active": p.public(),
+                "packs": [{"key": k, "name": v.name, "name_en": v.name_en, "country": v.country}
+                          for k, v in pack.available().items()],
+                "population": population.get(session),
+                "populations": list(population.CHOICES),
+                "children": population.has_children(session),
+                "age_scheme": population.age_scheme(session)}
+
+    @app.get("/api/pack")
+    def pack_info(user: User = Depends(h.current_user), session: Session = Depends(db)):
+        """What every page needs to know: which country's references and reports apply, and
+        whether the site examines children."""
+        return _pack_state(session)
+
+    @app.put("/api/pack")
+    def pack_put(body: PackIn, request: Request, user: User = Depends(admin_user),
+                 session: Session = Depends(db)):
+        from ... import pack, population
+
+        before = _pack_state(session)
+        try:
+            if body.pack is not None:
+                pack.set_active(session, body.pack)
+            if body.population is not None:
+                population.set_(session, body.population)
+        except (KeyError, ValueError) as e:
+            session.rollback()
+            raise HTTPException(400, str(e).strip("'\"")) from e
+        after = _pack_state(session)
+        changes = {k: {"from": before[k2], "to": after[k2]}
+                   for k, k2 in (("pack", "active"), ("population", "population"))
+                   if before[k2] != after[k2]}
+        if "pack" in changes:
+            changes["pack"] = {"from": before["active"]["key"], "to": after["active"]["key"]}
+        _audit(session, request, user, "settings.pack", "site", changes)
+        session.commit()
+        return {"changes": changes, **after}
+
     return {
         "maintenance_info": maintenance_info,
+        "pack_info": pack_info,
+        "pack_put": pack_put,
         "maintenance_start": maintenance_start,
         "site_settings": site_settings,
         "site_settings_put": site_settings_put,

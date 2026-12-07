@@ -12,6 +12,8 @@ version = "2026.1"
 title = { en = "National paediatric dose survey (anonymised)", ro = "Studiul național de dozimetrie pediatrică (anonimizat)" }
 authority = "CNCAN / MS (draft plan)"
 country = "RO"
+# children only: hidden where the site examines adults only (population.py)
+paediatric = true
 legal = "Plan MS-CNCAN-SDNP-2026-001 v1.0"
 formats = ["csv", "xlsx", "json"]
 access = ["exporter"]

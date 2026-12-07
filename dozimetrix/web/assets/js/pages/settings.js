@@ -7,7 +7,7 @@
 import '../components/dx-shell.js';
 import { adminTabs } from '../components/admin-tabs.js';
 import { h, clear, section, toast } from '../core/dom.js';
-import { siteSettings, saveSiteSettings } from '../core/api.js';
+import { siteSettings, saveSiteSettings, packInfo, savePack } from '../core/api.js';
 
 const page = document.getElementById('page');
 const field = (label, input, hint, cls = '') => h('label', { class: `field ${cls}` }, label, input,
@@ -39,6 +39,31 @@ function editable(s) {
     h('div', { class: 'row' }, save));
 }
 
+const POPULATION = { paediatric: 'Children only', mixed: 'Children and adults', adult: 'Adults only' };
+
+function packCard(p) {
+  const pack = h('select', { class: 'input' }, p.packs.map((x) => h('option', { value: x.key, selected: x.key === p.active.key }, x.name_en)));
+  const pop = h('select', { class: 'input' }, p.populations.map((x) => h('option', { value: x, selected: x === p.population }, POPULATION[x] || x)));
+  const save = h('button', { class: 'btn primary', type: 'button' }, 'Save');
+  save.addEventListener('click', async () => {
+    save.disabled = true;
+    try {
+      const r = await savePack({ pack: pack.value, population: pop.value });
+      toast(Object.keys(r.changes).length ? `Saved: ${Object.keys(r.changes).join(', ')} (reload the other open pages)` : 'No change');
+      render();
+    } catch (e) { toast(e.message); save.disabled = false; }
+  });
+  const a = p.active;
+  const what = a.drl_system
+    ? `national DRLs ${a.drl_label}, national reports and regulations of ${a.name_en}`
+    : 'European and ICRP references only: no national DRLs, reports or patient-ID parsing';
+  return h('div', { class: 'panel form-card' },
+    h('div', { class: 'fields' },
+      field('Country pack', pack, `${what}. Switching keeps every stored study and classification.`, 'wide'),
+      field('Patients examined', pop, `sets the default age groups (now ${p.age_scheme}); "Adults only" hides the paediatric pages and checks`, 'wide')),
+    h('div', { class: 'row' }, save));
+}
+
 function readOnly(d) {
   const list = (v) => (Array.isArray(v) ? (v.length ? v.join(', ') : 'any') : String(v ?? '—'));
   const groups = [
@@ -60,9 +85,11 @@ function readOnly(d) {
 async function render() {
   clear(page).append(adminTabs('settings.html'));
   let s;
-  try { s = await siteSettings(); } catch (e) { page.append(h('p', { class: 'error' }, e.message)); return; }
+  let p;
+  try { [s, p] = await Promise.all([siteSettings(), packInfo()]); } catch (e) { page.append(h('p', { class: 'error' }, e.message)); return; }
   page.append(h('div', { class: 'flow-sections' },
     section('Site', { sub: 'Kept in the database: a change applies at once, without a restart.' }, editable(s)),
+    section('Country and patients', { sub: 'Which national regulations apply, and whether the site examines children.' }, packCard(p)),
     section('Deployment', { sub: 'Set in dozimetrix.toml on the server; a change needs a restart of the service. Shown here so nobody has to open the file to check.' },
       readOnly(s.deployment))));
 }

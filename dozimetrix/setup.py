@@ -149,7 +149,16 @@ def status(session: Session, settings) -> dict:
         "checks": checks,
         "receiver": {"aet": settings.dicom_aet, "port": settings.dicom_port},
         "site": (site.value if site else None) or {},
+        "pack": _pack_choices(session),
     }
+
+
+def _pack_choices(session: Session) -> dict:
+    from . import pack, population
+
+    return {"active": pack.active(session).key, "population": population.get(session),
+            "packs": [{"key": k, "name": p.name_en} for k, p in pack.available().items()],
+            "populations": list(population.CHOICES)}
 
 
 def create_admin(session: Session, data: dict) -> User:
@@ -170,6 +179,15 @@ def save_site(session: Session, data: dict) -> dict:
     code = (data.get("code") or "").strip().upper() or "LOCAL"
     if not code.isascii() or len(code) > 32 or " " in code:
         raise SetupError("site code: up to 32 ASCII characters, no spaces")
+    from . import pack, population
+
+    try:
+        if data.get("pack"):
+            pack.set_active(session, data["pack"])
+        if data.get("population"):
+            population.set_(session, data["population"])
+    except (KeyError, ValueError) as e:
+        raise SetupError(str(e).strip("'\"")) from e
     value = {"name": name, "code": code}
     row = session.get(AppSetting, SITE_KEY) or AppSetting(key=SITE_KEY)
     row.value = value

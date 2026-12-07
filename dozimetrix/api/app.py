@@ -188,6 +188,8 @@ class JobIn(BaseModel):
 class SiteIn(BaseModel):
     name: str
     code: str | None = None
+    pack: str | None = None  # the country pack (pack.py); None keeps the current one
+    population: str | None = None  # paediatric / mixed / adult (population.py)
 
 
 class DevicePatch(BaseModel):
@@ -324,6 +326,12 @@ class SettingsIn(BaseModel):
     code: str | None = None
     base_url: str | None = None  # "" = back to the toml's [notify] base_url
     spool_retention_days: int | None = None  # null = back to the toml's value
+
+
+class PackIn(BaseModel):
+    """Admin → Settings: the country pack and the population examined (both optional)."""
+    pack: str | None = None
+    population: str | None = None
 
 
 class NotifyIn(BaseModel):
@@ -763,7 +771,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         return {**out, "start": start.isoformat(), "end": end.isoformat(), "q": q}
 
     @app.get("/api/protocols/compare")
-    def protocols_compare(region: str, system: str = "ro-drl-ms838-2025",
+    def protocols_compare(region: str, system: str = "ro-drl-ms838-2025",  # the exam vocabulary
                           q: str = "origin:local", start: dt.date | None = None,
                           end: dt.date | None = None, grid: str = "icrp",
                           by: str = "protocol", by_device: bool = True, min_n: int = 10,

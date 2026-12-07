@@ -9,6 +9,8 @@ version = "1"
 title = { en = "ICRP 135 summary (rooms and facility)", ro = "Sumar ICRP 135 (săli și unitate)" }
 authority = "Dozimetrix"
 country = ""
+# children only: hidden where the site examines adults only (population.py)
+paediatric = true
 legal = "ICRP 135"
 formats = ["xlsx", "csv", "json"]
 access = ["exporter"]

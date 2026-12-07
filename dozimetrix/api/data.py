@@ -83,7 +83,7 @@ def overview(session: Session, now: dt.datetime, specs_dir=None) -> dict:
             "month": total(mods, today - dt.timedelta(days=30), today),
             "delta_pct": round(100 * (week - prev) / prev) if prev else 0, "weekly": weekly,
         })
-    from .. import alerts, deadlines, pack
+    from .. import alerts, deadlines, pack, population
     from ..db.models import AppSetting
     from ..specs import loader
 
@@ -91,7 +91,8 @@ def overview(session: Session, now: dt.datetime, specs_dir=None) -> dict:
     return {"generated": iso_min(now), "modalities": modalities,
             "deadlines": sorted([
                 *deadlines.upcoming(now.date(), (marked.value if marked else None) or [],
-                                    list(loader.discover(specs_dir, pack.active(session).key)
+                                    list(loader.discover(specs_dir, pack.active(session).key,
+                                                         population.has_children(session))
                                          .specs.values())),
                 *deadlines.drl_reviews(session, now.date(),
                                        (marked.value if marked else None) or [])],

@@ -564,6 +564,9 @@ export const deleteAlertRule = (id) => send('DELETE', `/api/alert-rules/${id}`);
 /** GET /api/settings (admin: site name/code, web address, spool retention, read-only deployment info) · PUT (partial) */
 export const siteSettings = () => remote('/api/settings');
 export const saveSiteSettings = (body) => send('PUT', '/api/settings', body);
+/** GET /api/pack: the country pack (national DRLs, reports, regulations) and the population examined. */
+export const packInfo = () => (isSample ? Promise.reject(new Error('sample data')) : remote('/api/pack'));
+export const savePack = (body) => send('PUT', '/api/pack', body);
 /** GET /api/maintenance (admin: the jobs, the running or last one, the last periodic run) · POST /api/maintenance/{job} {days} starts one */
 export const maintenanceInfo = () => remote('/api/maintenance');
 export const startMaintenance = (job, days) => send('POST', `/api/maintenance/${job}`, { days: days ?? null });

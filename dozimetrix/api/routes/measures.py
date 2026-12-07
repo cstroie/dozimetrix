@@ -111,10 +111,12 @@ def register(app, h) -> dict:
 
         admin_only(user)
         from ... import pack as _pack
+        from ... import population as _population
         from ...specs import loader as _loader
 
         known = {d["id"] for d in deadlines.upcoming(
-            clock().date(), (), list(_loader.discover(settings.specs_dir, _pack.active(session).key)
+            clock().date(), (), list(_loader.discover(settings.specs_dir, _pack.active(session).key,
+                                  _population.has_children(session))
                  .specs.values()))}
         known |= {d["id"] for d in deadlines.drl_reviews(session, clock().date())}
         if deadline_id not in known:
@@ -332,11 +334,13 @@ def register(app, h) -> dict:
     @app.get("/api/stats")
     def stats(q: str = "", metric: str = "dlp_total", by: str = "exam",
               system: str | None = None, exam: str | None = None,
-              age_scheme: str = "ro-drl-age", weight_scheme: str = "ext-body-weight",
+              age_scheme: str = "", weight_scheme: str = "ext-body-weight",
               bins: int = 0, min_n: int = 1, user: User = Depends(current_user),
               session: Session = Depends(db)):
+        from ... import population
         from ... import stats as st
 
+        age_scheme = age_scheme or population.age_scheme(session)
         try:
             return rc.get(session, "stats", (q, metric, by, system, exam, age_scheme, weight_scheme,
                                              bins, min_n),

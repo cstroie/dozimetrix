@@ -7,6 +7,7 @@ import { baseOption } from '../components/dx-chart.js';
 import { h, esc } from '../core/dom.js';
 import { num, smart, dapUnit, DAP_UNITS } from '../core/format.js';
 import { stats, drlCompare, sizeBands } from '../core/api.js';
+import { pack, drlSets, defaultSet } from '../core/pack.js';
 
 export const SERVER_TYPES = {
   sbox: 'Boxplot (server)', sbar: 'Median / mean bars (server)', strend: 'Trend (server)',
@@ -28,9 +29,14 @@ METRICS.PT = METRICS.NM;
 METRICS.XA = { ...METRICS.RF, psd: 'Peak skin dose (estimate)' };
 const DIMS = { exam: 'Exam', device: 'Device', age_band: 'Age group', weight_band: 'Weight group', ref_group: 'ICRP 135 group', view: 'Projection', protocol: 'Protocol (raw)', sex: 'Sex', indication: 'Clinical indication', year: 'Year' };
 const PERIODS = { month: 'Month', quarter: 'Quarter', year: 'Year' };
-const SYSTEMS = { '': 'Local nomenclator', 'ro-drl-ms838-2025': 'National DRL exams', 'ec-rp185': 'RP 185 exams' };
-const AGE = { 'ro-drl-age': 'National 1–4/5–9/10–14/15+', 'rp185-head-age': 'RP 185 head', 'ext-head-age': 'RP 185 head + adults' };
-const DRL_SETS = { 'ro-ms838-2025': 'National OMS 838/2025', 'ec-rp185-2018': 'European RP 185' };
+const P = await pack();
+// the OMS 838/2025 exam list and its age groups are the shared exam grid; "national" only
+// where the country pack makes them so
+const NAT = P.active.drl_system === 'ro-drl-ms838-2025';
+const SYSTEMS = { '': 'Local nomenclator', 'ro-drl-ms838-2025': NAT ? 'National DRL exams' : 'DRL exam groups', 'ec-rp185': 'RP 185 exams' };
+const AGE = { 'ro-drl-age': `${NAT ? 'National ' : ''}1–4/5–9/10–14/15+`, 'rp185-head-age': 'RP 185 head', 'ext-head-age': 'RP 185 head + adults' };
+const DRL_SETS = drlSets(P);
+const SET = defaultSet(P);
 const TOPS = { all: 'All', 5: '5', 8: '8', 10: '10', 16: '16', 20: '20', 30: '30', 50: '50' };
 /** How many groups a panel charts: its Top option, else the panel's default. */
 const topOf = (cfg, dflt) => (cfg.top === 'all' ? Infinity : Number(cfg.top) || dflt);
@@ -44,7 +50,7 @@ export function setDevices(list) { dxDevices = (list || []).filter((d) => ['DX',
 export function defaultsFor(type) {
   if (type === 'ssize') return { type, modality: 'DX', metric: 'dap', devices: null, anatomies: null, kind: 'weight', other: 'hide', min_n: 3, span: 'XL' };
   return { type, modality: 'CT', metric: 'dlp_total', by: type === 'strend' ? 'month' : 'exam', series: type === 'strend' ? 'exam' : '',
-    system: '', age_scheme: 'ro-drl-age', set: 'ro-ms838-2025', stat: 'median', min_n: 5, span: 'M' };
+    system: '', age_scheme: P.age_scheme, set: SET, stat: 'median', min_n: 5, span: 'M' };
 }
 
 /** Options row for a server panel. `select(label, value, options, onChange)` comes from charts.js. */
@@ -61,7 +67,7 @@ export function serverOptions(cfg, update, select) {
   }
   const out = [select('Modality', mod, MODALITIES, (v) => update({ modality: v, metric: Object.keys(METRICS[v])[0] }))];
   if (cfg.type === 'sdrl') {
-    out.push(select('Reference', cfg.set || 'ro-ms838-2025', DRL_SETS, (v) => update({ set: v })));
+    out.push(select('Reference', (DRL_SETS[cfg.set] ? cfg.set : SET), DRL_SETS, (v) => update({ set: v })));
     out.push(topSelect(cfg, select, update));
     return out;
   }
@@ -70,7 +76,7 @@ export function serverOptions(cfg, update, select) {
   else if (cfg.type !== 'shist') out.push(select('Group by', cfg.by || 'exam', DIMS, (v) => update({ by: v })));
   out.push(select(cfg.type === 'shist' ? 'Split by' : 'Series', cfg.series || '', { '': '—', ...DIMS }, (v) => update({ series: v })));
   if ([cfg.by, cfg.series].includes('exam')) out.push(select('Exams', cfg.system || '', SYSTEMS, (v) => update({ system: v })));
-  if ([cfg.by, cfg.series].includes('age_band')) out.push(select('Age groups', cfg.age_scheme || 'ro-drl-age', AGE, (v) => update({ age_scheme: v })));
+  if ([cfg.by, cfg.series].includes('age_band')) out.push(select('Age groups', cfg.age_scheme || P.age_scheme, AGE, (v) => update({ age_scheme: v })));
   if (cfg.type === 'sbar' || cfg.type === 'strend') out.push(select('Stat', cfg.stat || 'median', { median: 'Median', mean: 'Mean', p75: 'P75' }, (v) => update({ stat: v })));
   if (cfg.type !== 'shist') out.push(topSelect(cfg, select, update));
   out.push(select('Min n', String(cfg.min_n ?? 5), { 1: '1', 5: '5', 10: '10', 20: '20' }, (v) => update({ min_n: Number(v) })));
@@ -115,7 +121,7 @@ export async function buildServer(cfg, q, devColor) {
   const metric = METRICS[mod][cfg.metric] ? cfg.metric : Object.keys(METRICS[mod])[0];
   const dims = cfg.type === 'shist' ? [cfg.series].filter(Boolean) : [cfg.by || 'exam', cfg.series].filter(Boolean);
   const res = toShown(await stats({ q: query(cfg, q), metric, by: [...new Set(dims)].join(','), system: cfg.system || undefined,
-    age_scheme: cfg.age_scheme || 'ro-drl-age', bins: cfg.type === 'shist' ? 24 : 0, min_n: cfg.min_n ?? 5 }));
+    age_scheme: cfg.age_scheme || P.age_scheme, bins: cfg.type === 'shist' ? 24 : 0, min_n: cfg.min_n ?? 5 }));
   const unit = unitLabel(res.unit);
   const [d1, d2] = res.group_by;
   const lab = (g, d) => (d ? (g.label[d] ?? g.key[d] ?? '—') : 'all');
@@ -327,7 +333,7 @@ async function buildSize(cfg, q) {
 }
 
 async function buildDrl(cfg, q) {
-  const res = await drlCompare({ q: query(cfg, q), set: cfg.set || 'ro-ms838-2025', min_n: 1 });
+  const res = await drlCompare({ q: query(cfg, q), set: (DRL_SETS[cfg.set] ? cfg.set : SET), min_n: 1 });
   for (const r of res.rows) {  // DAP rows in the shown unit; the ratios do not change
     const s = shownUnit(r.unit);
     if (!s) continue;
@@ -354,7 +360,7 @@ async function buildDrl(cfg, q) {
       series: [{ type: 'bar', barMaxWidth: 10, data: rows.map((r) => ({ value: r.groups[0].ratio * 100, itemStyle: { color: tone[r.groups[0].status] || th.muted } })),
         markLine: { silent: true, symbol: 'none', data: [{ xAxis: 100 }, { xAxis: 150 }], lineStyle: { color: th.ref, type: 'dashed' }, label: { formatter: (p) => `${p.value}%`, color: th.ref, position: 'end' } } }] };
   };
-  return { title: `Median vs ${DRL_SETS[cfg.set || 'ro-ms838-2025']} · ${MODALITIES[cfg.modality || 'CT']} · ${keep ? `top ${rows.length} of ${all.length}` : rows.length} exam groups`, option, csv, summary,
+  return { title: `Median vs ${DRL_SETS[(DRL_SETS[cfg.set] ? cfg.set : SET)]} · ${MODALITIES[cfg.modality || 'CT']} · ${keep ? `top ${rows.length} of ${all.length}` : rows.length} exam groups`, option, csv, summary,
     height: String(Math.max(280, 26 * rows.length + 80)) };
 }
 

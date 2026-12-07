@@ -9,7 +9,9 @@ import { adminTabs } from '../components/admin-tabs.js';
 import { h, clear, loadingPanel, section, toast } from '../core/dom.js';
 import { num, smart, shown, shownUnit } from '../core/format.js';
 import { localDrlPropose, adoptLocalDrl, deleteDrlSet, localDrlReview, localDrlReviewUrl, drlSets } from '../core/api.js';
+import { pack } from '../core/pack.js';
 
+const P = await pack();
 const page = document.getElementById('page');
 const QTY = { dlp: 'DLP', dlp_study: 'DLP (study)', ctdivol: 'CTDIvol', dap: 'DAP', mgd: 'MGD' };
 const TONE = { below: 'ok', above: 'warn', well_above: 'alert' };
@@ -49,10 +51,10 @@ async function render() {
         h('option', { value: 'pooled', selected: state.rule === 'pooled' }, 'Pooled: P75 if enough values, else median'),
         h('option', { value: 'rooms', selected: state.rule === 'rooms' }, 'ICRP 135: P75 of the room medians'))),
       field('Exams', h('select', { class: 'input', onchange: (e) => { state.scope = e.target.value; } },
-        h('option', { value: 'all', selected: state.scope === 'all' }, 'All, including those without a national DRL'),
-        h('option', { value: 'national', selected: state.scope === 'national' }, 'Only those with a national DRL'))),
+        h('option', { value: 'all', selected: state.scope === 'all' }, P.active.drl_label ? 'All, including those without a national DRL' : 'All, including nomenclator exams with no DRL group'),
+        h('option', { value: 'national', selected: state.scope === 'national' }, P.active.drl_label ? 'Only those with a national DRL' : 'Only the DRL exam groups'))),
       field('Groups', h('select', { class: 'input', onchange: (e) => { state.grid = e.target.value; } },
-        h('option', { value: 'national', selected: state.grid === 'national' }, 'National age groups (OMS 838/2025)'),
+        h('option', { value: 'national', selected: state.grid === 'national' }, P.active.drl_label ? `National age groups (${P.active.drl_label})` : 'Age groups 1–4/5–9/10–14/15+'),
         h('option', { value: 'icrp', selected: state.grid === 'icrp' }, 'ICRP 135 / RP 185: head by age, body by weight'))),
       h('label', { class: 'row', title: 'Body groups by weight: include weights estimated from the growth charts (median for age and sex)' },
         h('input', { type: 'checkbox', checked: state.estimated, onchange: (e) => { state.estimated = e.target.checked; } }), 'Include estimated weights')),

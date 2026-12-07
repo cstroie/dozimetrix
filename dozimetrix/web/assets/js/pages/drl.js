@@ -9,6 +9,7 @@ import { scopeWarnings } from '../core/query.js';
 import { num, smart, shown, shownUnit } from '../core/format.js';
 import { drlSets, drlCompare, drlDownloadUrl } from '../core/api.js';
 import { prefs } from '../core/prefs.js';
+import { pack, defaultSet } from '../core/pack.js';
 import { doseTabs } from '../components/admin-tabs.js';
 import { adminDefaults, defaultsActions, keepOwn } from '../core/page-defaults.js';
 
@@ -24,7 +25,8 @@ const STATUS = {
 const QUANTITY = { dlp: 'DLP', dlp_study: 'DLP (study)', ctdivol: 'CTDIvol', dap: 'DAP', kae: 'Ka,e', mgd: 'MGD', activity: 'Activity' };
 
 const defaults = await adminDefaults('drl');
-const D = { q: 'origin:local date:365d', set: 'ro-ms838-2025', by: 'facility', minN: 20, ...defaults.value };
+const P = await pack();
+const D = { q: 'origin:local date:365d', set: defaultSet(P), by: 'facility', minN: 20, ...defaults.value };
 // stored before only what differs was kept: a value equal to the default is not the user's own
 for (const [pk, k] of [['drl.q', 'q'], ['drl.set', 'set'], ['drl.by', 'by'], ['drl.minN', 'minN']]) if (prefs.get(pk) === D[k]) prefs.set(pk, undefined);
 // a link's filters (?q=&set=&by=&min_n=&group=) for this visit, then the user's own, then the defaults

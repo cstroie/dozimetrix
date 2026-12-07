@@ -10,6 +10,8 @@ version = "1"
 title = { en = "ICRP 135 / RP 185 grid", ro = "Grila ICRP 135 / RP 185" }
 authority = "Dozimetrix"
 country = ""
+# children only: hidden where the site examines adults only (population.py)
+paediatric = true
 legal = "ICRP 135, EC RP 185"
 formats = ["xlsx", "json"]
 access = ["exporter"]

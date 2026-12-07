@@ -52,6 +52,8 @@ class Spec:
     path: Path
     bundled: bool
     mtime: float = 0.0
+    paediatric: bool = False  # children only: hidden for an adults-only site
+
 
     def rule(self, name: str):
         return self.rules[name]
@@ -144,7 +146,8 @@ def parse(path: Path, bundled: bool = False) -> Spec:
                 legal=meta.get("legal", ""), formats=formats,
                 access=list(meta.get("access", ["exporter"])), params=params, rules=rules,
                 rules_meta=rules_meta, deadline=deadline, body=body, path=path,
-                bundled=bundled, mtime=path.stat().st_mtime)
+                bundled=bundled, mtime=path.stat().st_mtime,
+                paediatric=bool(meta.get("paediatric", False)))
     k = registry.KINDS.get(spec.kind)
     if k is None:
         raise SpecError(f"unknown kind {spec.kind!r}; one of {', '.join(sorted(registry.KINDS))}")
@@ -157,9 +160,11 @@ def parse(path: Path, bundled: bool = False) -> Spec:
 _cache: dict[Path, tuple[float, Spec | str]] = {}
 
 
-def discover(specs_dir: Path | None, pack_key: str | None = None) -> Catalog:
+def discover(specs_dir: Path | None, pack_key: str | None = None,
+             children: bool = True) -> Catalog:
     """Every valid spec: the bundled ones, the active country pack's (``pack_key``, default the
-    pack last resolved in this process), then the site's (a site spec replaces a bundled id)."""
+    pack last resolved in this process), then the site's (a site spec replaces a bundled id).
+    ``children`` False (an adults-only site) leaves out the paediatric-only specs."""
     from .. import pack
     from . import kinds  # noqa: F401  (registers the built-in kinds)
 
@@ -181,7 +186,7 @@ def discover(specs_dir: Path | None, pack_key: str | None = None) -> Catalog:
                 _cache[path] = hit
             if isinstance(hit[1], str):
                 cat.problems.append({"file": str(path), "error": hit[1]})
-            else:
+            elif children or not hit[1].paediatric:
                 cat.specs[hit[1].id] = hit[1]
     return cat
 
