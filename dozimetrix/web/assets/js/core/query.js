@@ -27,8 +27,8 @@ export const KEYS = {
   flag: { label: 'flag', kind: 'enum', values: ['drl', 'alert', 'any'], hint: 'studies above DRL or with an alert' },
   ind: { label: 'indication', kind: 'text', hint: 'clinical indication codes, e.g. PED-TCE,TRM-TCE or TRM-* (a chapter)' },
   exam: { label: 'exam', kind: 'text', hint: 'exam code protocols map to, e.g. RG-TH, CT-CR or RG-* (a prefix)' },
-  insp: { label: 'insp', kind: 'text', hint: 'INSP 1255 report code, e.g. T1' },
-  nrd: { label: 'nrd', kind: 'text', hint: 'national DRL exam (OMS 838/2025), e.g. RX-TORACE-PA-AP' },
+  insp: { label: 'insp', kind: 'text', hint: 'national report code (Romania: INSP 1255), e.g. T1' },
+  nrd: { label: 'nrd', kind: 'text', hint: 'national DRL exam code (Romania: OMS 838/2025)' },
   rp185: { label: 'rp185', kind: 'text', hint: 'European DRL exam (RP 185), e.g. CT-HEAD' },
 };
 

@@ -20,7 +20,7 @@ summary = [
   "Head examinations are grouped by age: 0-<3 months, 3 months-<1 year, 1-<6 years, ≥6 years.",
   "Body examinations are grouped by weight: <5, 5-<15, 15-<30, 30-<50, 50-<80 kg.",
   "CT: one complete scan series; head on the 16 cm phantom, body on the 32 cm phantom.",
-  "In dozimetrix: the European comparison next to the national one, and the only reference below 1 year, where OMS 838/2025 has none.",
+  "In dozimetrix: the European reference, next to the national DRLs where a country pack brings them.",
 ]
 systems = ["ec-rp185"]
 schemes = ["rp185-head-age", "rp185-body-weight", "ext-head-age", "ext-body-weight"]
@@ -41,8 +41,8 @@ issuer = "International Commission on Radiological Protection"
 published = "Annals of the ICRP 46(1), 2017"
 status = "Recommendation"
 role = "Method"
-scope = """How DRLs are set and used, in every imaging modality. The method behind OMS 1245/2021 and \
-RP 185."""
+scope = """How DRLs are set and used, in every imaging modality. The method behind RP 185 and \
+the national DRL regulations built on it."""
 summary = [
   "A DRL is the 75th percentile of the distribution of the medians from the facilities; a local survey uses the median, not the mean.",
   "DRLs are compared with the median of a facility's patients, for a standard patient group, not with single exams.",
@@ -53,22 +53,22 @@ specs = ["dozimetrix-icrp135-summary", "dozimetrix-icrp135-grid"]
 
 [[document.obligation]]
 article = "sections 2-3"
-what = "Local DRLs: medians per facility and room against the national value"
+what = "Local DRLs: medians per facility and room against the reference value"
 page = "local-drl.html"
 page_label = "Local DRLs"
 
 [[document]]
 key = "dozimetrix-nomenclatures"
 short = "Dozimetrix nomenclatures"
-title = "Nomenclatoare de investigații și indicații radioimagistice (propunere)"
-title_en = "Nomenclatures of imaging examinations and referral indications (proposal)"
+title = "Dozimetrix nomenclatures of imaging examinations and referral indications"
+title_en = "Dozimetrix nomenclatures of imaging examinations and referral indications"
 issuer = "Costin Stroie (MIT licence)"
 published = "CT v1.2, conventional radiology v1.3, indications v1.0; bundled in seeds/codes/ro-nom-*.csv"
-status = "Proposal"
+status = "Classification of the application"
 role = "Classification"
-scope = """Not a regulation: proposed national lists that every exam is classified into first. The \
-crosswalk (seeds/crosswalk.csv) maps them to the codes the regulations ask for: the INSP codes of \
-the OMS 1255/2016 reports and the DRL codes of OMS 838/2025 and RP 185."""
+scope = """Not a regulation: the exam lists of Dozimetrix, which every exam is classified into first. \
+The crosswalk maps them to the codes of the DRLs (RP 185) and, in a country pack, to the national \
+codes its regulations ask for."""
 summary = [
   "CT: one code per anatomical region and scan extent, for DLP reporting; a companion list says native, contrast or multiphase.",
   "Conventional radiology: one code per region for radiography and fluoroscopy, for DAP reporting; a companion list gives the projection (AP/PA, LL, oblique).",
@@ -77,18 +77,18 @@ summary = [
   "A code here leads to one or more regulatory codes; the projection can decide which (e.g. AP/PA and LL map to different DRLs).",
 ]
 systems = ["ro-nom-ct", "ro-nom-ct-contrast", "ro-nom-rx", "ro-nom-rx-projection", "ro-nom-indications"]
-# Show which list each exam family's protocols are mapped to (read from classify.NOMENCLATOR):
-# interventional, mammography and nuclear medicine map straight to the INSP lists.
+# Show which list each exam family's protocols are mapped to (classify.nomenclator(): the core's
+# and the country pack's).
 classification = true
 
 [[document.obligation]]
-article = "OMS 1255/2016 annex 1"
+article = "Directive 2013/59/Euratom art. 58"
 what = "Classify each exam (procedure, region, projection or native/contrast) so it reaches the right report code"
 page = "review.html"
 page_label = "Protocol mappings"
 
 [[document.obligation]]
-article = "OMS 1255/2016 annex 1"
+article = "Directive 2013/59/Euratom art. 55"
 what = "Record the clinical indication of each exam"
 page = "indications.html"
 page_label = "Indications"

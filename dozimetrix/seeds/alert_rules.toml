@@ -95,7 +95,7 @@ kind = "drl_ratio"
 threshold = 2.0
 severity = "warn"
 notify = false
-note = "OMS 838/2025 values by exam and age group: CT per series, radiography per projection, fluoroscopy per study."
+note = "The national DRLs (else RP 185) by exam and age group: CT per series, radiography per projection, fluoroscopy per study."
 
 [[rule]]
 key = "ct-count-paed-12m"

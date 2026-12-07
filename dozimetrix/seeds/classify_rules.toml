@@ -14,11 +14,11 @@
 # win over these rules.
 #
 # Families: rx = DX/CR, rf = RF, xa = XA, ct = CT.
-# xa = interventional procedures: the only codes of XA studies, and an extra code on RF ones, mapped straight to the national codes
-# of OMS 1255/2016 (sheet "Interventionala RX"): no local nomenclator exists for them.
+# xa, nm, nmh: no nomenclator of their own; a country pack may classify them into its national
+# codes (packs/ro/seeds/classify_rules.toml: the OMS 1255/2016 lists).
 # Mammography (MG) is coded by side and view in classify.py, not by rules.
-# nm / nmh = nuclear medicine, straight to the OMS 1255 codes ("MN diagnostic" / "MN
-# Hibride"). The text is the description, procedure, agents and radionuclides together
+# nm / nmh = nuclear medicine (country pack rules; Romania: the OMS 1255 "MN diagnostic" / "MN
+# Hibride" codes). The text is the description, procedure, agents and radionuclides together
 # (" scintigrafie osoasa tc99m mdp "); an agent that implies its radionuclide adds it
 # ("fdg" adds " f 18 ", "mdp" adds " tc 99m "). Codes name an agent: a study whose agent
 # is unknown matches no rule and is left for review, except where the code is the only

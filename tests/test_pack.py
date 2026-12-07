@@ -30,8 +30,10 @@ def test_fresh_install_is_generic_legacy_install_is_romanian(session, no_fallbac
     session.flush()
     refcache.clear()
     assert pack.active(session).key == "ro"  # wizard done before packs: Romanian
-    pack.set_active(session, "generic")
-    assert pack.active(session).key == "generic"  # an explicit choice wins
+    session.delete(session.get(AppSetting, "setup.done"))
+    session.flush()
+    pack.set_active(session, "generic")  # chosen in the wizard
+    assert pack.active(session).key == "generic"
     with pytest.raises(pack.PackError):
         pack.set_active(session, "ro")  # fixed once chosen
     with pytest.raises(KeyError):
@@ -145,3 +147,12 @@ def test_wizard_loads_the_chosen_packs_seeds(session, no_fallback):
     assert "ro-drl-ms838-2025" in set(session.scalars(select(CodeSystem.key)))
     with pytest.raises(setup.SetupError):
         setup.save_site(session, {"name": "Spital", "code": "SP1", "pack": "generic"})
+
+
+def test_legacy_install_cannot_switch(session, no_fallback):
+    session.add(AppSetting(key="setup.done", value=True))
+    session.flush()
+    with pytest.raises(pack.PackError):
+        pack.set_active(session, "generic")
+    pack.set_active(session, "ro")  # writing down what it already is
+    assert pack.active(session).key == "ro"

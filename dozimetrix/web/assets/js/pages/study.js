@@ -190,7 +190,7 @@ export function revealButton(s, identity) {
     } catch (err) { toast(err.message.includes('pid') ? 'Your account does not have the identified-data (pid) role.' : err.message); }
   });
   const sr = rdsrUrl(s.id);
-  const stmt = isSample ? null : h('a', { class: 'btn xs ghost', href: doseStatementHref(s.id), target: '_blank', rel: 'noopener', title: 'Written dose information for the patient (Order 1255/2016 art. 4). Names the patient: pid role, audited.' }, 'Dose statement');
+  const stmt = isSample ? null : h('a', { class: 'btn xs ghost', href: doseStatementHref(s.id), target: '_blank', rel: 'noopener', title: 'Written dose information for the patient. Names the patient: pid role, audited.' }, 'Dose statement');
   return h('span', { class: 'row no-print', style: { display: 'inline-flex' } }, btn,
     stmt, sr ? (['NM', 'PT'].includes(s.modality)
       ? h('a', { class: 'btn xs ghost', href: sr, download: '', title: 'Radiopharmaceutical dose SR (IHE REM-NM RRDSR) of this study, pseudonymised (exporter role)' }, 'Dose SR (RRDSR)')

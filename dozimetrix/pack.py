@@ -128,6 +128,9 @@ def set_active(session: Session, key: str) -> Pack:
 
     p = get(key)
     stored = _stored(session)
+    if stored is None:  # an install finished before packs existed is Romanian, and fixed
+        done = session.get(AppSetting, settings_keys.SETUP_DONE)
+        stored = LEGACY if done is not None and done.value else None
     if stored is not None and stored != key:
         raise PackError(f"the country pack is chosen at install and is {get(stored).name_en}; "
                         "it cannot be changed")

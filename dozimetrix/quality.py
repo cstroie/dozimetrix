@@ -96,7 +96,7 @@ def _head_series(e: Event, study_exam: str | None) -> bool:
     own = default_rules().match("ct", normalise(e.protocol))
     if own is not None:
         return own in HEAD_SERIES
-    return study_exam in HEAD_EXAMS
+    return study_exam in HEAD_EXAMS or study_exam in HEAD_SERIES  # national or nomenclator
 
 
 def weight_bounds(age_days: int) -> tuple[float, float]:
@@ -229,7 +229,7 @@ def _national_codes(session: Session, ids: list[int]) -> dict[int, dict[int | No
     for sid, eid, code in session.execute(
             select(Classification.study_id, Classification.event_id, Code.code)
             .join(Code, Code.id == Classification.code_id).join(CodeSystem)
-            .where(CodeSystem.key == pack.active(session).drl_system,
+            .where(CodeSystem.key.in_(pack.exam_systems(session)),  # national, else nomenclator
                    Classification.study_id.in_(ids))):
         out[sid][eid] = code
     return out

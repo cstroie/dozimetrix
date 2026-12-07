@@ -23,6 +23,16 @@ from .db.models import (
 )
 
 FAMILIES = classify.FAMILY_MODALITIES
+
+
+def coded_families(session: Session) -> list[str]:
+    """The families this installation classifies into a code list (core nomenclator: rx, rf,
+    ct; a country pack may add others)."""
+    from . import pack
+
+    pack.active(session)
+    nom = classify.nomenclator()
+    return [f for f in FAMILIES if f in nom]
 FIELDS = {"protocol", "anatomy", "study_description", "procedure_name", "requested_procedure"}
 
 
@@ -249,9 +259,10 @@ def cached_audit(session: Session, family: str, limit: int = STORE_LIMIT) -> dic
 def refresh(session: Session) -> dict:
     """Recount everything the review page shows (the nightly maintenance)."""
     refresh_summary(session)
-    for fam in FAMILIES:
+    fams = coded_families(session)
+    for fam in fams:
         refresh_audit(session, fam)
-    return {"families": {fam: len(refresh_todo(session, fam)) for fam in FAMILIES}}
+    return {"families": {fam: len(refresh_todo(session, fam)) for fam in fams}}
 
 
 def cached_summary(session: Session) -> list[dict]:

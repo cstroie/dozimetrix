@@ -184,3 +184,35 @@ def test_core_features_use_the_nomenclator(generic):
     assert rows and {r["exam"] for r in rows} <= rp185  # rows are the RP 185 exams
     local = client.get("/api/drl/local/propose").json()
     assert local["grid"] == "icrp" and local["rows"]
+
+
+def test_ingest_and_maintenance(generic):
+    """A study through the real import path, then every nightly maintenance task."""
+    from dozimetrix import maintenance
+    from dozimetrix.ingest.parse import parse
+    from dozimetrix.ingest.store import Store
+    from tests import dicom_factory as f
+
+    _, maker = generic
+    with maker() as s:
+        assert Store(s, SECRET).store(parse(f.ct_rdsr(study_uid="9.9.9", sop_uid="9.9.9.1"))
+                                      ).status == "imported"
+        s.commit()
+    out = maintenance.run_periodic(maker, full=True)
+    bad = {k: v for k, v in out["tasks"].items() if not v["ok"]}
+    assert not bad, bad
+
+
+def test_paediatric_head_ct_on_body_phantom_is_flagged(generic):
+    """A check that needs the exam, not a DRL, works with the nomenclator alone."""
+    from dozimetrix import quality
+
+    _, maker = generic
+    with maker() as s:
+        sid = s.scalar(select(Study.id).where(Study.study_uid == "1.1"))
+        ev = s.scalar(select(Event).where(Event.study_id == sid))
+        ev.ct_phantom_cm, ev.protocol = 32, None
+        s.flush()
+        rules = {f["rule"] for f in quality.study_findings(s, sid)}
+        s.rollback()
+    assert "phantom_32_head" in rules, rules

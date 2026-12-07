@@ -309,9 +309,7 @@ def run_periodic(maker, days: int = 90, full: bool = False, progress=None) -> di
 
     Returns ``{"mode", "tasks": {name: {"ok", "detail", "seconds"}}, ...}`` and records it in
     ``app_setting`` ``maintenance.status`` (Admin pages can show it)."""
-    from . import classify, indications, rxgroup
-
-    from . import pack
+    from . import classify, indications, pack, rxgroup
 
     say = progress or (lambda _m: None)
     pack.prime(maker)  # the rule files are the core's and the pack's
