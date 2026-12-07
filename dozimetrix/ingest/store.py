@@ -110,6 +110,7 @@ class Store:
         self.institution_id = self._institution(institution_code)
         self.stats: Counter = Counter()
         self._his_enabled: bool | None = None  # any enabled HIS server (looked up once)
+        self._new_devices: set[int] = set()  # device records this store created (alias check)
         self._helpers = Helpers(session)
 
     # ------------------------------------------------------------------ entities
@@ -147,6 +148,7 @@ class Store:
             self.session.add(dev)
             self.session.flush()
             self.stats["devices_new"] += 1
+            self._new_devices.add(dev.id)
         return dev
 
     def patient(self, p: dict) -> Patient | None:
@@ -234,6 +236,15 @@ class Store:
         device = self.device(obj.device)
         patient = self.patient(obj.patient)
         study, new_study = self._study(obj, device, patient)
+        if device is not None and device.id in self._new_devices and study.device_id \
+                and study.device_id != device.id:
+            self._new_devices.discard(device.id)
+            # the study's scanner, described differently by this object: an alias, not a device
+            from ..devices import alias_of_study
+
+            if alias_of_study(self.session, device, self.session.get(Device, study.device_id),
+                              study.study_uid):
+                self.stats["devices_aliased"] += 1
 
         existing = list(self.session.scalars(select(Event).where(Event.study_id == study.id)))
         plan = plan_merge(existing, obj.events, obj.kind, normalize=zero_as_missing)

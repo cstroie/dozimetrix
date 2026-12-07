@@ -50,3 +50,102 @@ def overrides(session: Session) -> dict[int, str]:
     """device id -> modality override (few or none; applied at query time)."""
     return dict(session.execute(select(Device.id, Device.modality_override)
                                 .where(Device.modality_override.is_not(None))).all())
+
+
+# ------------------------------------------------------------------ the same scanner, twice
+
+# Serial numbers good enough to say two device records are one scanner: at least this long and
+# with a digit (registries hold "*", "1", "42", "SERIALNO", "DeviceSerialNumber" too)
+MIN_SERIAL = 5
+
+
+def strong_serial(serial: str | None) -> str:
+    """The serial number, case-folded, when it can identify a scanner; else ""."""
+    from .ingest.identity import real_serial
+
+    s = real_serial(serial).casefold()
+    if len(s) < MIN_SERIAL or not any(ch.isdigit() for ch in s) or s == "deviceserialnumber":
+        return ""
+    return s
+
+
+def same_scanner(a: Device, b: Device) -> bool:
+    """Two records of one scanner: the same strong serial number, and the same model when both
+    name one."""
+    sa = strong_serial(a.serial_number)
+    if not sa or sa != strong_serial(b.serial_number):
+        return False
+    ma, mb = (a.model_name or "").strip().casefold(), (b.model_name or "").strip().casefold()
+    return not (ma and mb and ma != mb)
+
+
+def adopt(alias: Device, survivor: Device) -> None:
+    """Make `alias` a record of `survivor` (a physical device): it counts under it and takes its
+    settings, as a merge on the Devices page does."""
+    alias.merged_into_id = survivor.id
+    for f in ("is_local", "modality_override", "his_policy", "decommissioned",
+              "decommissioned_on"):
+        setattr(alias, f, getattr(survivor, f))
+
+
+def _audit(session: Session, survivor: Device, merged: list[int], reason: str, **detail) -> None:
+    from .db.models import AuditLog
+
+    session.add(AuditLog(username="system", action="device.merge",
+                         target=f"device:{survivor.id}",
+                         detail={"survivor_id": survivor.id, "merged": merged, "reason": reason,
+                                 **detail}))
+
+
+def alias_of_study(session: Session, new: Device, study_device: Device, study_uid: str) -> bool:
+    """A device record created by an object of a study that already has its device: the same
+    scanner described differently (e.g. one object with the Device Observer UID, one without).
+    Merged into it when the serial numbers prove it; else left for the Devices page."""
+    survivor = session.get(Device, physical_id(study_device)) or study_device
+    if new.id == survivor.id or not (same_scanner(new, study_device)
+                                     or same_scanner(new, survivor)):
+        return False
+    adopt(new, survivor)
+    _audit(session, survivor, [new.id], "another object of the same study, same serial number",
+           study_uid=study_uid)
+    return True
+
+
+def merge_empty_duplicates(session: Session) -> dict:
+    """Device records with no study, not merged, whose strong serial number (and model) matches
+    exactly one physical device that has studies: merged into it. Ambiguous ones are left for the
+    Devices page."""
+    from sqlalchemy import exists
+
+    from .db.models import Study
+
+    has_study = exists().where(Study.device_id == Device.id)
+    empty = list(session.scalars(select(Device).where(
+        Device.merged_into_id.is_(None), ~has_study)))
+    by_serial: dict[str, list[Device]] = {}
+    for d in session.scalars(select(Device).where(Device.serial_number.is_not(None))):
+        if s := strong_serial(d.serial_number):
+            by_serial.setdefault(s, []).append(d)
+    studies = {i for (i,) in session.execute(select(Study.device_id).where(
+        Study.device_id.is_not(None)).distinct())}
+    phys = physical_ids(session)
+    merged, ambiguous = [], []
+    for d in empty:
+        s = strong_serial(d.serial_number)
+        if not s:
+            continue
+        # the physical devices of the matching records that hold studies (theirs or an alias's)
+        targets = {phys[o.id] for o in by_serial.get(s, ())
+                   if o.id != d.id and same_scanner(d, o) and o.id in studies}
+        targets.discard(d.id)
+        if len(targets) != 1:
+            if targets:
+                ambiguous.append(d.id)
+            continue
+        survivor = session.get(Device, targets.pop())
+        adopt(d, survivor)
+        _audit(session, survivor, [d.id], "no study, same serial number and model")
+        merged.append(d.id)
+    session.flush()
+    return {"merged": len(merged), "ambiguous": len(ambiguous), "merged_ids": merged,
+            "ambiguous_ids": ambiguous}
