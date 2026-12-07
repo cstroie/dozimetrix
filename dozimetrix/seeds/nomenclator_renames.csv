@@ -388,6 +388,13 @@ ro-nom-indications,nom-indications,PED-APD,PED-APP
 ro-nom-indications,nom-indications,PED-DAB,PED-ABP
 ro-nom-indications,nom-indications,PED-VRS,PED-VOM
 ro-nom-indications,nom-indications,PED-VAC,PED-VAC
+ro-nom-indications,nom-indications,ONC-NBL-DGN,ONC-NBL-DGN
+ro-nom-indications,nom-indications,ONC-NBL-STA,ONC-NBL-STA
+ro-nom-indications,nom-indications,ONC-NBL-MON,ONC-NBL-MON
+ro-nom-indications,nom-indications,ONC-WLM-DGN,ONC-WLM-DGN
+ro-nom-indications,nom-indications,ONC-WLM-STA,ONC-WLM-STA
+ro-nom-indications,nom-indications,ONC-WLM-MON,ONC-WLM-MON
+ro-nom-indications,nom-indications,ENT-MAS,ENT-MAS
 ro-nom-indications,nom-indications,PED-INV,PED-INT
 ro-nom-indications,nom-indications,PED-CST,PED-CON
 ro-nom-indications,nom-indications,PED-MAS,PED-MAS
