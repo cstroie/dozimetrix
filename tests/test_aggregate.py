@@ -85,3 +85,16 @@ def test_json_upload(session):
     assert rep["counts"]["no_group"] == 1  # estimated weight left out by default
     rep = aggregate.national(session, "2026-09", "2026-09", estimated_weights=True)
     assert rep["rows"][0]["quantity"] == "dap" and rep["rows"][0]["n"] == 1
+
+
+def test_old_nomenclature_codes_read_as_current(session):
+    """A site still on nomenclature v1 sends CT-CR / TRM-TCE: stored as CT-HEAD / TRA-TBI."""
+    from sqlalchemy import select
+
+    from dozimetrix.db.models import SurveyRow
+
+    load_all(session)
+    aggregate.upload(session, _csv("I-CCCC", "2026-10", [
+        {"dlp": 300, "exam_code": "CT-CR", "indication": "TRM-TCE"}]), filename="c.csv")
+    row = session.scalar(select(SurveyRow).where(SurveyRow.institution == "I-CCCC"))
+    assert (row.exam_code, row.indication, row.ndrl_exam) == ("CT-HEAD", "TRA-TBI", "CT-CAP")

@@ -16,6 +16,8 @@ from dozimetrix.db.models import (
     CodeSystem,
     Study,
     StudyIndication,
+    SurveyRow,
+    SurveyUpload,
 )
 from dozimetrix.db.session import make_engine, make_sessionmaker
 from dozimetrix.seeds.loader import load_all
@@ -74,6 +76,11 @@ def old_db(tmp_path):
         s.add(st)
         s.flush()
         s.add(StudyIndication(study_id=st.id, code_id=tbi.id, status="confirmed"))
+        up = SurveyUpload(institution="SP1", period="2026-01", sha256="0" * 64, status="active")
+        s.add(up)
+        s.flush()
+        s.add(SurveyRow(upload_id=up.id, institution="SP1", period="2026-01", exam_code="CT-CR",
+                        indication="TRM-TCE", ndrl_exam="CT-CAP"))
         s.add(AppSetting(key="review.audit.ct", value={"items": [{"code": "CT-CR"}]}))
         s.add(AppSetting(key="setup.done", value=True))
         s.commit()
@@ -91,6 +98,8 @@ def test_migration_renames_in_place(old_db, monkeypatch):
         assert s.scalar(select(CodeMapping.code_id)) == ids["head"]  # the human mapping follows
         assert s.scalar(select(StudyIndication.code_id)) == ids["tbi"]
         assert s.get(AppSetting, "review.audit.ct") is None  # caches with codes: rebuilt
+        row = s.scalar(select(SurveyRow))  # the central survey's text codes follow; OMS 838 stays
+        assert (row.exam_code, row.indication, row.ndrl_exam) == ("CT-HEAD", "TRA-TBI", "CT-CAP")
         assert s.get(AppSetting, "setup.done") is not None
         assert s.get(AppSetting, "pack") is None  # no Romanian DRL codes: nothing to record
         # then `dozimetrix seed`: a Romanian install keeps the Romanian names, no duplicate lists
@@ -131,6 +140,8 @@ def test_migration_goes_back(old_db):
     with maker() as s:
         assert s.get(CodeSystem, ids["ct"]).key == "ro-nom-ct"
         assert s.get(Code, ids["head"]).code == "CT-CR" and s.get(Code, ids["tbi"]).code == "TRM-TCE"
+        row = s.scalar(select(SurveyRow))
+        assert (row.exam_code, row.indication) == ("CT-CR", "TRM-TCE")
 
 
 def test_fresh_database_migrates_without_lists(tmp_path):

@@ -11,8 +11,8 @@ An install from before country packs that holds the Romanian DRL codes gets its 
 down (``pack`` = ``ro``); downgrading leaves it.
 
 The pairs are frozen in d2e8f4a6b1c3_nomenclature_v2.csv (a copy of
-seeds/nomenclator_renames.csv as it was). The mapping-audit caches, which hold codes, are
-dropped; the nightly maintenance rebuilds them.
+seeds/nomenclator_renames.csv as it was). The central survey rows' exam and indication codes (text) are
+renamed too. The mapping-audit caches, which hold codes, are dropped; the nightly maintenance rebuilds them.
 
 Revision ID: d2e8f4a6b1c3
 Revises: c9a4e1b7d2f6
@@ -62,6 +62,15 @@ def _rename(forward: bool) -> None:
                              .where(code.c.system_id == sid, code.c.code == r[f"{a}_code"])
                              .values(code=r[f"{b}_code"]))
         conn.execute(code_system.update().where(code_system.c.id == sid).values(key=dst))
+    # the central survey keeps the nomenclature codes as text (exam_code: CT and radiography,
+    # indication); the DRL codes (edrl_exam, ndrl_exam) are other lists
+    for col, lists in (("exam_code", ("ro-nom-ct", "ro-nom-rx")), ("indication", ("ro-nom-indications",))):
+        column = sa.column(col, sa.String)
+        survey = sa.table("survey_row", column)
+        for r in rows:
+            if r["old_system"] in lists and r["old_code"] != r["new_code"]:
+                conn.execute(survey.update().where(column == r[f"{a}_code"])
+                             .values({col: r[f"{b}_code"]}))
     conn.execute(app_setting.delete().where(app_setting.c.key.like("review.audit.%")))
 
 

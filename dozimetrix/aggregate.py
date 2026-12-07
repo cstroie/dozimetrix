@@ -39,6 +39,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from .db.models import SurveyInstitution, SurveyRow, SurveyUpload
+from .nomenclature import alias
 from .stats import describe
 
 NUMERIC = ("age_days", "age_months", "age_years", "weight_kg", "weight_reported_kg",
@@ -192,6 +193,8 @@ def _typed(r: dict) -> dict:
             out[k] = int(v)
         elif k == "modality":
             out[k] = str(v).upper()
+        elif k in ("exam_code", "indication"):  # a site still on nomenclature v1: its old codes
+            out[k] = alias(str(v))
         else:
             out[k] = v
     return out
