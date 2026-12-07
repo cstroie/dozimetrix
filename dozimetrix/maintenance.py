@@ -355,6 +355,12 @@ def run_periodic(maker, days: int = 90, full: bool = False, progress=None) -> di
     def devices(session):
         return {"devices": recompute_device_stats(session)}
 
+    def device_duplicates(session):
+        from .devices import merge_empty_duplicates
+
+        out = merge_empty_duplicates(session)
+        return {k: out[k] for k in ("merged", "ambiguous")}
+
     def review_counts(session):
         from . import review
 
@@ -367,6 +373,7 @@ def run_periodic(maker, days: int = 90, full: bool = False, progress=None) -> di
         result["tasks"]["bands"] = {"ok": False, "detail": "skipped: reclassify failed", "seconds": 0}
     task("indications", indic)
     task("retry-derive", retry)
+    task("device-duplicates", device_duplicates)
     task("device-counters", devices)
     task("review-counts", review_counts)
     result["ok"] = all(t["ok"] for t in result["tasks"].values())
