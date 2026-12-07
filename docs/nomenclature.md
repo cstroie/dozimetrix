@@ -13,8 +13,8 @@ exams (RP 185) and, in a country pack, to the national codes.
 | `nom-indications`   | clinical indications, by chapter (`NEU-`, `ENT-`, `CVS-`, `RSP-`, `BRS-`, `GIT-`, `URO-`, `GYN-`, `MSK-`, `ONC-`, `TRA-`, `PED-`, `OTH-`) | `seeds/codes/nom-indications.csv` |
 
 Multi-region CT exams are named by the first and last region they cover, two letters each
-(HD head, NK neck, CH chest, AB abdomen, PL pelvis): `CT-ABPL` abdomen + pelvis, `CT-CHPL`
-chest to pelvis, `CT-HDPL` head to pelvis.
+(HD head, NK neck, CH chest, AB abdomen, PV pelvis): `CT-ABPV` abdomen + pelvis, `CT-CHPV`
+chest to pelvis, `CT-HDPV` head to pelvis.
 
 Codes and names are English. A country pack can give the names in its language without
 changing the codes (`packs/<cc>/seeds/names/`, see docs/country-packs.md); the Romanian pack

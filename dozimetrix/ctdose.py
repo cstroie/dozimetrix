@@ -40,11 +40,11 @@ REGION = {
 # the same regions by the core nomenclator's CT codes, for an installation with no national DRL
 # exams (the nomenclator codes that the Romanian crosswalk leads to one of the codes above)
 NOM_REGION = {
-    "CT-ABD": "abdomen_pelvis", "CT-ABDLD": "abdomen_pelvis", "CT-ABPL": "abdomen_pelvis",
+    "CT-ABD": "abdomen_pelvis", "CT-ABDLD": "abdomen_pelvis", "CT-ABPV": "abdomen_pelvis",
     "CT-NECK": "neck", "CT-HEAD": "head", "CT-HEADLD": "head", "CT-CSP": "neck",
     "CT-LSP": "abdomen_pelvis", "CT-LSSP": "abdomen_pelvis", "CT-TSP": "chest",
     "CT-PELV": "abdomen_pelvis", "CT-SIN": "head", "CT-SINCOR": "head", "CT-SINLD": "head",
-    "CT-CHPL": "trunk", "CT-CHEST": "chest", "CT-CHAB": "trunk", "CT-CHESTLD": "chest",
+    "CT-CHPV": "trunk", "CT-CHEST": "chest", "CT-CHAB": "trunk", "CT-CHESTLD": "chest",
     "CT-TRABD": "abdomen_pelvis", "CT-TRHEAD": "head", "CT-TRPELV": "abdomen_pelvis",
     "CT-TRCHEST": "chest",
 }

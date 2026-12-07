@@ -41,11 +41,11 @@ ro-nom-ct,nom-ct,CT-MBI,CT-LLIMB
 ro-nom-ct,nom-ct,CT-CRCC,CT-HDNK
 ro-nom-ct,nom-ct,CT-CCTH,CT-NKCH
 ro-nom-ct,nom-ct,CT-THAB,CT-CHAB
-ro-nom-ct,nom-ct,CT-ABPV,CT-ABPL
+ro-nom-ct,nom-ct,CT-ABPV,CT-ABPV
 ro-nom-ct,nom-ct,CT-CCTA,CT-NKAB
-ro-nom-ct,nom-ct,CT-TAP,CT-CHPL
-ro-nom-ct,nom-ct,CT-CCAP,CT-NKPL
-ro-nom-ct,nom-ct,CT-CTAP,CT-HDPL
+ro-nom-ct,nom-ct,CT-TAP,CT-CHPV
+ro-nom-ct,nom-ct,CT-CCAP,CT-NKPV
+ro-nom-ct,nom-ct,CT-CTAP,CT-HDPV
 ro-nom-ct,nom-ct,CT-TRCR,CT-TRHEAD
 ro-nom-ct,nom-ct,CT-TRTH,CT-TRCHEST
 ro-nom-ct,nom-ct,CT-TRAB,CT-TRABD
