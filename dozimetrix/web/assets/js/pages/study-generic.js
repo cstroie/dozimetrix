@@ -166,8 +166,11 @@ function drlPanel(kind, events, grid, unitOf) {
   if (kind === 'ct') {
     const series = events.filter((e) => !e.localizer && e.agent === undefined);
     const ref = series.find((e) => e.drl?.dlp)?.drl;
-    const total = series.reduce((a, e) => a + (e.dlp || 0), 0);
-    if (total) rows.push({ label: 'Exam DLP (total)', parts: series.filter((e) => e.dlp).map((e, i) => ({ v: e.dlp, e, colour: i })), ref: ref?.dlp, unit: 'mGy·cm', d: 0, code: ref?.code });
+    const dosed = series.filter((e) => e.dlp);
+    // the exam total only when it adds several series (one series: its own row says it all)
+    const totalRow = dosed.length > 1
+      ? { label: 'Exam DLP (total)', parts: dosed.map((e, i) => ({ v: e.dlp, e, colour: i })), ref: ref?.dlp, unit: 'mGy·cm', d: 0, code: ref?.code } : null;
+    if (totalRow) rows.push(totalRow);
     // each series: its DLP against the same exam DRL, so the series add up to the total bar.
     // A later series is a repeat only with the same name, the same scan range (±10 %) and the
     // same contrast (header agent): a second series of another name is just the next series.
@@ -179,11 +182,11 @@ function drlPanel(kind, events, grid, unitOf) {
       const first = seenCt.find((x) => norm(x.protocol) === norm(e.protocol) && sameRange(x.scan_length_mm, e.scan_length_mm)
         && Boolean(x.contrast_agent) === Boolean(e.contrast_agent));
       seenCt.push(e);
-      rows.push({ label: `#${e.no} ${e.protocol || 'series'}${first ? ` (repeat of #${first.no})` : ''}`, parts: [{ v: e.dlp, e, colour: rows[0]?.parts.findIndex((p) => p.e === e), repeat: Boolean(first) }],
+      rows.push({ label: `#${e.no} ${e.protocol || 'series'}${first ? ` (repeat of #${first.no})` : ''}`, parts: [{ v: e.dlp, e, colour: Math.max(0, dosed.indexOf(e)), repeat: Boolean(first) }],
         ref: ref?.dlp, unit: 'mGy·cm', d: 0,
         extra: e.ctdivol != null ? `CTDIvol ${num(e.ctdivol, 2)} mGy${e.drl?.ctdivol ? ` · DRL ${num(e.drl.ctdivol, 1)} mGy (${Math.round((e.ctdivol / e.drl.ctdivol) * 100)}%)` : ''}` : '' });
     }
-    for (const p of rows[0]?.parts || []) {  // a repeat is amber in the total bar too
+    for (const p of totalRow?.parts || []) {  // a repeat is amber in the total bar too
       p.repeat = rows.some((r, i) => i && r.parts[0].e === p.e && r.parts[0].repeat);
     }
   } else if (kind === 'rx') {
@@ -200,7 +203,7 @@ function drlPanel(kind, events, grid, unitOf) {
     }
     // each projection: its cumulative row (retakes stacked), then every exposure on its own
     for (const r of by.values()) {
-      rows.push({ ...r, label: `${r.label} (total)` });
+      if (r.parts.length > 1) rows.push({ ...r, label: `${r.label} (total)` });  // one exposure: its row is the total
       for (const p of r.parts) {
         rows.push({ label: `#${p.e.no} ${[p.e.projection, p.e.anatomy].filter(Boolean).join(' · ') || p.e.protocol || 'exposure'}${p.repeat ? ' (retake)' : ''}`,
           parts: [p], ref: r.ref, unit: r.unit, d: r.d, code: r.code,
@@ -255,7 +258,7 @@ function drlPanel(kind, events, grid, unitOf) {
         const part = r.parts[p.data.part];
         const v = (x) => `${num(x * (isDap ? f : 1), r.d)} ${isDap ? dapUnit() : r.unit}`;
         return `${esc(r.label)}${r.parts.length > 1 ? ` · ${p.data.part ? `retake ${p.data.part}` : 'first'}: ${v(part.v)}` : ''}<br>`
-          + `total ${v(total(r))}${r.ref ? ` · DRL ${v(r.ref)} (${Math.round((total(r) / r.ref) * 100)}%)${r.code ? ` · ${esc(r.code)}` : ''}` : ' · no DRL'}`
+          + `${r.parts.length > 1 ? 'total ' : ''}${v(total(r))}${r.ref ? ` · DRL ${v(r.ref)} (${Math.round((total(r) / r.ref) * 100)}%)${r.code ? ` · ${esc(r.code)}` : ''}` : ' · no DRL'}`
           + (r.extra ? `<br>${esc(r.extra)}` : '');
       } },
       grid: { left: 150, right: 30, top: 16, bottom: 30 },
