@@ -329,8 +329,7 @@ class SettingsIn(BaseModel):
 
 
 class PackIn(BaseModel):
-    """Admin → Settings: the country pack and the population examined (both optional)."""
-    pack: str | None = None
+    """Admin → Settings: the population examined (the country pack is fixed at install)."""
     population: str | None = None
 
 

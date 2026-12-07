@@ -2000,6 +2000,19 @@ def _qr_loop(args: argparse.Namespace) -> int:
     return 0
 
 
+def _prime_pack() -> None:
+    """The country pack of this database, for the commands' spec lists and ID parsing."""
+    try:
+        from . import pack
+        from .db.session import make_engine, make_sessionmaker
+
+        engine = make_engine(load_settings().database_url)
+        pack.prime(make_sessionmaker(engine))
+        engine.dispose()
+    except Exception:  # noqa: BLE001 – no database configured or reachable: stay generic
+        pass
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
@@ -2013,6 +2026,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"dozimetrix: {e}", file=sys.stderr)
         return 2
     _setup_process(args)
+    _prime_pack()
     from .query import QueryError
 
     try:

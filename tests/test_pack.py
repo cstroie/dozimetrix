@@ -32,18 +32,29 @@ def test_fresh_install_is_generic_legacy_install_is_romanian(session, no_fallbac
     assert pack.active(session).key == "ro"  # wizard done before packs: Romanian
     pack.set_active(session, "generic")
     assert pack.active(session).key == "generic"  # an explicit choice wins
+    with pytest.raises(pack.PackError):
+        pack.set_active(session, "ro")  # fixed once chosen
     with pytest.raises(KeyError):
         pack.set_active(session, "xx")
 
 
+def _choose(session, key):
+    """A fresh install of `key` (the choice itself is fixed once made)."""
+    row = session.get(AppSetting, "pack")
+    if row is not None:
+        session.delete(row)
+        session.flush()
+    pack.set_active(session, key)
+
+
 def test_generic_compares_with_no_national_drl(session, no_fallback):
     load_all(session)
-    pack.set_active(session, "generic")
+    _choose(session, "generic")
     assert localdrl.references(session, "national") == {}
     assert quality.national_drl(session) == {}
     assert [s for s, _, _ in reference.sources(session)] == ["ec-rp185"]
     assert pack.default_set(session) == "ec-rp185-2018"
-    pack.set_active(session, "ro")
+    _choose(session, "ro")
     assert quality.national_drl(session)
     assert [s for s, _, _ in reference.sources(session)] == ["ro-drl-ms838-2025", "ec-rp185"]
 
@@ -51,9 +62,9 @@ def test_generic_compares_with_no_national_drl(session, no_fallback):
 def test_national_id_follows_the_pack(session, no_fallback):
     cnp = "1800101" + "40001"
     cnp += str(nationalid.ro_cnp_check_digit(cnp))
-    pack.set_active(session, "generic")
+    _choose(session, "generic")
     assert nationalid.parse(cnp) is None
-    pack.set_active(session, "ro")
+    _choose(session, "ro")
     assert nationalid.parse(cnp) is not None
 
 
@@ -75,7 +86,7 @@ def test_population_defaults(session):
     population.set_(session, "adult")
     assert not population.has_children(session)
     assert population.age_scheme(session) == "ext-head-age"
-    pack.set_active(session, "generic")
+    _choose(session, "generic")
     population.set_(session, "paediatric")
     assert population.age_scheme(session) == "rp185-head-age"
     with pytest.raises(ValueError):
@@ -86,3 +97,36 @@ def test_paediatric_specs_hidden_for_adults():
     assert "dozimetrix-icrp135-grid" in loader.discover(None, "generic").specs
     assert "dozimetrix-icrp135-grid" not in loader.discover(None, "generic", children=False).specs
     assert "ro-sdnp-paediatric-survey" not in loader.discover(None, "ro", children=False).specs
+
+
+def test_legacy_install_without_fallback_is_romanian(session, monkeypatch):
+    """Staging as it is: wizard done, no pack stored, nothing resolved in the process yet."""
+    import datetime as dt
+
+    from dozimetrix import demographics
+    from dozimetrix.db.models import Patient
+
+    monkeypatch.setattr(pack, "fallback", None)
+    monkeypatch.setattr(pack, "_current", None)
+    nationalid.enable(())
+    refcache.clear()
+    session.add(AppSetting(key="setup.done", value=True))
+    first12 = "518010140001"
+    cnp = first12 + str(nationalid.ro_cnp_check_digit(first12))
+    pat = Patient(patient_id=cnp, legacy_sha256="x" * 64, pseudo_id="P-T")
+    session.add(pat)
+    session.flush()
+    demographics.reconcile(pat, dicom_sex="F", dicom_birth=dt.date(1990, 1, 1))
+    assert (pat.sex, pat.birth_date) == ("M", dt.date(2018, 1, 1))  # from the CNP
+    assert "ro-insp-1255-quarterly" in loader.discover(None).specs
+
+
+def test_prime_without_schema_stays_generic(monkeypatch):
+    monkeypatch.setattr(pack, "fallback", None)
+    monkeypatch.setattr(pack, "_current", None)
+
+    def broken():
+        raise RuntimeError("no database")
+
+    pack.prime(broken)
+    assert pack.current().key == "generic"

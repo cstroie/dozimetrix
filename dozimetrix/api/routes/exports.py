@@ -218,8 +218,14 @@ def register(app, h) -> dict:
     def survey_export(request: Request, month: str, q: str = "origin:local",
                       format: str = "csv", user: User = Depends(current_user),
                       session: Session = Depends(db)):
+        from ... import pack
         from ...export import drl_dataset as ds
         from ...export import survey
+
+        try:
+            pack.require(session, "ro")
+        except pack.PackError as e:
+            raise HTTPException(404, str(e)) from e
 
         _exporter(user)
         if format not in ("csv", "xlsx", "json"):

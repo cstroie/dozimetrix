@@ -77,6 +77,7 @@ def register(app, h) -> dict:
     @app.delete("/api/survey/uploads/{upload_id}")
     def survey_upload_delete(upload_id: int, request: Request,
                              user: User = Depends(admin_user), session: Session = Depends(db)):
+        _country(session, "ro")
         out = _agg(lambda a: a.remove(session, upload_id))
         _audit(session, request, user, "survey.delete", f"upload:{upload_id}", out)
         session.commit()
@@ -85,6 +86,7 @@ def register(app, h) -> dict:
     @app.put("/api/survey/institutions/{code}")
     def survey_institution(code: str, body: InstitutionNameIn, request: Request,
                            user: User = Depends(admin_user), session: Session = Depends(db)):
+        _country(session, "ro")
         _agg(lambda a: a.name_institution(session, code, body.name))
         _audit(session, request, user, "survey.institution", code, {"name": body.name})
         session.commit()

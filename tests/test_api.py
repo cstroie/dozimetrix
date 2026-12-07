@@ -1610,22 +1610,19 @@ def test_country_pack_and_population(client):
     login(client, "viewer", "viewer-pass-1")
     r = client.get("/api/pack").json()
     assert r["active"]["key"] == "ro" and r["population"] == "mixed" and r["children"]
-    assert client.put("/api/pack", json={"pack": "generic"}).status_code == 403
+    assert client.put("/api/pack", json={"population": "adult"}).status_code == 403
     login(client, "boss", "boss-pass-123")
     try:
-        assert client.put("/api/pack", json={"pack": "xx"}).status_code == 400
         assert client.put("/api/pack", json={"population": "elderly"}).status_code == 400
         r = client.put("/api/pack", json={"pack": "generic", "population": "adult"})
         assert r.status_code == 200, r.text
-        assert set(r.json()["changes"]) == {"pack", "population"}
+        assert set(r.json()["changes"]) == {"population"}  # the pack is not changeable
+        assert r.json()["active"]["key"] == "ro"
         assert r.json()["age_scheme"] == "ext-head-age"
         ids = {s["id"] for s in client.get("/api/exports").json()["specs"]}
-        assert not any(i.startswith("ro-") for i in ids)
         assert "dozimetrix-icrp135-grid" not in ids  # paediatric only
-        assert client.get("/api/reports/insp1255?year=2026&quarter=1").status_code == 404
-        docs = {d["key"] for d in client.get("/api/regulations").json()}
-        assert "ro-oms-1255-2016" not in docs
+        assert "ro-insp-1255-quarterly" in ids
     finally:
-        client.put("/api/pack", json={"pack": "ro", "population": "mixed"})
+        client.put("/api/pack", json={"population": "mixed"})
     ids = {s["id"] for s in client.get("/api/exports").json()["specs"]}
     assert {"ro-insp-1255-quarterly", "dozimetrix-icrp135-grid"} <= ids

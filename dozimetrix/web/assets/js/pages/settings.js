@@ -42,13 +42,13 @@ function editable(s) {
 const POPULATION = { paediatric: 'Children only', mixed: 'Children and adults', adult: 'Adults only' };
 
 function packCard(p) {
-  const pack = h('select', { class: 'input' }, p.packs.map((x) => h('option', { value: x.key, selected: x.key === p.active.key }, x.name_en)));
+  const pack = h('input', { class: 'input', type: 'text', value: p.active.name_en, readonly: true });
   const pop = h('select', { class: 'input' }, p.populations.map((x) => h('option', { value: x, selected: x === p.population }, POPULATION[x] || x)));
   const save = h('button', { class: 'btn primary', type: 'button' }, 'Save');
   save.addEventListener('click', async () => {
     save.disabled = true;
     try {
-      const r = await savePack({ pack: pack.value, population: pop.value });
+      const r = await savePack({ population: pop.value });
       toast(Object.keys(r.changes).length ? `Saved: ${Object.keys(r.changes).join(', ')} (reload the other open pages)` : 'No change');
       render();
     } catch (e) { toast(e.message); save.disabled = false; }
@@ -59,7 +59,7 @@ function packCard(p) {
     : 'European and ICRP references only: no national DRLs, reports or patient-ID parsing';
   return h('div', { class: 'panel form-card' },
     h('div', { class: 'fields' },
-      field('Country pack', pack, `${what}. Switching keeps every stored study and classification.`, 'wide'),
+      field('Country pack', pack, `${what}. Chosen at install; it cannot be changed.`, 'wide'),
       field('Patients examined', pop, `sets the default age groups (now ${p.age_scheme}); "Adults only" hides the paediatric pages and checks`, 'wide')),
     h('div', { class: 'row' }, save));
 }

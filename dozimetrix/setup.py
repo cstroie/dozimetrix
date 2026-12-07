@@ -186,7 +186,7 @@ def save_site(session: Session, data: dict) -> dict:
             pack.set_active(session, data["pack"])
         if data.get("population"):
             population.set_(session, data["population"])
-    except (KeyError, ValueError) as e:
+    except (KeyError, ValueError, pack.PackError) as e:
         raise SetupError(str(e).strip("'\"")) from e
     value = {"name": name, "code": code}
     row = session.get(AppSetting, SITE_KEY) or AppSetting(key=SITE_KEY)

@@ -142,7 +142,6 @@ def backfill(session: Session, batch: int = 5000) -> tuple[dict, list[int]]:
         for p in pats:
             counts["patients"] += 1
             before = (p.sex, p.birth_date, p.demo_conflict)
-            _use_pack(p)
             if nationalid.parse(p.patient_id) is not None:
                 counts["national_id"] += 1
             if reconcile(p):

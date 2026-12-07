@@ -110,7 +110,7 @@ function siteView() {
     form([
       el('label', {}, 'Institution name', el('input', { name: 'name', required: true, value: st.site.name || '' })),
       el('label', {}, 'Short code (letters and digits)', el('input', { name: 'code', value: st.site.code || '', placeholder: 'e.g. HOSP1', class: 'mono' })),
-      el('label', {}, 'Country pack (national DRLs, reports, regulations)', el('select', { name: 'pack' },
+      el('label', {}, 'Country (national DRLs, reports, regulations: chosen once, cannot be changed later)', el('select', { name: 'pack' },
         st.pack.packs.map((p) => el('option', { value: p.key, selected: p.key === st.pack.active }, p.name)))),
       el('label', {}, 'Patients examined', el('select', { name: 'population' },
         st.pack.populations.map((p) => el('option', { value: p, selected: p === st.pack.population }, POPULATION[p] || p)))),

@@ -131,23 +131,18 @@ def register(app, h) -> dict:
     @app.put("/api/pack")
     def pack_put(body: PackIn, request: Request, user: User = Depends(admin_user),
                  session: Session = Depends(db)):
-        from ... import pack, population
+        from ... import population
 
         before = _pack_state(session)
         try:
-            if body.pack is not None:
-                pack.set_active(session, body.pack)
             if body.population is not None:
                 population.set_(session, body.population)
         except (KeyError, ValueError) as e:
             session.rollback()
             raise HTTPException(400, str(e).strip("'\"")) from e
         after = _pack_state(session)
-        changes = {k: {"from": before[k2], "to": after[k2]}
-                   for k, k2 in (("pack", "active"), ("population", "population"))
-                   if before[k2] != after[k2]}
-        if "pack" in changes:
-            changes["pack"] = {"from": before["active"]["key"], "to": after["active"]["key"]}
+        changes = ({"population": {"from": before["population"], "to": after["population"]}}
+                   if before["population"] != after["population"] else {})
         _audit(session, request, user, "settings.pack", "site", changes)
         session.commit()
         return {"changes": changes, **after}

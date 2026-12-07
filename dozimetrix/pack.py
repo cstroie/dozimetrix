@@ -10,10 +10,9 @@ manifest names, by *role*, the pieces of the shared seed data the country uses:
 * ``id_schemes``: the national ID parsers (``nationalid.py``) that may read a patient ID;
 * ``language``: the default language of the reports.
 
-Exactly one pack is active, chosen in the first-run wizard and in Admin → Settings (``app_setting``
-key ``pack``). An install that predates packs (the wizard done, no choice stored) is Romanian, the
-only country it could have been. Switching packs deletes nothing: the seed data of every pack is
-loaded, so the codes and the classifications made under another pack stay.
+Exactly one pack is active. It is chosen once, at install, in the first-run wizard (``app_setting``
+key ``pack``), and never changed afterwards. An install that predates packs (the wizard done, no
+choice stored) is Romanian, the only country it could have been.
 """
 
 from __future__ import annotations
@@ -120,9 +119,15 @@ def active(session: Session) -> Pack:
 
 
 def set_active(session: Session, key: str) -> Pack:
+    """Choose the pack: once, at install (the first-run wizard, ``dozimetrix seed --pack``).
+    It decides which national seed data is loaded, so it is never changed afterwards."""
     from .db.models import AppSetting
 
     p = get(key)
+    stored = _stored(session)
+    if stored is not None and stored != key:
+        raise PackError(f"the country pack is chosen at install and is {get(stored).name_en}; "
+                        "it cannot be changed")
     row = session.get(AppSetting, KEY) or AppSetting(key=KEY)
     row.value = key
     session.merge(row)
@@ -186,3 +191,14 @@ def require(session: Session, key: str) -> None:
 
 class PackError(LookupError):
     pass
+
+
+def prime(maker) -> None:
+    """Resolve the active pack once for this process (CLI commands, the receiver), so code with
+    no session at hand (spec discovery, national ID parsing) sees it. Best effort: before the
+    schema exists there is nothing to read."""
+    try:
+        with maker() as session:
+            active(session)
+    except Exception:  # noqa: BLE001 – no database yet (setup, migrate): stay generic
+        pass

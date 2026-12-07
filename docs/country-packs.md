@@ -3,7 +3,8 @@
 Dozimetrix has a generic core: DICOM collection, classification, dose statistics, local DRLs,
 alerts, and the European and ICRP references (RP 185, ICRP 135, Directive 2013/59/Euratom). A
 **country pack** adds what one country's regulations require. Exactly one pack is active. It is
-chosen in the first-run wizard and can be changed in **Admin → Settings → Country and patients**.
+chosen once, in the first-run wizard, and cannot be changed afterwards: one installation serves
+one country. Admin → Settings shows the pack but cannot change it.
 
 | pack      | national DRLs        | national reports                                   | patient ID |
 |-----------|----------------------|----------------------------------------------------|------------|
@@ -15,8 +16,6 @@ national reports and their deadlines, does not parse patient IDs, and prints the
 statement in English. Before packs existed, every install was Romanian, so an install whose setup
 wizard was already done and that has no pack chosen stays on `ro`.
 
-Switching packs deletes nothing. The seed data of every pack stays loaded, and so do the studies
-classified under it. The only change is what is compared, shown and reported.
 
 ## What a pack is
 
