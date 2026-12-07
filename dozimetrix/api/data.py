@@ -444,13 +444,21 @@ def his_summary(session: Session, study_id: int) -> dict | None:
 
 
 def _alerts(session: Session, study_id: int) -> list[dict]:
+    from ..alerts import WINDOW_KINDS, _value_limit
     from ..db.models import Alert, AlertRule
 
     rows = session.execute(select(Alert, AlertRule).join(AlertRule, AlertRule.id == Alert.rule_id)
                            .where(Alert.study_id == study_id).order_by(Alert.id))
-    return [{"id": a.id, "level": a.severity, "kind": r.kind, "rule": r.key, "name": r.name,
-             "text": a.message, "status": a.status, "ack_by": a.ack_by}
-            for a, r in rows]
+    out = []
+    for a, r in rows:
+        value, limit = _value_limit(a, r)
+        out.append({"id": a.id, "level": a.severity, "kind": r.kind, "rule": r.key,
+                    "name": r.name, "text": a.message, "status": a.status, "ack_by": a.ack_by,
+                    "ack_at": a.ack_at.isoformat(timespec="minutes") if a.ack_at else None,
+                    "ack_note": a.ack_note, "value": value, "limit": limit,
+                    "note": r.note,  # the rule's rationale: why it alerts, what to check
+                    "window_days": r.window_days, "per_patient": r.kind in WINDOW_KINDS})
+    return out
 
 
 # The order the Exam codes panel lists them: the exam, then what it leads to.

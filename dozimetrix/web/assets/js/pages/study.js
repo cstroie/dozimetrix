@@ -19,6 +19,7 @@ import { live } from '../core/live.js';
 import { prefs } from '../core/prefs.js';
 import { studyNav } from '../core/study-nav.js';
 import { studyActions } from '../components/study-actions.js';
+import { alertsPanel, recurrencePanels } from '../components/alert-detail.js';
 
 const page = document.getElementById('page');
 const params = new URL(location.href).searchParams;
@@ -252,7 +253,7 @@ async function render() {
 
   page.replaceChildren(
     sampleNote || '',
-    pageHead(s.description, {}, s.alerts.map((a) => h('span', { class: `tag ${a.level}`, title: a.text }, a.kind === 'kar' ? 'Ka,r ≥ alert' : 'Σ 12 wk ≥ alert')),
+    pageHead(s.description, {}, s.alerts.filter((a) => a.status === 'open').length ? h('span', { class: 'tag alert' }, `${s.alerts.filter((a) => a.status === 'open').length} alerts`) : null,
       h('span', { class: 'spacer' }), unitSeg, studyNav(s.id), studyActions(s), h('button', { class: 'btn no-print', type: 'button', onclick: () => print() }, t('study.print'))),
     h('div', { class: 'detail' },
       h('div', { class: 'side' },
@@ -268,8 +269,9 @@ async function render() {
             h('dt', {}, 'Physician'), h('dd', {}, s.physician))),
         h('section', { class: 'panel', 'aria-labelledby': 'h-ro' }, panelHead(t('study.readouts'), { id: 'h-ro' }), readoutBox),
         hisPanel(s),
+        alertsPanel(s.alerts),
         cumHost),
-      h('div', { class: 'main' },
+      h('div', { class: 'main' }, ...recurrencePanels(s.alerts),
         h('section', { class: 'panel', 'aria-labelledby': 'h-tl' },
           panelHead(t('study.curve'), { id: 'h-tl' }, h('span', { class: 'spacer' }),
             h('span', { class: 'muted small' }, 'bar width = duration · faded = plane B · click a bar to find it in the table'),

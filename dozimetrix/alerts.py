@@ -606,10 +606,10 @@ def window_studies(session: Session, alert_id: int,
     if r.modality:
         q = q.where(hybrid.modality_in(_modalities(r)))
     found = list(session.scalars(q.order_by(Study.study_datetime, Study.id)))
-    if r.kind == "repeat_exam":  # only the studies that share an exam code with this one
-        from .quality import _national_codes
+    from .quality import _national_codes
 
-        codes = _national_codes(session, [x.id for x in found])
+    codes = _national_codes(session, [x.id for x in found])
+    if r.kind == "repeat_exam":  # only the studies that share an exam code with this one
         mine = set(codes.get(s.id, {}).values())
         found = [x for x in found if mine & set(codes.get(x.id, {}).values())]
     return [{"id": x.id, "current": x.id == s.id,
@@ -617,7 +617,8 @@ def window_studies(session: Session, alert_id: int,
              "time": x.study_datetime.isoformat(timespec="minutes"), "modality": x.modality,
              "description": x.study_description, "device": names.get(x.device_id),
              "dap": x.total_dap, "dlp": x.total_dlp, "ctdivol_max": x.ctdivol_max,
-             "kar": x.total_rp_dose, "effective_dose": x.effective_dose_msv}
+             "kar": x.total_rp_dose, "effective_dose": x.effective_dose_msv,
+             "exams": sorted(set(codes.get(x.id, {}).values()))}
             for x in found]
 
 

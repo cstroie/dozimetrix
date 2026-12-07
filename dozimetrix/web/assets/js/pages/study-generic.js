@@ -15,6 +15,7 @@ import { studyNav } from '../core/study-nav.js';
 import { prefs } from '../core/prefs.js';
 import '../components/dx-chart.js';
 import { baseOption } from '../components/dx-chart.js';
+import { alertsPanel, recurrencePanels } from '../components/alert-detail.js';
 
 const SYSTEMS = { 'nom-ct': 'CT nomenclature', 'nom-rx': 'Radiology nomenclature', 'ro-drl-ms838-2025': 'NRD OMS 838/2025',
   'ec-rp185': 'EU RP 185', 'ro-insp-1255-ct': 'INSP 1255 CT', 'ro-insp-1255-rx': 'INSP 1255 radiologie',
@@ -499,16 +500,6 @@ export function renderStudy(page, s, { revealButton, ackAlert }) {
     return { total: rows.length, rows };
   };
 
-  const alerts = (s.alerts || []).map((a) => {
-    const btn = a.status === 'open' ? h('button', { class: 'btn xs', type: 'button' }, 'Acknowledge') : h('span', { class: 'muted small' }, `acknowledged by ${a.ack_by}`);
-    if (a.status === 'open') {
-      btn.addEventListener('click', async () => {
-        try { await ackAlert(a.id, null); btn.replaceWith(h('span', { class: 'muted small' }, 'acknowledged')); } catch (err) { toast(err.message); }
-      });
-    }
-    return h('div', { class: 'readout' }, h('span', { class: 'l' }, h('span', { class: `tag ${a.level}` }, a.level), ' ', a.name),
-      h('span', { class: 'sub' }, a.text, ' ', btn));
-  });
   const findings = (s.quality || []).map((f) => h('div', { class: 'readout' },
     h('span', { class: 'l' }, h('span', { class: `tag ${f.severity === 'error' ? 'alert' : 'warn'}` }, f.rule.replaceAll('_', ' '))),
     h('span', { class: 'sub' }, `${f.title}${f.detail ? ` · ${f.detail}` : ''}`)));
@@ -536,9 +527,9 @@ export function renderStudy(page, s, { revealButton, ackAlert }) {
               !x.study && x.events ? h('span', { class: 'muted' }, ` · ${x.views.length ? x.views.join('/') : `${x.events} exp.`}`) : '')))
             : h('p', { class: 'muted small', style: { padding: '0 12px' } }, 'No exam code: map this study in Admin › Protocol mappings.')),
         hisPanel(s),
-        alerts.length ? h('section', { class: 'panel' }, panelHead('Alerts', {}), ...alerts) : null,
+        alertsPanel(s.alerts),
         findings.length ? h('section', { class: 'panel' }, panelHead('Data quality', {}), ...findings) : null),
-      h('div', { class: 'main' }, kind === 'nm' ? timelinePanel(kind, shown, grid) : drlPanel(kind, shown, grid, dapUnit), grid, adminGrid,
+      h('div', { class: 'main' }, ...recurrencePanels(s.alerts), kind === 'nm' ? timelinePanel(kind, shown, grid) : drlPanel(kind, shown, grid, dapUnit), grid, adminGrid,
         h('p', { class: 'muted small' }, ct
           ? 'DRL per series: the national DLP for the exam and age group where the country has national DRLs, else RP 185; CTDIvol from RP 185 (head by age, body by weight). Localizers excluded.'
           : kind === 'nm' ? 'Administered activity per injection; a delayed scan of the same injection counts it once, on the first study.'
