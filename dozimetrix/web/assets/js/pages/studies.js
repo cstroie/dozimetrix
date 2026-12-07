@@ -15,6 +15,7 @@ import { prefs } from '../core/prefs.js';
 import { splitModality, scopeQuery, retab, withoutAuto, normaliseSaved, scopeWarnings } from '../core/query.js';
 import { live } from '../core/live.js';
 import { rememberList } from '../core/study-nav.js';
+import { flagBars } from '../core/flags.js';
 
 const DEFAULT_MOD = 'CT';
 const DEFAULT_Q = 'date:90d origin:local -phantom';
@@ -46,10 +47,7 @@ function syncUrl(state, mod, q) {
   history.replaceState(null, '', u);
 }
 
-function flagCell(s) {
-  const f = s.flags.find((x) => x.level === 'alert') || s.flags[0];
-  return f ? h('span', { class: `flagbar ${f.level}`, title: f.text, role: 'img', 'aria-label': f.text }) : '';
-}
+const flagCell = (s) => flagBars(s.flags);
 
 const range = (a, b, d = 0) => (a == null ? '—' : a === b ? num(a, d) : `${num(a, d)}–${num(b, d)}`);
 const diCell = (s) => {
@@ -61,7 +59,7 @@ const agdMax = (s) => (s.agd_left == null && s.agd_right == null ? null : Math.m
 const dapUnitLabel = () => dapUnit();
 
 const COMMON = [
-  { key: 'flag', srLabel: 'Flag', sortable: false, width: '22px', render: flagCell },
+  { key: 'flag', srLabel: 'Flag', sortable: false, width: '42px', render: flagCell },
   { key: 'date', label: 'Date', width: '118px', render: (s) => h('span', { class: 'mono' }, dateTime(s.date).slice(5)) },
   { key: 'device', label: 'Device', render: (s) => s.device_name },
   { key: 'accession', label: 'Accession', width: '140px', render: (s) => h('a', { class: `mono${s.accession ? '' : ' muted'}`, href: studyHref(s), title: s.accession ? null : 'No accession number from the device' }, studyLabel(s)) },

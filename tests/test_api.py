@@ -955,6 +955,23 @@ def test_site_settings_endpoints(client):
             AuditLog.action == "settings.update")) >= 2
 
 
+def test_alert_flag_colours(client):
+    login(client, "boss", "boss-pass-123")
+    got = client.get("/api/settings").json()["alert_colors"]
+    assert got == {"value": {}, "categories": ["dose", "recurrence", "patient", "device"]}
+    for bad in ({"alert_colors": {"dose": "red"}}, {"alert_colors": {"cheese": "#112233"}},
+                {"alert_colors": {"dose": "#12345"}}):
+        assert client.put("/api/settings", json=bad).status_code == 400, bad
+    r = client.put("/api/settings", json={"alert_colors": {"dose": "#AA5500", "patient": ""}})
+    assert r.status_code == 200 and set(r.json()["changes"]) == {"alert_colors"}
+    # every user gets them with their account: every page draws flags
+    login(client, "viewer", "viewer-pass-1")
+    assert client.get("/api/me").json()["alert_colors"] == {"dose": "#aa5500"}
+    login(client, "boss", "boss-pass-123")
+    assert client.put("/api/settings", json={"alert_colors": {}}).status_code == 200
+    assert client.get("/api/me").json()["alert_colors"] == {}
+
+
 def test_his_server_endpoints(client):
     from tests import his_stub
 

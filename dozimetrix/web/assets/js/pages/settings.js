@@ -7,7 +7,8 @@
 import '../components/dx-shell.js';
 import { adminTabs } from '../components/admin-tabs.js';
 import { h, clear, section, toast } from '../core/dom.js';
-import { siteSettings, saveSiteSettings, packInfo, savePack } from '../core/api.js';
+import { siteSettings, saveSiteSettings, packInfo, savePack, dropCache } from '../core/api.js';
+import { CATEGORIES, applyFlagColors, flagLegend } from '../core/flags.js';
 
 const page = document.getElementById('page');
 const field = (label, input, hint, cls = '') => h('label', { class: `field ${cls}` }, label, input,
@@ -37,6 +38,43 @@ function editable(s) {
       field('Keep failed and archived DICOM objects (days)', days,
         `0 keeps everything · ${from(s.spool_retention_days, `${s.spool_retention_days.toml} days`)} · the receiver prunes hourly`, 'wide')),
     h('div', { class: 'row' }, save));
+}
+
+// Alert flag colours: one per category; empty = the theme's default (tuned for light and dark).
+function flagColors(s) {
+  const set = { ...(s.alert_colors?.value || {}) };
+  const theme = (k) => getComputedStyle(document.documentElement).getPropertyValue(`--flag-${k}`).trim();
+  const legend = h('span', {});
+  const redraw = () => { applyFlagColors(set); legend.replaceChildren(flagLegend()); };
+  const rows = CATEGORIES.map((c) => {
+    const pick = h('input', { type: 'color', value: set[c.key] || '#000000' });
+    const reset = h('button', { class: 'btn xs ghost', type: 'button' }, 'Default');
+    const state = h('span', { class: 'muted small' });
+    const sync = () => {
+      if (!set[c.key]) { applyFlagColors({ ...set }); pick.value = /^#[0-9a-f]{6}$/i.test(theme(c.key)) ? theme(c.key) : '#000000'; }
+      state.textContent = set[c.key] ? `set here: ${set[c.key]}` : 'theme default';
+      reset.disabled = !set[c.key];
+    };
+    pick.addEventListener('input', () => { set[c.key] = pick.value; redraw(); sync(); });
+    reset.addEventListener('click', () => { delete set[c.key]; redraw(); sync(); });
+    queueMicrotask(sync);
+    return h('div', { class: 'row', style: { gap: 'var(--sp-2)', 'align-items': 'center' } },
+      pick, h('strong', {}, c.label), h('span', { class: 'muted small' }, c.hint), h('span', { class: 'spacer' }), state, reset);
+  });
+  const save = h('button', { class: 'btn primary', type: 'button' }, 'Save colours');
+  save.addEventListener('click', async () => {
+    save.disabled = true;
+    try {
+      const r = await saveSiteSettings({ alert_colors: set });
+      dropCache?.();
+      toast(Object.keys(r.changes).length ? 'Saved: every page uses these colours from the next load' : 'No change');
+    } catch (e) { toast(e.message); }
+    save.disabled = false;
+  });
+  redraw();
+  return h('div', { class: 'panel form-card', style: { display: 'grid', gap: 'var(--sp-2)' } },
+    h('div', { class: 'muted small' }, 'The colour says what kind of alert; a filled bar is an alert, an outlined one a warning. A colour set here applies to both the light and the dark theme.'),
+    ...rows, h('div', { class: 'row', style: { gap: 'var(--sp-3)', 'align-items': 'center' } }, save, legend));
 }
 
 const POPULATION = { paediatric: 'Children only', mixed: 'Children and adults', adult: 'Adults only' };
@@ -89,6 +127,7 @@ async function render() {
   try { [s, p] = await Promise.all([siteSettings(), packInfo()]); } catch (e) { page.append(h('p', { class: 'error' }, e.message)); return; }
   page.append(h('div', { class: 'flow-sections' },
     section('Site', { sub: 'Kept in the database: a change applies at once, without a restart.' }, editable(s)),
+    section('Alert flag colours', { sub: 'The bars beside a study in the lists: one per kind of alert.' }, flagColors(s)),
     section('Country and patients', { sub: 'Which national regulations apply, and whether the site examines children.' }, packCard(p)),
     section('Deployment', { sub: 'Set in dozimetrix.toml on the server; a change needs a restart of the service. Shown here so nobody has to open the file to check.' },
       readOnly(s.deployment))));

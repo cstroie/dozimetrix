@@ -10,6 +10,7 @@ import { prefs } from '../core/prefs.js';
 import './dx-command-palette.js';
 import { me, logout, changePassword } from '../core/api.js';
 import { live } from '../core/live.js';
+import { applyFlagColors } from '../core/flags.js';
 
 // Overview is on the logo in the context bar. Doses, Analysis and Registers carry their own tab bars.
 const NAV = [
@@ -117,6 +118,7 @@ function userMenu() {
     } }, icon('palette', 16, 1.8), t('shell.appearance.short'))];
   menu.addEventListener('click', (e) => { if (e.target.closest('.appearance-view')) e.stopPropagation(); });
   me().then((u) => {
+    applyFlagColors(u?.alert_colors);
     if (!u) {
       btn.textContent = '?';
       btn.title = t('shell.sample');

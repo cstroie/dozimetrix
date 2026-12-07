@@ -43,6 +43,9 @@
 
   /* sequential (heat maps) */
   --seq: #AE99D6;
+
+  /* alert flag categories (core/flags.js); the site may override them in Settings */
+  --flag-dose: #F08A3C; --flag-recurrence: #AE99D6; --flag-patient: #5AA9E6; --flag-device: #9AA4B2;
 }
 
 :root[data-theme="light"] {
@@ -68,6 +71,7 @@
   --d1: #2a78d6; --d2: #eb6834; --d3: #1baf7a; --d4: #eda100;
   --d5: #e87ba4; --d6: #008300; --d7: #6250d6; --d8: #e34948;
   --seq: #674994;
+  --flag-dose: #C2570C; --flag-recurrence: #674994; --flag-patient: #1F6FB2; --flag-device: #5B6573;
 }
 
 /*

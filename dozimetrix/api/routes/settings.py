@@ -61,6 +61,8 @@ def register(app, h) -> dict:
                 "value": ui.get("spool_retention_days", settings.spool_retention_days),
                 "source": "ui" if "spool_retention_days" in ui else "toml",
                 "toml": settings.spool_retention_days},
+            "alert_colors": {"value": ui.get("alert_colors") or {},
+                             "categories": list(siteconf.ALERT_CATEGORIES)},
             # read-only: set in dozimetrix.toml, a change needs a restart
             "deployment": {
                 "version": __version__,

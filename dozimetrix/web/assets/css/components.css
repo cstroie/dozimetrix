@@ -72,9 +72,16 @@ dx-data-grid[data-density="comfortable"] .grid td { padding: 9px 8px; }
 .grid-status.loading { display: flex; flex-direction: column; gap: 8px; padding: 14px 12px; }
 .grid-status .empty, .grid-status .error { padding: 18px 0; }
 .grid-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--line); font-size: var(--fs-sm); }
-.flagbar { display: inline-block; width: 6px; height: 14px; border-radius: 1px; vertical-align: -2px; }
-.flagbar.alert { background: var(--alert); }
-.flagbar.warn { background: var(--warn); }
+/* alert flags (core/flags.js): colour = category, filled = alert, outlined = warning */
+.flagbars { display: inline-flex; gap: 3px; vertical-align: -2px; }
+.flagbar { --c: var(--warn); display: inline-block; width: 7px; height: 14px; border-radius: 1px; box-sizing: border-box; }
+.flagbar.alert { background: var(--c); }
+.flagbar.warn { background: transparent; box-shadow: inset 0 0 0 1.5px var(--c); }
+.flagbar.cat-dose { --c: var(--flag-dose); }
+.flagbar.cat-recurrence { --c: var(--flag-recurrence); }
+.flagbar.cat-patient { --c: var(--flag-patient); }
+.flagbar.cat-device { --c: var(--flag-device); }
+@media print { .flagbar.alert { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
 
 .menu-wrap { position: relative; }
 .menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 200px; padding: 6px; background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r-lg); box-shadow: var(--shadow-pop); display: flex; flex-direction: column; }

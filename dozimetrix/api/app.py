@@ -326,6 +326,7 @@ class SettingsIn(BaseModel):
     code: str | None = None
     base_url: str | None = None  # "" = back to the toml's [notify] base_url
     spool_retention_days: int | None = None  # null = back to the toml's value
+    alert_colors: dict[str, str | None] | None = None  # category -> #rrggbb; empty = default
 
 
 class PackIn(BaseModel):
@@ -598,8 +599,11 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         return {"ok": True}
 
     @app.get("/api/me")
-    def me(user: User = Depends(current_user)):
-        return _me(user)
+    def me(user: User = Depends(current_user), session: Session = Depends(db)):
+        from .. import siteconf
+
+        # the site's alert flag colours: every page draws flags
+        return {**_me(user), "alert_colors": siteconf.stored(session).get("alert_colors") or {}}
 
     # a user's own settings on the server (chart workspaces, saved study queries), small
     PREF_KEY = re.compile(r"(workspace[A-Za-z0-9._ \-]{0,100}|studies\.saved)")
