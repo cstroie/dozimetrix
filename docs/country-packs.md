@@ -13,8 +13,9 @@ one country. Admin → Settings shows the pack but cannot change it.
 
 Under the generic pack, a new install compares doses with European references only. It hides the
 national reports and their deadlines, does not parse patient IDs, and prints the patient dose
-statement in English. Before packs existed, every install was Romanian, so an install whose setup
-wizard was already done and that has no pack chosen stays on `ro`.
+statement in English. Before packs existed, every install was Romanian, so an install with no
+pack chosen stays on `ro` if its setup wizard was done or it holds the OMS 838 codes (an install
+older than the wizard); the nomenclature v2.0 migration writes that choice down.
 
 
 ## What a pack is
@@ -62,8 +63,8 @@ asks `GET /api/pack` (web/assets/js/core/pack.js).
 
 ### What a generic installation holds
 
-Only the core seeds: the Dozimetrix nomenclator (`ro-nom-*`, the app's own exam classification,
-not a regulation), the RP 185 exams and DRLs, and the ICRP 135 / RP 185 age and weight groups.
+Only the core seeds: the Dozimetrix nomenclatures (`nom-*`, the app's own exam and indication
+classification, not a regulation), the RP 185 exams and DRLs, and the ICRP 135 / RP 185 age and weight groups.
 The OMS 838/2025 and OMS 1255/2016 code lists, the national DRLs and age groups, the crosswalk
 rows to them and the rules that classify XA, NM and PET into the OMS 1255 codes are in
 `packs/ro/seeds/`, and only a Romanian installation loads them. Features that group by exam use
@@ -72,11 +73,17 @@ collimation, CT effective-dose regions, operator doses, drift alerts) or the RP 
 DRLs, the ICRP 135 grid). Age groups are the national ones, else ICRP 135 extended. Without a
 national list, XA, mammography and NM studies are not classified into exam codes.
 
+### Names in the country's language
+
+A pack can name the core lists in its own language without changing their codes:
+`packs/<cc>/seeds/names/systems.toml` (the list names) and `packs/<cc>/seeds/names/<list>.csv`
+(columns `code, meaning, chapter, attributes`). The Romanian pack keeps the Romanian names of
+the nomenclatures this way (docs/nomenclature.md).
+
 ### Still to do
 
 - The Romanian report code (`reports/insp1255.py`, `art12.py`, `trend.py`, `aggregate.py`) is in
   the core package. It is reachable only under the `ro` pack.
-- The nomenclator still has Romanian keys and names. It will get English names.
 - Report sheet headers written in Python (`specs/kinds/*`) are in Romanian.
 
 ## Population examined

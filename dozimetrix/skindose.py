@@ -50,7 +50,7 @@ _TRUNK = [(0, 5.0, 6.0, 3.3), (1, 6.0, 7.5, 9.6), (5, 7.5, 9.5, 18.0), (10, 9.0,
 _HEAD = [(0, 6.0, 4.75, 3.3), (1, 7.5, 6.0, 9.6), (5, 8.5, 6.75, 18.0), (10, 9.0, 7.0, 31.0),
          (15, 9.5, 7.5, 56.0), (18, 9.5, 7.5, 70.0)]
 HEAD_PATTERN = re.compile(r"neuro|cerebr|crani|\bhead\b|carotid|\bcap\b|willis|intracran")
-HEAD_CODES = {"A1", "A2", "EC", "AG-CR", "AG-CERV", "AG-CRCC"}
+HEAD_CODES = {"A1", "A2", "EC", "CTA-HEAD", "CTA-NECK", "CTA-HN"}
 
 
 @dataclass(frozen=True)

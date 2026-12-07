@@ -18,7 +18,7 @@ const iso = (d) => d.toISOString().slice(0, 10);
 const today = new Date();
 const yearAgo = new Date(today.getFullYear() - 1, today.getMonth(), today.getDate() + 1);
 const state = {
-  region: NAT ? 'CT-CAP' : 'CT-CR', system: NAT || 'ro-nom-ct', grid: 'icrp', by: 'protocol', by_device: true,
+  region: NAT ? 'CT-CAP' : 'CT-HEAD', system: NAT || 'nom-ct', grid: 'icrp', by: 'protocol', by_device: true,
   min_n: 10, estimated: false, q: 'origin:local', start: iso(yearAgo), end: iso(today),
 };
 const d1 = (v) => (v == null ? '—' : num(v, v >= 100 ? 0 : v >= 10 ? 1 : 2));
@@ -88,11 +88,11 @@ async function render() {
       h('div', { id: 'result' })));
   let list = [];
   try {
-    const [nat, loc] = await Promise.all([NAT ? codes(NAT) : [], codes('ro-nom-ct')]);
-    list = [...nat.filter((c) => c.modality === 'CT').map((c) => [NAT, c]), ...loc.map((c) => ['ro-nom-ct', c])];
+    const [nat, loc] = await Promise.all([NAT ? codes(NAT) : [], codes('nom-ct')]);
+    list = [...nat.filter((c) => c.modality === 'CT').map((c) => [NAT, c]), ...loc.map((c) => ['nom-ct', c])];
   } catch (e) { clear(document.getElementById('result')).append(h('p', { class: 'error' }, e.message)); return; }
   const regionSel = h('select', { class: 'input', onchange: (e) => { [state.system, state.region] = e.target.value.split('|'); } },
-    list.map(([sys, c]) => h('option', { value: `${sys}|${c.code}`, selected: c.code === state.region && sys === state.system }, `${c.meaning} (${c.code}${sys === 'ro-nom-ct' && NAT ? ', local' : ''})`)));
+    list.map(([sys, c]) => h('option', { value: `${sys}|${c.code}`, selected: c.code === state.region && sys === state.system }, `${c.meaning} (${c.code}${sys === 'nom-ct' && NAT ? ', local' : ''})`)));
   const inp = (k, attrs) => h('input', { class: 'input', value: state[k], ...attrs, onchange: (e) => { state[k] = attrs.type === 'number' ? Number(e.target.value) : e.target.value; } });
   document.getElementById('bar').append(
     field('Region', regionSel),

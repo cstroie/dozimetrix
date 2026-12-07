@@ -10,7 +10,7 @@ import hashlib
 import hmac
 
 NATIONAL, EUROPEAN = "ro-drl-ms838-2025", "ec-rp185"
-NOMENCLATORS = ("ro-nom-ct", "ro-nom-rx")
+NOMENCLATORS = ("nom-ct", "nom-rx")
 
 
 def _code(secret: bytes, kind: str, value) -> str:

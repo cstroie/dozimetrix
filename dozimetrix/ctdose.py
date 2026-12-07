@@ -40,13 +40,13 @@ REGION = {
 # the same regions by the core nomenclator's CT codes, for an installation with no national DRL
 # exams (the nomenclator codes that the Romanian crosswalk leads to one of the codes above)
 NOM_REGION = {
-    "CT-AB": "abdomen_pelvis", "CT-ABLD": "abdomen_pelvis", "CT-ABPV": "abdomen_pelvis",
-    "CT-CERV": "neck", "CT-CR": "head", "CT-CRLD": "head", "CT-CVCC": "neck",
-    "CT-CVLM": "abdomen_pelvis", "CT-CVLS": "abdomen_pelvis", "CT-CVTH": "chest",
-    "CT-PV": "abdomen_pelvis", "CT-SN": "head", "CT-SNCO": "head", "CT-SNLD": "head",
-    "CT-TAP": "trunk", "CT-TH": "chest", "CT-THAB": "trunk", "CT-THLD": "chest",
-    "CT-TRAB": "abdomen_pelvis", "CT-TRCR": "head", "CT-TRPV": "abdomen_pelvis",
-    "CT-TRTH": "chest",
+    "CT-ABD": "abdomen_pelvis", "CT-ABDLD": "abdomen_pelvis", "CT-AP": "abdomen_pelvis",
+    "CT-NECK": "neck", "CT-HEAD": "head", "CT-HEADLD": "head", "CT-CSP": "neck",
+    "CT-LSP": "abdomen_pelvis", "CT-LSSP": "abdomen_pelvis", "CT-TSP": "chest",
+    "CT-PELV": "abdomen_pelvis", "CT-SIN": "head", "CT-SINCOR": "head", "CT-SINLD": "head",
+    "CT-TAP": "trunk", "CT-CHEST": "chest", "CT-CA": "trunk", "CT-CHESTLD": "chest",
+    "CT-TRABD": "abdomen_pelvis", "CT-TRHEAD": "head", "CT-TRPELV": "abdomen_pelvis",
+    "CT-TRCHEST": "chest",
 }
 # regions in which the uterus is in or at the primary beam (conceptus.py)
 UTERUS_IN_BEAM = {"abdomen_pelvis", "trunk"}
@@ -143,7 +143,7 @@ def region_codes(session: Session) -> tuple[str, dict[str, str]]:
 
     if pack.active(session).drl_system == NATIONAL:
         return NATIONAL, REGION
-    return "ro-nom-ct", NOM_REGION
+    return "nom-ct", NOM_REGION
 
 
 def estimate(s: Study, events: list[Event], region: str | None, table: KTable) -> dict:

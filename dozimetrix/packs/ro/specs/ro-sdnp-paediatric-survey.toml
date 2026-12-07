@@ -158,7 +158,7 @@ doc = "Patient height"
 header = "indication"
 value = "indication"
 unit = ""
-doc = "Clinical indication code (ro-nom-indications)"
+doc = "Clinical indication code (nom-indications)"
 
 [[column]]
 header = "indication_text"

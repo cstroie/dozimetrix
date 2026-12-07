@@ -84,8 +84,8 @@ class Finding:
                 "detail": self.detail}
 
 
-HEAD_SERIES = {"CT-CR", "CT-CRLD", "CT-CROR", "CT-CRMS", "CT-CRMF", "CT-CRPF", "CT-SN",
-               "CT-SNLD", "CT-SNCO", "CT-TRCR"}
+HEAD_SERIES = {"CT-HEAD", "CT-HEADLD", "CT-ORB", "CT-TEMP", "CT-FACE", "CT-PERF", "CT-SIN",
+               "CT-SINLD", "CT-SINCOR", "CT-TRHEAD"}
 
 
 def _head_series(e: Event, study_exam: str | None) -> bool:

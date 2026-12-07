@@ -1,4 +1,4 @@
-// Indication codes (Admin): the ro-nom-indications list, chapter by chapter, with how many studies
+// Indication codes (Admin): the nom-indications list, chapter by chapter, with how many studies
 // carry each code and how it was found. Statistics count matched, mapped and by-hand codes;
 // suggested ones are shown here, not used. Read-only: texts are coded on Indications.
 
@@ -51,7 +51,7 @@ async function render() {
     h('div', { class: 'toolbar', style: { display: 'flex', gap: 'var(--sp-2)', 'flex-wrap': 'wrap', 'align-items': 'center' } },
       filter, h('label', { class: 'small' }, onlyUsed, ' only codes in use'),
       h('a', { class: 'btn xs', href: 'indication-audit.html' }, 'Audit the texts →')),
-    h('p', { class: 'muted small' }, `${used} of ${rows.length} codes in use, on ${num(studies)} studies. Studies count matched, mapped and by-hand codes; suggested ones are not used in statistics. The list is dozimetrix/seeds/codes/ro-nom-indications.csv.`),
+    h('p', { class: 'muted small' }, `${used} of ${rows.length} codes in use, on ${num(studies)} studies. Studies count matched, mapped and by-hand codes; suggested ones are not used in statistics. The list is dozimetrix/seeds/codes/nom-indications.csv.`),
     host);
   draw();
 }

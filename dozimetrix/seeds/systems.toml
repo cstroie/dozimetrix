@@ -2,41 +2,41 @@
 # (columns: code, meaning, chapter, modality, attributes[json]).
 
 [[system]]
-key = "ro-nom-ct"
-name = "Nomenclator investigații tomografie computerizată (propunere)"
-version = "1.2"
+key = "nom-ct"
+name = "Dozimetrix nomenclature: CT examinations"
+version = "2.0"
 author = "Costin Stroie"
-source = "Proposed national CT nomenclature for dose (DLP) reporting; refs: RP 109, RP 180, RP 185, ICRP 135, Directive 2013/59/Euratom"
+source = "CT examination nomenclature for dose (DLP) reporting; refs: RP 109, RP 180, RP 185, ICRP 135, Directive 2013/59/Euratom"
 licence = "MIT (contributed by the author)"
 
 [[system]]
-key = "ro-nom-ct-contrast"
-name = "Protocol CT: nativ / contrast / multifazic"
-version = "1.2"
+key = "nom-ct-contrast"
+name = "CT protocol: non-contrast / contrast / multiphase"
+version = "2.0"
 author = "Costin Stroie"
-source = "Companion list of the CT nomenclature v1.2"
+source = "Companion list of the CT nomenclature v2.0"
 licence = "MIT (contributed by the author)"
 
 [[system]]
-key = "ro-nom-rx"
-name = "Nomenclator investigații radiologie convențională — grafie și fluoroscopie (propunere)"
-version = "1.3"
+key = "nom-rx"
+name = "Dozimetrix nomenclature: radiography and fluoroscopy examinations"
+version = "2.0"
 author = "Costin Stroie"
-source = "Proposed national conventional radiology nomenclature for dose (DAP) reporting"
+source = "Conventional radiology examination nomenclature for dose (DAP) reporting"
 licence = "MIT (contributed by the author)"
 
 [[system]]
-key = "ro-nom-rx-projection"
-name = "Incidențe radiografice"
-version = "1.3"
+key = "nom-rx-projection"
+name = "Radiographic projections"
+version = "2.0"
 author = "Costin Stroie"
-source = "Companion list of the conventional radiology nomenclature v1.3"
+source = "Companion list of the conventional radiology nomenclature v2.0"
 licence = "MIT (contributed by the author)"
 
 [[system]]
-key = "ro-nom-indications"
-name = "Nomenclator indicații radioimagistice (propunere)"
-version = "1.0"
+key = "nom-indications"
+name = "Dozimetrix nomenclature: clinical indications for imaging"
+version = "2.0"
 author = "Costin Stroie"
 source = "Referral indications for dose reporting; main source: SRIM imaging referral guideline, 2nd ed. 2019"
 licence = "MIT (contributed by the author)"

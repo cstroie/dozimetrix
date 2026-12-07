@@ -1,4 +1,4 @@
-// The study's clinical indication (ro-nom-indications) for the study pages: the code and its
+// The study's clinical indication (nom-indications) for the study pages: the code and its
 // meaning, how it was found (HIS guideline item / free text, DICOM, CSV, a person), and
 // for admins a "Change…" control. Server side: dozimetrix/indications.py.
 import { h, toast } from '../core/dom.js';
@@ -22,7 +22,7 @@ export function indicationRow(s) {
     if (!u || !(u.roles || []).includes('admin')) return;
     const btn = h('button', { class: 'btn xs ghost no-print', type: 'button' }, 'Change…');
     btn.addEventListener('click', async () => {
-      const list = await codes('ro-nom-indications').catch((e) => { toast(`Indication codes not loaded: ${e.message}`); return null; });
+      const list = await codes('nom-indications').catch((e) => { toast(`Indication codes not loaded: ${e.message}`); return null; });
       const items = (list?.codes || list || []);
       const id = `ind-${s.id}`;
       const input = h('input', { class: 'input w-260', list: id, placeholder: 'code or words…' });

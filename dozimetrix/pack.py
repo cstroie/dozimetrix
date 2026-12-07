@@ -11,8 +11,8 @@ manifest names, by *role*, the pieces of the shared seed data the country uses:
 * ``language``: the default language of the reports.
 
 Exactly one pack is active. It is chosen once, at install, in the first-run wizard (``app_setting``
-key ``pack``), and never changed afterwards. An install that predates packs (the wizard done, no
-choice stored) is Romanian, the only country it could have been.
+key ``pack``), and never changed afterwards. An install that predates packs (no choice stored, and
+the wizard done or the Romanian DRL codes loaded) is Romanian, the only country it could have been.
 """
 
 from __future__ import annotations
@@ -102,16 +102,28 @@ def _stored(session: Session) -> str | None:
 fallback: str | None = None
 
 
+def _legacy(session: Session) -> bool:
+    """A database set up before packs existed: its wizard was done, or (an install older than the
+    wizard) it already holds the national DRL codes, which only a Romanian install loads."""
+    from sqlalchemy import select
+
+    from .db.models import AppSetting, CodeSystem
+
+    done = session.get(AppSetting, settings_keys.SETUP_DONE)
+    if done is not None and done.value:
+        return True
+    system = get(LEGACY).drl_system
+    return bool(system) and session.scalar(
+        select(CodeSystem.id).where(CodeSystem.key == system)) is not None
+
+
 def _resolve(session: Session) -> str:
     key = _stored(session)
     if key in available():
         return key
     if fallback:
         return fallback
-    from .db.models import AppSetting
-
-    done = session.get(AppSetting, settings_keys.SETUP_DONE)
-    return LEGACY if done is not None and done.value else GENERIC
+    return LEGACY if _legacy(session) else GENERIC
 
 
 def active(session: Session) -> Pack:
@@ -128,9 +140,8 @@ def set_active(session: Session, key: str) -> Pack:
 
     p = get(key)
     stored = _stored(session)
-    if stored is None:  # an install finished before packs existed is Romanian, and fixed
-        done = session.get(AppSetting, settings_keys.SETUP_DONE)
-        stored = LEGACY if done is not None and done.value else None
+    if stored is None and _legacy(session):  # an install from before packs is Romanian, fixed
+        stored = LEGACY
     if stored is not None and stored != key:
         raise PackError(f"the country pack is chosen at install and is {get(stored).name_en}; "
                         "it cannot be changed")
@@ -267,7 +278,7 @@ def strata_scheme(session: Session) -> str:
 
 # the core nomenclator: exam codes every installation classifies into (CT per study and series,
 # radiography per exposure)
-CORE_EXAM_SYSTEMS = ("ro-nom-ct", "ro-nom-rx")
+CORE_EXAM_SYSTEMS = ("nom-ct", "nom-rx")
 
 
 def exam_systems(session: Session) -> list[str]:
@@ -292,8 +303,8 @@ def resolve(session: Session, value):
 
 def exam_system(session: Session, modality: str) -> str:
     """The exam codes one modality's doses are grouped by: the national DRL exams, else the core
-    nomenclator (CT: ``ro-nom-ct``; radiography and fluoroscopy: ``ro-nom-rx``)."""
+    nomenclator (CT: ``nom-ct``; radiography and fluoroscopy: ``nom-rx``)."""
     p = active(session)
     if p.drl_system:
         return p.drl_system
-    return "ro-nom-ct" if modality.upper() in ("CT", "PT") else "ro-nom-rx"
+    return "nom-ct" if modality.upper() in ("CT", "PT") else "nom-rx"

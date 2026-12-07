@@ -16,7 +16,7 @@ import { prefs } from '../core/prefs.js';
 import '../components/dx-chart.js';
 import { baseOption } from '../components/dx-chart.js';
 
-const SYSTEMS = { 'ro-nom-ct': 'Nomenclator CT', 'ro-nom-rx': 'Nomenclator radiologie', 'ro-drl-ms838-2025': 'NRD OMS 838/2025',
+const SYSTEMS = { 'nom-ct': 'CT nomenclature', 'nom-rx': 'Radiology nomenclature', 'ro-drl-ms838-2025': 'NRD OMS 838/2025',
   'ec-rp185': 'EU RP 185', 'ro-insp-1255-ct': 'INSP 1255 CT', 'ro-insp-1255-rx': 'INSP 1255 radiologie',
   'ro-insp-1255-xa': 'INSP 1255 intervențional', 'ro-insp-1255-dental': 'INSP 1255 dentar',
   'ro-insp-1255-nm': 'INSP 1255 MN diagnostic', 'ro-insp-1255-nm-hybrid': 'INSP 1255 MN hibride' };
@@ -293,7 +293,7 @@ function drlPanel(kind, events, grid, unitOf) {
 
 // The codes of each event, one column per coding (hidden by default: for checking the mapping).
 // Nomenclator also covers the CT native/contrast list; a study-level code applies to every row.
-const CODE_COLS = [['code_nom', 'Nomenclator', (k) => k.startsWith('ro-nom-')], ['code_insp', 'INSP 1255', (k) => k.startsWith('ro-insp-1255')],
+const CODE_COLS = [['code_nom', 'Nomenclator', (k) => k.startsWith('nom-')], ['code_insp', 'INSP 1255', (k) => k.startsWith('ro-insp-1255')],
   ['code_nrd', 'NRD 838', (k) => k === 'ro-drl-ms838-2025'], ['code_rp185', 'RP 185', (k) => k === 'ec-rp185']];
 const codeColumns = () => CODE_COLS.map(([key, label, pick]) => ({ key, label, hidden: true, sortable: false,
   render: (e) => h('span', { class: 'mono' }, Object.entries(e.codes || {}).filter(([k]) => pick(k)).flatMap(([, v]) => v).join(' · ')) }));
@@ -425,7 +425,7 @@ export function renderStudy(page, s, { revealButton, ackAlert }) {
   const series = ev.filter((e) => !e.localizer && e.agent === undefined);
   const views = [...new Set(ev.map((e) => e.projection).filter(Boolean))];
   const placeholder = !s.description || /^[-\s.0/]*$/.test(s.description);
-  const examName = (s.exams || []).find((x) => x.system.startsWith('ro-nom'))?.meaning;
+  const examName = (s.exams || []).find((x) => x.system.startsWith('nom-'))?.meaning;
   const title = placeholder ? (examName || `${s.modality_label || s.modality} study`) : s.description;
   const sumOf = (list, k) => vals(list, k).reduce((a, v) => a + v, 0);
   const ssde = vals(series, 'ssde_mgy');

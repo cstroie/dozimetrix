@@ -112,8 +112,8 @@ def test_local_only_exams(session, data):  # noqa: F811
     session.flush()
     run(session)
     out = localdrl.propose(session, [], "national", min_n=1, p75_n=3)
-    row = _row(out["rows"], "CT-CRPF", "1-4y", "dlp")
-    assert row["local_only"] and row["system"] == "ro-nom-ct"
+    row = _row(out["rows"], "CT-PERF", "1-4y", "dlp")
+    assert row["local_only"] and row["system"] == "nom-ct"
     assert row["reference"] is None and row["status"] is None
     assert row["method"] == "p75" and row["value"] == pytest.approx(2300)
     assert not _row(out["rows"], "CT-CAP", "1-4y", "dlp")["local_only"]
@@ -148,7 +148,7 @@ def test_local_only_radiography_per_view(session, data):  # noqa: F811
     session.flush()
     run(session)
     out = localdrl.propose(session, [], "national", min_n=1, p75_n=3)
-    rows = [r for r in out["rows"] if r["exam"] == "RG-MIGN" and r["band"] == "1-4y"]
+    rows = [r for r in out["rows"] if r["exam"] == "XR-KNEE" and r["band"] == "1-4y"]
     by = {r["projection"]: r for r in rows}
     assert set(by) == {"AP/PA", "LL"} and all(r["local_only"] for r in rows)
     assert by["AP/PA"]["value"] == pytest.approx(0.035)  # P75 of 0.02, 0.03, 0.04

@@ -65,9 +65,9 @@ def _code(session, code: str) -> int:
 
     from dozimetrix.db.models import Code, CodeSystem
 
-    system = session.scalar(select(CodeSystem).filter_by(key="ro-nom-indications"))
+    system = session.scalar(select(CodeSystem).filter_by(key="nom-indications"))
     if system is None:
-        system = CodeSystem(key="ro-nom-indications", name="indications")
+        system = CodeSystem(key="nom-indications", name="indications")
         session.add(system)
         session.flush()
     c = session.scalar(select(Code).filter_by(system_id=system.id, code=code))

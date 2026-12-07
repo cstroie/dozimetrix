@@ -1,6 +1,7 @@
 """Developer tool: regenerate bundled seed CSVs from the reference spreadsheets.
 
-The spreadsheets live in the git-ignored `reference/` directory; only the extracted,
+Since nomenclature v2.0 only the INSP 1255 lists are extracted. The spreadsheets live in
+the git-ignored `reference/` directory; only the extracted,
 versioned CSVs under dozimetrix/seeds/ are committed. Requires openpyxl + xlrd, which
 are NOT Dozimetrix dependencies – run with any interpreter that has them:
 
@@ -133,22 +134,8 @@ def insp_quarterly(xls: Path):
 
 def main(ref: Path, dest: Path) -> None:
     dest.mkdir(parents=True, exist_ok=True)
-    ct = ref / "Nomenclator_CT_v1.2.xlsx"
-    write(dest / "ro-nom-ct.csv", nomenclator(
-        ct, {"CT": "CT", "Traumă": "Traumă", "Angio-CT": "Angio-CT",
-             "Proceduri ghidate": "Proceduri ghidate"}, {"CT": "CT", "AG": "CT", "PG": "CT"}))
-    write(dest / "ro-nom-ct-contrast.csv",
-          nomenclator(ct, {"Nativ - Contrast": "Protocol"}, {}))
-    rx = ref / "Nomenclator_Radiologie_Conventionala_v1.3.xlsx"
-    write(dest / "ro-nom-rx.csv", nomenclator(
-        rx, {"RG — Radiografie": "Radiografie", "RF — Fluoroscopie": "Fluoroscopie"},
-        {"RG": "DX", "RF": "RF"}))
-    write(dest / "ro-nom-rx-projection.csv", nomenclator(rx, {"Incidențe": "Incidență"}, {}))
-    ind = ref / "Nomenclator_Indicatii_v1.0.xlsx"
-    import openpyxl
-    sheets = {ws.title: ws.title for ws in openpyxl.load_workbook(ind, read_only=True).worksheets
-              if not ws.title.startswith("Doc")}
-    write(dest / "ro-nom-indications.csv", nomenclator(ind, sheets, {}))
+    # The Dozimetrix nomenclatures (seeds/codes/nom-*.csv) are maintained as CSVs since v2.0
+    # (English codes; Romanian names in packs/ro/seeds/names/); they are no longer extracted.
     for suffix, rows in insp_quarterly(
             ref / "insp-forms" / "Formular_centralizat_unitati.xls").items():
         write(dest / f"ro-insp-1255-{suffix}.csv", rows)

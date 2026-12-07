@@ -1,0 +1,12 @@
+code,meaning,chapter,modality,attributes
+PA,Posteroanterior,Projection,,
+AP,Anteroposterior,Projection,,
+LL,Lateral,Projection,,
+PA+LL,Frontal and lateral,Projection,,
+OBL,Oblique,Projection,,
+AX,Axial,Projection,,
+SX,Semi-axial,Projection,,
+TG,Tangential,Projection,,
+DD,Supine,Projection,,
+DL,Lateral decubitus,Projection,,
+DV,Prone,Projection,,

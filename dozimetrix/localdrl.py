@@ -89,7 +89,7 @@ def _sig(v: float | None, digits: int = 3) -> float | None:
     return float(f"{v:.{digits}g}")
 
 
-LOCAL_SYSTEMS = ("ro-nom-ct", "ro-nom-rx")  # local-only exams: nomenclator codes with no DRL
+LOCAL_SYSTEMS = ("nom-ct", "nom-rx")  # local-only exams: nomenclator codes with no DRL
 LOCAL_FAMILIES = ("CT", "RF", "RX")
 LOCAL_PROJECTIONS = ("AP/PA", "LL")  # radiography: one row per view, never pooled
 SCOPES = ("all", "national")

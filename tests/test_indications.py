@@ -25,15 +25,15 @@ def _code(m, text, child):
 
 
 def test_matching_and_age_variants(m):
-    assert _code(m, "pneumonie", True) == ("RSP-PNM", "auto")
-    assert _code(m, "Apendicita acuta", True) == ("PED-APD", "auto")
-    # the guideline's adult item says "for children see Paediatrics": a child gets PED-TCE
+    assert _code(m, "pneumonie", True) == ("RSP-PNE", "auto")
+    assert _code(m, "Apendicita acuta", True) == ("PED-APP", "auto")
+    # the guideline's adult item says "for children see Paediatrics": a child gets PED-TBI
     guide = "Traumatism cranio-encefalic (pentru copii - vezi capitolul Pediatrie)"
-    assert _code(m, guide, True)[0] == "PED-TCE"
-    assert _code(m, "Traumatism cranio-encefalic", False)[0] == "NEU-TCE"
-    assert _code(m, "tuse cronica", True)[0] == "PED-TUS"
-    assert _code(m, "tuse cronica", False)[0] == "RSP-TUS"
-    assert _code(m, "cefalee", False) == ("PED-CEF", "suggested")  # child item, adult
+    assert _code(m, guide, True)[0] == "PED-TBI"
+    assert _code(m, "Traumatism cranio-encefalic", False)[0] == "NEU-TBI"
+    assert _code(m, "tuse cronica", True)[0] == "PED-COU"
+    assert _code(m, "tuse cronica", False)[0] == "RSP-COU"
+    assert _code(m, "cefalee", False) == ("PED-HDA", "suggested")  # child item, adult
     assert _code(m, "tuse", True) is None  # too vague: left for a human decision
     assert _code(m, "infectie respiratorie acuta joasa", True) is None
 
@@ -62,12 +62,12 @@ def test_update_sources_decisions_and_manual(session, m):
     # a human decision for a text codes every study with it
     from sqlalchemy import select
 
-    code = session.scalar(select(Code).where(Code.code == "PED-TUS"))
+    code = session.scalar(select(Code).where(Code.code == "PED-COU"))
     indications.set_mapping(session, "TUSE  SEACA", code)
     indications.update(session, indications.studies_with_text(session, "tuse seaca"))
     assert session.get(StudyIndication, a.id).status == "confirmed"
     rev = indications.review(session)
-    assert rev["decisions"][0]["code"] == "PED-TUS" and not rev["items"]
+    assert rev["decisions"][0]["code"] == "PED-COU" and not rev["items"]
     # a study coded by hand is never recomputed
     indications.set_study(session, b.id, code)
     indications.update(session, [b.id])
@@ -85,7 +85,7 @@ def test_dicom_reason_is_read(session, m):
     indications.update(session, [st.id])
     assert session.get(StudyIndication, st.id).status == "auto"
     assert session.scalar(CodeSystem.__table__.select().where(
-        CodeSystem.key == "ro-nom-indications")) is not None
+        CodeSystem.key == "nom-indications")) is not None
 
 
 def test_stats_dimension_and_query(session, m):
@@ -102,7 +102,7 @@ def test_stats_dimension_and_query(session, m):
     indications.update(session)
     out = stats.compute(session, [Study.modality == "DX"], "dap", ["indication"])
     got = {g["key"]["indication"]: g["n"] for g in out["groups"]}
-    assert got == {"RSP-PNM": 2, "PED-APD": 1}
+    assert got == {"RSP-PNE": 2, "PED-APP": 1}
     sel = conditions(parse("ind:RSP-*"), dt.datetime(2026, 1, 1))
     assert len(session.scalars(Study.__table__.select().where(*sel)).all()) == 2
 

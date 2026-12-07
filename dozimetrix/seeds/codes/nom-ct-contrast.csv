@@ -1,0 +1,5 @@
+code,meaning,chapter,modality,attributes
+N,Non-contrast,Protocol,,"{""description"": ""Non-contrast examination, a single acquisition.""}"
+C,Contrast,Protocol,,"{""description"": ""Intravenous contrast examination, a single phase.""}"
+NC,Non-contrast + contrast,Protocol,,"{""description"": ""A non-contrast acquisition followed by one contrast phase.""}"
+MF,Multiphase,Protocol,,"{""description"": ""Several acquisitions in different phases (e.g. arterial, portal venous, delayed). Note: CT-URO (CT urography) and CT-ENTERO (CT enterography) can be reported as multiphase, although their phases (excretory, enteric) differ from the standard multiphase study.""}"

@@ -17,14 +17,14 @@ def test_parameters_and_bands(session):
     load_all(session)
     g = Grid(session)
     p = g.parameter
-    assert p("ro-nom-ct", "CT-CR") == "age"  # RP 185 head exam via the crosswalk
-    assert p("ro-nom-ct", "CT-TH") == "weight"
-    assert p("ro-nom-rx", "RG-TH") == "weight"
-    assert p("ro-nom-rx", "RG-CR") == "age"
+    assert p("nom-ct", "CT-HEAD") == "age"  # RP 185 head exam via the crosswalk
+    assert p("nom-ct", "CT-CHEST") == "weight"
+    assert p("nom-rx", "XR-CHEST") == "weight"
+    assert p("nom-rx", "XR-SKULL") == "age"
     assert p("ro-drl-ms838-2025", "CT-CAP") == "age"  # national codes inherit
     assert p("ro-drl-ms838-2025", "RX-TORACE-PA-AP") == "weight"
-    assert p("ro-nom-rx", None) is None
-    head, body = ("ro-nom-ct", "CT-CR"), ("ro-nom-ct", "CT-TH")
+    assert p("nom-rx", None) is None
+    head, body = ("nom-ct", "CT-HEAD"), ("nom-ct", "CT-CHEST")
     assert g.group(*head, 0, None) == "age:0-3mo"
     assert g.group(*head, 120, None) == "age:3mo-1y"
     assert g.group(*head, int(6 * 365.25) + 1, None) == "age:6-18y"
@@ -33,7 +33,7 @@ def test_parameters_and_bands(session):
     assert g.group(*body, 100, 5.0) == "weight:5-15kg"  # exactly at a limit: upper group
     assert g.group(*body, 100, 110.0) == "weight:110kg+"
     assert g.group(*body, 100, None) == "weight:?"
-    assert g.group("ro-nom-ct", None, 100, 5.0) == "?"
+    assert g.group("nom-ct", None, 100, 5.0) == "?"
     assert g.labels["weight:?"] == "Weight unknown"
     assert g.ordered_labels()[0] == "0–<3 months"
 
@@ -66,14 +66,15 @@ def studies(session):
 
 def test_stats_dimension(session, studies):
     out = stats.compute(session, [Study.modality == "CT"], "dlp", ["exam", "ref_group"],
-                        system="ro-nom-ct")
+                        system="nom-ct")
     got = {(x["key"]["exam"], x["key"]["ref_group"]): x["n"] for x in out["groups"]}
-    assert got[("CT-CR", "age:3mo-1y")] == 1 and got[("CT-CR", "age:0-3mo")] == 1
-    assert got[("CT-TH", "weight:15-30kg")] == 1 and got[("CT-TH", "weight:?")] == 1
+    assert got[("CT-HEAD", "age:3mo-1y")] == 1 and got[("CT-HEAD", "age:0-3mo")] == 1
+    assert got[("CT-CHEST", "weight:15-30kg")] == 1 and got[("CT-CHEST", "weight:?")] == 1
     assert out["orders"]["ref_group"][-2:] == ["Weight unknown", "Exam not classified"]
-    # sorted by the grid order: age groups first, then weight groups
+    # within an exam, sorted by the grid order (youngest first; an unknown weight last)
     keys = [x["key"]["ref_group"] for x in out["groups"]]
-    assert keys.index("age:0-3mo") < keys.index("weight:15-30kg")
+    assert keys.index("age:0-3mo") < keys.index("age:3mo-1y")
+    assert keys.index("weight:15-30kg") < keys.index("weight:?")
 
 
 def test_report(session, studies):
@@ -107,7 +108,7 @@ def test_rp185_head_groups_stop_at_18(session):
     codes = {"ec-rp185": "CT-HEAD"}
     assert ref.for_series(codes, int(10 * 365.25), None)["dlp"] == 650.0
     assert ref.for_series(codes, int(25 * 365.25), None)["dlp"] is None
-    assert Grid(session).group("ro-nom-ct", "CT-CR", int(25 * 365.25), None) == "age:18y+"
+    assert Grid(session).group("nom-ct", "CT-HEAD", int(25 * 365.25), None) == "age:18y+"
 
 
 def test_report_without_estimated_weights(session, studies):

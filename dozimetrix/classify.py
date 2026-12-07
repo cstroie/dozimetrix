@@ -49,7 +49,7 @@ from .db.models import (
 SEEDS = Path(__file__).parent / "seeds"
 # the core nomenclator: the code list each exam family is classified into; a country pack adds
 # the families it codes (pack.toml [nomenclator]), see nomenclator()
-NOMENCLATOR = {"rx": "ro-nom-rx", "rf": "ro-nom-rx", "ct": "ro-nom-ct"}
+NOMENCLATOR = {"rx": "nom-rx", "rf": "nom-rx", "ct": "nom-ct"}
 
 
 def nomenclator(pack_key: str | None = None) -> dict[str, str]:
@@ -66,8 +66,8 @@ FAMILY_MODALITIES = {"rx": ["DX", "CR", "PX"], "rf": ["RF"], "xa": ["XA"], "ct":
 STUDY_FIELDS = ("study_description", "procedure_name", "requested_procedure")
 # the DRL exam code systems a nomenclator code leads to (crosswalk): national (Romania) and RP 185
 DRL_SYSTEMS = ("ro-drl-ms838-2025", "ec-rp185")
-HEAD_CT = {"CT-CR", "CT-CRLD", "CT-CROR", "CT-CRMS", "CT-CRMF", "CT-CRPF", "CT-SN", "CT-SNLD",
-           "CT-SNCO", "CT-TRCR", "AG-CR"}
+HEAD_CT = {"CT-HEAD", "CT-HEADLD", "CT-ORB", "CT-TEMP", "CT-FACE", "CT-PERF", "CT-SIN", "CT-SINLD",
+           "CT-SINCOR", "CT-TRHEAD", "CTA-HEAD"}
 EVENT_FIELDS = ("protocol", "anatomy")
 BATCH = 2000
 
@@ -104,7 +104,7 @@ _VIEW_TEXT = [
 # A chest exposure that says nothing about its projection is taken as frontal: laterals
 # are named ("lat", "pr.", "profil"), and bedside chest films (mobile units send no view)
 # are AP by practice. Other regions are left without a projection.
-FRONTAL_BY_DEFAULT = {"RG-TH", "RG-THPT"}
+FRONTAL_BY_DEFAULT = {"XR-CHEST", "XR-CHESTBED"}
 
 
 _MG_VIEW = [

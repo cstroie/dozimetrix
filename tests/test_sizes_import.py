@@ -76,7 +76,7 @@ def test_indication_columns(session):
     b = _ingest(session, "1.8.21")
     text = ("study_uid;indicatie;cod_indicatie\n"
             "1.8.20;Pneumonie;\n"
-            "1.8.21;tuse;PED-TUS\n"
+            "1.8.21;tuse;PED-COU\n"
             "1.8.20;;NOPE\n")
     res = sizes_import.run(session, text, apply=True)
     assert res["counts"]["indication_written"] == 2 and res["counts"]["error"] == 1

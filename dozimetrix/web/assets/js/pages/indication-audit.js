@@ -72,7 +72,7 @@ function draw() {
 async function load() {
   clear(host).append(loading());
   try {
-    [items, vocab] = await Promise.all([indicationAudit(), vocab.length ? vocab : codes('ro-nom-indications')]);
+    [items, vocab] = await Promise.all([indicationAudit(), vocab.length ? vocab : codes('nom-indications')]);
     draw();
   } catch (e) { clear(host).append(h('p', { class: 'error' }, e.message)); }
 }

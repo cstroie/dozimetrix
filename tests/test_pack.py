@@ -156,3 +156,16 @@ def test_legacy_install_cannot_switch(session, no_fallback):
         pack.set_active(session, "generic")
     pack.set_active(session, "ro")  # writing down what it already is
     assert pack.active(session).key == "ro"
+
+
+def test_install_older_than_the_wizard_is_romanian(session, no_fallback):
+    """Staging as it is: no wizard ever ran (no setup.done), but the Romanian DRLs are loaded."""
+    from dozimetrix.db.models import CodeSystem
+
+    assert pack.active(session).key == "generic"
+    session.add(CodeSystem(key="ro-drl-ms838-2025", name="NRD"))
+    session.flush()
+    refcache.clear()
+    assert pack.active(session).key == "ro"
+    with pytest.raises(pack.PackError):
+        pack.set_active(session, "generic")

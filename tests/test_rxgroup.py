@@ -9,7 +9,7 @@ from dozimetrix.seeds.loader import load_all
 
 def _code(session, code):
     row = session.execute(select(Code.code, Code.meaning).join(CodeSystem).where(
-        CodeSystem.key == "ro-nom-rx", Code.code == code)).one()
+        CodeSystem.key == "nom-rx", Code.code == code)).one()
     return tuple(row)
 
 
@@ -20,7 +20,7 @@ def _describer(session):
 
 def test_skull_and_craniu_are_one_anatomy(session):
     d, code = _describer(session)
-    cr = code("RG-CR")
+    cr = code("XR-SKULL")
     a = d.describe("W001a Craniu a.p. 1-6 ani", None, cr, 700, 12)
     b = d.describe("T001a Skull a.p. 1-6 ani", None, cr, 700, 12)
     assert a.name == b.name == "Craniu AP · 1-6 y"
@@ -29,7 +29,7 @@ def test_skull_and_craniu_are_one_anatomy(session):
 
 def test_name_band_wins_and_patient_band_fills_the_gap(session):
     d, code = _describer(session)
-    cr, th = code("RG-CR"), code("RG-TH")
+    cr, th = code("XR-SKULL"), code("XR-CHEST")
     named = d.describe("X035 Pulmonara 0-5 kg", None, th, 400, 3.2)
     assert named.name == "Toracică AP · 0-5 kg" and named.source == "name"  # chest defaults to AP
     # the Discovery: one "CRANIU" for every age; head exams by age (ICRP 135) ...
@@ -38,13 +38,13 @@ def test_name_band_wins_and_patient_band_fills_the_gap(session):
     adult = d.describe("CRANIU", None, cr, int(40 * 365.25), 80)
     assert adult.label == ">18 y"
     # ... and the rest by weight, in the same words the names use
-    body = d.describe("ABDOMEN", None, code("RG-AB"), 3000, 22)
+    body = d.describe("ABDOMEN", None, code("XR-ABD"), 3000, 22)
     assert (body.label, body.kind, body.source) == ("15-30 kg", "weight", "patient")
 
 
 def test_requested_kind_and_missing_values(session):
     d, code = _describer(session)
-    cr = code("RG-CR")
+    cr = code("XR-SKULL")
     # an age-named protocol in the weight view: the patient's weight band, marked as such
     g = d.describe("W001a Craniu a.p. 1-6 ani", None, cr, 700, 12, "weight")
     assert (g.kind, g.label, g.source) == ("weight", "5-15 kg", "patient")
@@ -55,22 +55,22 @@ def test_requested_kind_and_missing_values(session):
 
 def test_projection_from_the_view_then_the_name(session):
     d, code = _describer(session)
-    cr = code("RG-CR")
+    cr = code("XR-SKULL")
     assert d.describe("CRANIU", "lateral", cr, 700, 12).projection == "LAT"
-    assert d.describe("X070 Mana d.v./v.d. 30-50 Kg", None, code("RG-MSMN"), 3000, 40).projection == "DV"
+    assert d.describe("X070 Mana d.v./v.d. 30-50 Kg", None, code("XR-HAND"), 3000, 40).projection == "DV"
 
 
 def test_last_resort_rule_does_not_hide_a_specific_name(session):
     load_all(session)
     clf = classify.Classifier(session)
-    spine = {r.code: r.id for r in session.scalars(select(Code))}["RG-CVNS"]
+    spine = {r.code: r.id for r in session.scalars(select(Code))}["XR-SP"]
     vague = [("protocol", "COLOANA"), ("study_description", "Spine")]
     assert clf.first("rx", vague) is None and clf.last_resort("rx", vague)[0] == spine
     # the Discovery names a knee "COLOANA": the study description decides
     knee = [("protocol", "COLOANA"), ("study_description", "Knee")]
     assert clf.first("rx", knee) is not None
-    for text, expect in [("X110a Forefoot d.p. 15-30 Kg", "RG-MIAP"), ("X125a Calcai lat >50 Kg", "RG-MICL"),
-                         ("T011R Petrous bone", "RG-CRMS")]:
+    for text, expect in [("X110a Forefoot d.p. 15-30 Kg", "XR-FOREFT"), ("X125a Calcai lat >50 Kg", "XR-CALC"),
+                         ("T011R Petrous bone", "XR-MAST")]:
         assert classify.default_rules().match("rx", classify.normalise(text)) == expect
 
 
@@ -95,31 +95,31 @@ def test_run_reclassifies_every_study_of_a_long_list(session, monkeypatch):
 
 def test_an_exam_has_one_size_type(session):
     d, code = _describer(session)
-    assert d.own_kind("W001a Craniu a.p. 1-6 ani", code("RG-CR")) == "age"
-    assert d.own_kind("W035 Torace a.p. 5-15Kg", code("RG-TH")) == "weight"
+    assert d.own_kind("W001a Craniu a.p. 1-6 ani", code("XR-SKULL")) == "age"
+    assert d.own_kind("W035 Torace a.p. 5-15Kg", code("XR-CHEST")) == "weight"
     # no band in the name: head exams by age, the rest by weight (ICRP 135)
-    assert d.own_kind("CRANIU", code("RG-CR")) == "age"
-    assert d.own_kind("ABDOMEN", code("RG-AB")) == "weight"
+    assert d.own_kind("CRANIU", code("XR-SKULL")) == "age"
+    assert d.own_kind("ABDOMEN", code("XR-ABD")) == "weight"
     # the name decides when it states a band, whatever the exam
-    assert d.own_kind("W035 Torace a.p. 3-12 luni", code("RG-TH")) == "age"
+    assert d.own_kind("W035 Torace a.p. 3-12 luni", code("XR-CHEST")) == "age"
 
 
 def test_bands_outside_the_scheme(session):
     d, code = _describer(session)
-    code("RG-AB")
+    code("XR-ABD")
     assert d.is_standard("weight", 5, 15) and d.is_standard("weight", 0, 5)
     assert d.is_standard("weight", 110, rxprotocols_inf())
     assert not d.is_standard("weight", 0, 15) and not d.is_standard("weight", 50, rxprotocols_inf())
     assert d.is_standard("age", 12, 72) and d.is_standard("age", 0, 3)
     assert not d.is_standard("age", 72, rxprotocols_inf())
     odd = "X060a Antebrat a.p. >50 Kg"
-    keep = d.describe(odd, None, code("RG-MSAB"), 3000, 60, "weight", "keep")
+    keep = d.describe(odd, None, code("XR-FARM"), 3000, 60, "weight", "keep")
     assert (keep.label, keep.source) == (">50 kg", "name")
-    assert d.describe(odd, None, code("RG-MSAB"), 3000, 60, "weight", "hide").source == "hidden"
-    re = d.describe(odd, None, code("RG-MSAB"), 3000, 60, "weight", "reband")
+    assert d.describe(odd, None, code("XR-FARM"), 3000, 60, "weight", "hide").source == "hidden"
+    re = d.describe(odd, None, code("XR-FARM"), 3000, 60, "weight", "reband")
     assert (re.label, re.source) == ("50-80 kg", "patient")
     # a standard band is never touched
-    assert d.describe("W035 Torace a.p. 5-15Kg", None, code("RG-TH"), 900, 10, "weight", "hide").source == "name"
+    assert d.describe("W035 Torace a.p. 5-15Kg", None, code("XR-CHEST"), 900, 10, "weight", "hide").source == "name"
 
 
 def rxprotocols_inf():
@@ -127,7 +127,7 @@ def rxprotocols_inf():
     return INF
 
 
-def _dx_study(session, uid, protocol, age_days, weight=None, code="RG-CR"):
+def _dx_study(session, uid, protocol, age_days, weight=None, code="XR-SKULL"):
     import datetime as dt
 
     from dozimetrix.db.models import Event, Study

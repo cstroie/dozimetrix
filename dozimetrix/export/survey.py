@@ -14,7 +14,7 @@ MS-CNCAN-SDNP-2026-001, v1.0, March 2026). The layout is versioned so the plan c
   * ``check_dlp``: CTDIvol × scan length vs DLP within ±10 %;
   * ``check_phantom``: a head exam measured with the 32 cm phantom;
   * ``weight_missing``.
-* **Clinical indication:** ``indication`` is the ro-nom-indications code (indications.py:
+* **Clinical indication:** ``indication`` is the nom-indications code (indications.py:
   automatic matches, mapped texts and codes set by hand; suggestions are left out);
   ``indication_text`` is the request's free text (HIS, DICOM or CSV), which can name
   people or places, so review it before sending.

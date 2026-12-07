@@ -55,7 +55,7 @@ def test_unclassified_list_is_stored_and_a_decision_edits_it(session):
     items = review.cached_unclassified(session, "rx")
     assert [i["texts"]["protocol"] for i in items] == ["ODD-ONE"] and items[0]["exposures"] == 2
     assert session.get(AppSetting, review.TODO_KEY + "rx") is not None
-    review.decide(session, "rx", "protocol", "odd-one", "RG-CVLM")  # case does not matter
+    review.decide(session, "rx", "protocol", "odd-one", "XR-LSP")  # case does not matter
     assert review.cached_unclassified(session, "rx") == []
     review.decide(session, "rx", "protocol", "odd-one", None)  # clearing: recounted on the next read
     assert session.get(AppSetting, review.TODO_KEY + "rx") is None

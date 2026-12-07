@@ -54,11 +54,11 @@ def data(session):
 
 def test_ct_by_exam_and_age_band(session, data):
     out = stats.compute(session, [Study.modality == "CT"], "dlp_total", ["exam", "age_band"],
-                        system="ro-nom-ct")
+                        system="nom-ct")
     g = {(x["key"]["exam"], x["key"]["age_band"]): x for x in out["groups"]}
-    assert set(g) == {("CT-CR", "1-4y"), ("CT-CR", "5-9y")}
-    assert g[("CT-CR", "1-4y")]["n"] == 2 and g[("CT-CR", "1-4y")]["median"] == 250.0
-    assert g[("CT-CR", "1-4y")]["label"]["exam"] == "CT craniocerebral"
+    assert set(g) == {("CT-HEAD", "1-4y"), ("CT-HEAD", "5-9y")}
+    assert g[("CT-HEAD", "1-4y")]["n"] == 2 and g[("CT-HEAD", "1-4y")]["median"] == 250.0
+    assert g[("CT-HEAD", "1-4y")]["label"]["exam"] == "CT craniocerebral"
     assert out["n"] == 3 and out["groups"][0]["key"]["age_band"] == "1-4y"  # band order
 
 

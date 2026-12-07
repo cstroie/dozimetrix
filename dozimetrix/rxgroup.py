@@ -5,9 +5,9 @@ Devices name the same exam differently ("W001a Craniu a.p. 1-6 ani", "T001a Skul
 ani", "CRANIU", "X035 Pulmonara 0-5 kg"), so a chart that groups by the raw protocol name
 cannot compare them. What is shared is already in the database:
 
-* **anatomy**: the exposure's own exam code in the local nomenclator (``ro-nom-rx``, from
+* **anatomy**: the exposure's own exam code in the local nomenclator (``nom-rx``, from
   the rules in ``seeds/classify_rules.toml`` and the human decisions of the Exam mapping
-  page), e.g. RG-CR "Radiografie craniu" -> "Craniu"; without a code, the anatomy the
+  page), e.g. XR-SKULL "Skull" (Romanian names: "Radiografie craniu" -> "Craniu"); without a code, the anatomy the
   name parser (``rxprotocols``) finds;
 * **projection**: ``classify.view_code`` (the DICOM view, else the name), else the name
   parser's (DV, DP ...);
@@ -32,7 +32,7 @@ from .db.models import Classification, Code, CodeSystem
 from .patient_age import band_for_age, band_for_weight
 from .stats import load_bands
 
-NOMENCLATOR = "ro-nom-rx"
+NOMENCLATOR = "nom-rx"
 WEIGHT_SCHEME, AGE_SCHEME = "ext-body-weight", "ext-head-age"  # European: ICRP 135 / RP 185, extended
 NATIONAL_AGE_SCHEME = "ro-drl-age"  # national: OMS 838/2025
 DAYS_PER_MONTH = 30.4375
@@ -95,7 +95,7 @@ class Bands:
     """What is stored per exposure (``exposure_band``): the exam code and projection, the band the
     protocol name states, and the patient's own bands in the European and national schemes."""
 
-    code: str | None            # nomenclator exam code of the exposure (RG-CR ...)
+    code: str | None            # nomenclator exam code of the exposure (XR-SKULL ...)
     meaning: str | None
     projection: str
     name_kind: str | None       # "weight" (kg) | "age" (months) | None: the name states no band

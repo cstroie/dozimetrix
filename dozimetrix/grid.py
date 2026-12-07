@@ -81,7 +81,7 @@ class Grid:
         default = cfg.get("default", "weight")
         for system, code, chapter in session.execute(
                 select(CodeSystem.key, Code.code, Code.chapter).join(Code)
-                .where(CodeSystem.key.like("ro-nom-%"))):
+                .where(CodeSystem.key.like("nom-%"))):
             out[(system, code)] = (via_rp185.get((system, code))
                                    or chapters.get((chapter or "").strip()) or default)
         # other systems inherit from the nomenclator codes mapped to them

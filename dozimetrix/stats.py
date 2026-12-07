@@ -185,7 +185,7 @@ def compute(session: Session, conds: list, metric: str, group_by: list[str], *,
              .outerjoin(ic, ic.id == si.code_id)
              .add_columns(ic.code.label("ind_code"), ic.meaning.label("ind_meaning")))
     if need_exam:
-        system = system or "ro-nom-rx"
+        system = system or "nom-rx"
         codes = select(Code.id).join(CodeSystem).where(CodeSystem.key == system)
         if exams:
             codes = codes.where(Code.code.in_(exams))

@@ -41,7 +41,7 @@ New server endpoints:
   - `q`;
   - `metric`: `dlp_total ctdivol_max dap_total dap_fluoro dap_acq kar_total fluoro_time exposures dlp ctdivol scan_length dap kar kvp mas ei di sid`;
   - `by`: comma list of `exam device age_band weight_band month quarter year modality sex protocol view`;
-  - `system` (exam vocabulary): `ro-nom-ct`, `ro-nom-rx`, `ro-drl-ms838-2025`, `ec-rp185`;
+  - `system` (exam vocabulary): `nom-ct`, `nom-rx`, `ro-drl-ms838-2025`, `ec-rp185`;
   - `exam`: comma list of codes;
   - `age_scheme`, `weight_scheme`, `bins`, `min_n`.
 - **Reference levels:**
@@ -63,7 +63,7 @@ Requested for the charts workspace:
    - **Histograms:** pass `bins=N` and use the returned `bins` edges with each group's `hist` counts.
    - **Trend:** use `by=month` (or `quarter`/`year`).
 2. **Group-by selector** per panel, from the dimensions above. The usual paediatric audit view is `by=exam,age_band` (national groups) or `exam,weight_band` (RP 185).
-3. **Exam vocabulary selector:** "local nomenclator" (`ro-nom-ct` / `ro-nom-rx`) or a DRL vocabulary. Use the vocabulary's labels on axes, not raw protocol names.
+3. **Exam vocabulary selector:** "local nomenclator" (`nom-ct` / `nom-rx`) or a DRL vocabulary. Use the vocabulary's labels on axes, not raw protocol names.
 4. **"Dots vs DRL":** take the reference value from `drlCompare()` rows. Hide the DRL line when the selected exam or group has none.
 5. **Modalities beyond CT:**
    - radiography: `metric=dap` per exposure, with exam codes that include the projection;
@@ -100,7 +100,7 @@ Requested:
 New API, no page yet (the backend session leaves the page to you):
 
 **`GET /api/protocols/compare`** (`protocols.py`): the protocols of one CT region side by side.
-Params: `region` (exam code, default vocabulary the national DRL: `CT-CAP` gathers head, low-dose head and head trauma; `system` selects another, e.g. `ro-nom-ct`), `q`, `start`, `end`, `grid` (`icrp` = head by age, body by weight; `national`), `by` (`protocol` | `family`: merges contrast / phase / band variants such as `CER_NATIV`, `CER K`), `by_device` (true: one row per room), `min_n`, `estimated`.
+Params: `region` (exam code, default vocabulary the national DRL: `CT-CAP` gathers head, low-dose head and head trauma; `system` selects another, e.g. `nom-ct`), `q`, `start`, `end`, `grid` (`icrp` = head by age, body by weight; `national`), `by` (`protocol` | `family`: merges contrast / phase / band variants such as `CER_NATIV`, `CER K`), `by_device` (true: one row per room), `min_n`, `estimated`.
 Each row: `band`, `band_label`, `phantom_cm` (16 / 32: never mixed), `device_name`, `protocol` (normalised) with `names` (raw spellings), `n`, `studies`, `stats[metric]` = `{n, mean, sd, min, p25, median, p75, max}` for `ctdivol`, `dlp`, `kvp`, `ma`, `rotation_s`, `pitch`, `collimation_mm`, `scan_length_mm`, `emas` (mA × rotation / pitch), `hist` = `{edges, counts}` on one scale per group and phantom, `rank` (by median CTDIvol among rows with `enough`), `ratio_to_lowest`, `n_from_name` (band taken from the protocol name, e.g. `CT_CAP_N_1_6_ANI`), `n_name_mismatch`.
 Suggested page: region picker, group tabs (the bands), one table per group and phantom with the rank and a ratio-to-lowest bar, a small histogram or box per protocol on the shared scale, columns for kV / mAs / pitch / collimation. Say plainly that dose is the only thing ranked: image quality (noise, slice thickness) is not in the data.
 

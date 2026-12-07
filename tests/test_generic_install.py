@@ -101,7 +101,7 @@ def test_no_romanian_data(generic):
         assert not {k for k in systems if k.startswith(("ro-drl", "ro-insp"))}
         assert not {k for k in s.scalars(select(GroupScheme.key)) if k.startswith("ro-")}
         assert not {k for k in s.scalars(select(ReferenceSet.key)) if k.startswith("ro-")}
-        assert {"ro-nom-ct", "ro-nom-rx", "ec-rp185"} <= systems  # the core nomenclator, RP 185
+        assert {"nom-ct", "nom-rx", "ec-rp185"} <= systems  # the core nomenclator, RP 185
 
 
 def test_pack_info(generic):
@@ -144,7 +144,7 @@ def test_every_get_endpoint_answers(generic):
     "/api/drl/local/propose",
     "/api/drl/local/review",
     "/api/drl/local/propose?grid=national",
-    "/api/protocols/compare?region=CT-CR",
+    "/api/protocols/compare?region=CT-HEAD",
     "/api/reports/grid?year=2026&quarter=4",
     "/api/reports/scan-length?year=2026&quarter=4",
     "/api/reports/effective-dose?year=2026&quarter=4",

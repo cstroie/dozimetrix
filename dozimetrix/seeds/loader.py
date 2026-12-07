@@ -56,14 +56,21 @@ def load_code_systems(session: Session) -> list[str]:
 
     report = []
     key = _key(session)
+    # the pack's own names of core lists (names/systems.toml, names/<system>.csv): the codes
+    # stay, the meanings are in the pack's language
+    names = {m["key"]: m for m in pack.read_toml_lists("names/systems.toml", "system", key)}
     for meta in pack.read_toml_lists("systems.toml", "system", key):
+        meta = {**meta, **names.get(meta["key"], {})}
         cs = _get_or_new(session, CodeSystem, key=meta["key"])
         for f in ("name", "version", "source", "author", "licence"):
             setattr(cs, f, meta.get(f))
         session.flush()
         existing = {c.code: c for c in session.scalars(select(Code).filter_by(system_id=cs.id))}
         rows = _csv(pack.seed_file(f"codes/{meta['key']}.csv", key))
+        local = {r["code"]: r for r in pack.read_csv(f"names/{meta['key']}.csv", key)}
         for i, r in enumerate(rows):
+            if r["code"] in local:
+                r = {**r, **{k: v for k, v in local[r["code"]].items() if k != "code"}}
             c = existing.get(r["code"]) or Code(system_id=cs.id, code=r["code"])
             c.meaning = r["meaning"]
             c.chapter = r["chapter"] or None

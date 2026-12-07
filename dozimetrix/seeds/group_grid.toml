@@ -26,4 +26,4 @@ default = "weight"
 "MEMBRE INFERIOARE" = "age"
 
 [codes]
-# "ro-nom-ct:CT-XYZ" = "weight"
+# "nom-ct:CT-XYZ" = "weight"

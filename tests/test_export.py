@@ -80,7 +80,7 @@ def test_rows_pseudonymous_by_default(session, data):
     (row,) = list(lists.rows(session, [], "study"))
     r = dict(zip(cols, row, strict=True))
     assert r["Patient"] == "P-AAAAA-BBBBB" and "Patient ID" not in r
-    assert r["Exam code"] == "RG-TH" and r["DAP total [mGy.cm2]"] == 30
+    assert r["Exam code"] == "XR-CHEST" and r["DAP total [mGy.cm2]"] == 30
     assert r["Device"] == "Room 1" and r["Origin"] == "local" and r["Age"] == "6 y"
     assert "123" not in [str(v) for v in row] and "POP^ION" not in row
 
@@ -109,7 +109,7 @@ def test_drl_dataset_rows_and_formats(session, data):
     assert [(r["drl_exam_national"], r["projection"], r["dap"]) for r in rows] == [
         ("RX-TORACE-PA-AP", "AP", 0.01), ("RX-TORACE-LAT", "LL", 0.02)]
     r = rows[0]
-    assert r["period"] == "2026-03" and r["age_group"] == "5-9y" and r["exam_code"] == "RG-TH"
+    assert r["period"] == "2026-03" and r["age_group"] == "5-9y" and r["exam_code"] == "XR-CHEST"
     assert r["patient"].startswith("P-") and r["patient"] != "P-AAAAA-BBBBB"  # survey code
     assert r["device"].startswith("D-") and r["facility"].startswith("F-")
     assert set(r) == set(ds.FIELDS)

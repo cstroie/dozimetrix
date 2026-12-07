@@ -1,0 +1,22 @@
+# Romanian names of the core nomenclature lists (codes stay the core's English ones).
+# The code names are in names/<system>.csv: code, meaning, chapter, attributes.
+
+[[system]]
+key = "nom-ct"
+name = "Nomenclator investigații tomografie computerizată"
+
+[[system]]
+key = "nom-ct-contrast"
+name = "Protocol CT: nativ / contrast / multifazic"
+
+[[system]]
+key = "nom-rx"
+name = "Nomenclator investigații radiologie convențională — grafie și fluoroscopie"
+
+[[system]]
+key = "nom-rx-projection"
+name = "Incidențe radiografice"
+
+[[system]]
+key = "nom-indications"
+name = "Nomenclator indicații radioimagistice"

@@ -1,0 +1,5 @@
+code,meaning,chapter,attributes
+N,Nativ,Protocol,"{""description"": ""Examinare fără substanță de contrast, o singură achiziție.""}"
+C,Contrast,Protocol,"{""description"": ""Examinare cu substanță de contrast iv, o singură fază.""}"
+NC,Nativ + Contrast,Protocol,"{""description"": ""Achiziție nativă urmată de o fază cu contrast.""}"
+MF,Multifazic,Protocol,"{""description"": ""Achiziții multiple în faze diferite (ex. arterială, portală, tardivă). Notă: CT-URO (Uro-CT) şi CT-ENTR (EnteroCT) pot fi raportate ca Multifazic, deşi au faze specifice (excretorie, respectiv enterală) distincte de multifazicul standard.""}"

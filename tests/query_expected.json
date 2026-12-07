@@ -143,19 +143,19 @@
  "bogus:1 head": [
   "A001"
  ],
- "ind:PED-TCE": [
+ "ind:PED-TBI": [
   "A001"
  ],
- "ind:TRM-*": [
+ "ind:TRA-*": [
   "A002"
  ],
- "-ind:PED-TCE": [
+ "-ind:PED-TBI": [
   "A002",
   "A003",
   "A004",
   "A006"
  ],
- "indicatie:ped-tce,TRM-TCE": [
+ "indicatie:ped-tbi,TRA-TBI": [
   "A001",
   "A002"
  ],

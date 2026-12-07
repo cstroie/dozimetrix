@@ -24,7 +24,7 @@ async function load() {
   clear(page).append(adminTabs('indications.html'), loadingPanel());
   let r;
   try {
-    [r, vocab] = await Promise.all([indicationReview(), vocab.length ? vocab : codes('ro-nom-indications')]);
+    [r, vocab] = await Promise.all([indicationReview(), vocab.length ? vocab : codes('nom-indications')]);
   } catch (e) { page.append(h('p', { class: 'error' }, e.message)); return; }
   const dl = h('datalist', { id: 'ind-codes' }, vocab.map((c) => h('option', { value: c.code }, `${c.code} ${c.meaning}`)));
   const coded = Object.entries(r.coded);

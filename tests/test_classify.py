@@ -21,25 +21,25 @@ T = dt.datetime(2026, 3, 2, 10, 0)
 
 
 @pytest.mark.parametrize("text,family,code", [
-    ("W035 Torace a.p. 10kg-15kg", "rx", "RG-TH"),
-    ("X035 Pulmonara 0-5 kg", "rx", "RG-TH"),
-    ("W008 Sinusuri 11-15 Years", "rx", "RG-CRSN"),
-    ("W001a Craniu lat. 0-5 Years", "rx", "RG-CR"),
-    ("W002 Piramida Nazala lat", "rx", "RG-CRPN"),
-    ("ANTEBRAT", "rx", "RG-MSAB"),
-    ("Forearm bone", "rx", "RG-MSAB"),
-    ("COLOANA_PASTING", "rx", "RG-CVOS"),
-    ("Lumbar-spine", "rx", "RG-CVLM"),
-    ("X077a Deget a.p.", "rx", "RG-MSDG"),
-    ("Deget picior", "rx", "RG-MIDG"),
+    ("W035 Torace a.p. 10kg-15kg", "rx", "XR-CHEST"),
+    ("X035 Pulmonara 0-5 kg", "rx", "XR-CHEST"),
+    ("W008 Sinusuri 11-15 Years", "rx", "XR-SIN"),
+    ("W001a Craniu lat. 0-5 Years", "rx", "XR-SKULL"),
+    ("W002 Piramida Nazala lat", "rx", "XR-NASAL"),
+    ("ANTEBRAT", "rx", "XR-FARM"),
+    ("Forearm bone", "rx", "XR-FARM"),
+    ("COLOANA_PASTING", "rx", "XR-WSP"),
+    ("Lumbar-spine", "rx", "XR-LSP"),
+    ("X077a Deget a.p.", "rx", "XR-FING"),
+    ("Deget picior", "rx", "XR-TOE"),
     ("COLOANA", "rx", None),  # which part of the spine is unknown: only the last-resort rule (rx_last)
     ("Spine", "rx", None),
-    ("Cistografie 5-15kg", "rf", "RF-PVCM"),
-    ("Gastrointestinal Sup. 15-30kg", "rf", "RF-ABGD"),
-    ("Head^CAP_SPIRAL_NATIV (Child)", "ct", "CT-CR"),
+    ("Cistografie 5-15kg", "rf", "FL-MCU"),
+    ("Gastrointestinal Sup. 15-30kg", "rf", "FL-UGI"),
+    ("Head^CAP_SPIRAL_NATIV (Child)", "ct", "CT-HEAD"),
     ("Thorax^TAP_contrast (Adult)", "ct", "CT-TAP"),
-    ("Abdomen^Abdomen_CONTRAST (Child)", "ct", "CT-AB"),
-    ("Neck^REG_CERVICAL_CONTRAST (Child)", "ct", "CT-CERV"),
+    ("Abdomen^Abdomen_CONTRAST (Child)", "ct", "CT-ABD"),
+    ("Neck^REG_CERVICAL_CONTRAST (Child)", "ct", "CT-NECK"),
     ("Spine^SpineRoutine (Adult)", "ct", None),
 ])
 def test_rules(text, family, code):
@@ -114,28 +114,28 @@ def test_run_dx_per_exposure_ct_per_study_and_override(session):
     assert stats["studies"] == 2
     ap, lat, spine = dx.events
     assert _codes(session, dx.id, ap.id) == {
-        "ro-nom-rx:RG-TH", "ro-drl-ms838-2025:RX-TORACE-PA-AP", "ec-rp185:RX-THORAX-AP-PA",
+        "nom-rx:XR-CHEST", "ro-drl-ms838-2025:RX-TORACE-PA-AP", "ec-rp185:RX-THORAX-AP-PA",
         "ro-insp-1255-rx:T1"}
-    assert _codes(session, dx.id, lat.id) == {"ro-nom-rx:RG-TH",
+    assert _codes(session, dx.id, lat.id) == {"nom-rx:XR-CHEST",
                                                "ro-drl-ms838-2025:RX-TORACE-LAT",
                                                "ro-insp-1255-rx:T2"}
     # which part of the spine is unknown: the last-resort rule gives the unspecified-segment code
-    assert _codes(session, dx.id, spine.id) == {"ro-nom-rx:RG-CVNS"}
-    assert _codes(session, dx.id, None) == {"ro-nom-rx:RG-TH", "ro-nom-rx:RG-CVNS"}
-    assert _codes(session, ct.id) == {"ro-nom-ct:CT-CR", "ro-drl-ms838-2025:CT-CAP",
+    assert _codes(session, dx.id, spine.id) == {"nom-rx:XR-SP"}
+    assert _codes(session, dx.id, None) == {"nom-rx:XR-CHEST", "nom-rx:XR-SP"}
+    assert _codes(session, ct.id) == {"nom-ct:CT-HEAD", "ro-drl-ms838-2025:CT-CAP",
                                       "ec-rp185:CT-HEAD", "ro-insp-1255-ct:C"}
     session.refresh(ct)
     assert ct.contrast_mode == "N"
 
     # a person decides that this site's bare "COLOANA" protocol is the lumbar spine
     lumbar = session.scalar(select(Code).join(CodeSystem)
-                            .where(CodeSystem.key == "ro-nom-rx", Code.code == "RG-CVLM"))
+                            .where(CodeSystem.key == "nom-rx", Code.code == "XR-LSP"))
     classify.set_mapping(session, "rx", "protocol", "Coloana", lumbar)
     ids = classify.studies_with_text(session, "rx", "protocol", "coloana")
     assert ids == [dx.id]
     classify.run(session, ids)
-    assert "ro-nom-rx:RG-CVLM" in _codes(session, dx.id, spine.id)
-    assert _codes(session, dx.id, None) == {"ro-nom-rx:RG-TH", "ro-nom-rx:RG-CVLM"}
+    assert "nom-rx:XR-LSP" in _codes(session, dx.id, spine.id)
+    assert _codes(session, dx.id, None) == {"nom-rx:XR-CHEST", "nom-rx:XR-LSP"}
     row = session.scalar(select(Classification).where(Classification.event_id == spine.id,
                                                       Classification.mapping_id.is_not(None)))
     assert row.status == ClassificationStatus.confirmed
@@ -166,7 +166,7 @@ def test_ct_series_of_another_region_get_their_own_codes(session):
     session.add(s)
     session.flush()
     classify.run(session, [s.id])
-    assert _codes(session, s.id, tap.id) == {"ro-nom-ct:CT-TAP",
+    assert _codes(session, s.id, tap.id) == {"nom-ct:CT-TAP",
                                              "ro-drl-ms838-2025:CT-TRUNCHI"}
     assert _codes(session, s.id, head.id) == set()  # same region: follows the study
     assert _codes(session, s.id, unknown.id) == set()  # names no region: follows the study
@@ -284,10 +284,10 @@ def test_generic_limb_ct():
     from dozimetrix import classify
 
     rules = classify.default_rules()
-    assert rules.match("ct", classify.normalise("Lower Extremities^ExtrCombi (Adult)")) == "CT-MBI"
-    assert rules.match("ct", classify.normalise("Upper Extremities^MEMBRU_SUP (Child)")) == "CT-MBS"
+    assert rules.match("ct", classify.normalise("Lower Extremities^ExtrCombi (Adult)")) == "CT-LLIMB"
+    assert rules.match("ct", classify.normalise("Upper Extremities^MEMBRU_SUP (Child)")) == "CT-ULIMB"
     knee = classify.normalise("Lower Extremities^Knee")
-    assert rules.match("ct", knee) == "CT-MIGN"  # a specific segment wins
+    assert rules.match("ct", knee) == "CT-KNEE"  # a specific segment wins
 
 
 def test_xa_is_its_own_family(session):
@@ -303,7 +303,7 @@ def test_xa_is_its_own_family(session):
     session.flush()
     classify.run(session)
     assert _codes(session, xa.id) == {"ro-insp-1255-xa:C1"}
-    assert "ro-nom-rx:RF-ABGD" in _codes(session, rf.id)
+    assert "nom-rx:FL-UGI" in _codes(session, rf.id)
 
 
 @pytest.mark.parametrize("text,family,code", [

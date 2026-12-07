@@ -878,7 +878,7 @@ class HisLookup(TimestampMixin, Base):
 
 
 class StudyIndication(Base):
-    """The study's clinical indication code (ro-nom-indications), see indications.py."""
+    """The study's clinical indication code (nom-indications), see indications.py."""
 
     __tablename__ = "study_indication"
     study_id: Mapped[int] = mapped_column(ForeignKey("study.id", ondelete="CASCADE"),

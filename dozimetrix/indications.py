@@ -1,4 +1,4 @@
-"""Clinical indications: the request's free text -> a ro-nom-indications code.
+"""Clinical indications: the request's free text -> a nom-indications code.
 
 Sources, best first:
 1. the HIS request (``study_request``): the referral-guideline item the doctor picked
@@ -41,7 +41,7 @@ from .db.models import (
     StudyRequest,
 )
 
-SYSTEM = "ro-nom-indications"
+SYSTEM = "nom-indications"
 FAMILY, FIELD = "ind", "indication"
 AUTO, SUGGEST = 0.75, 0.5
 NOT_CLASSIFIABLE = re.compile(r"neincadrabil|neclasific|nespecific")
@@ -136,11 +136,11 @@ class Matcher:
         if not scored or scored[0][0] == 0:
             return None, 0.0
         top = scored[0][0]
-        # the age-specific variant of the same item (PED-TCE vs NEU-TCE) is usually a few
+        # the age-specific variant of the same item (PED-TBI vs NEU-TBI) is usually a few
         # words longer or shorter: prefer it when it is nearly as good
         lead = scored[0][1]
         if child is not None and lead.paediatric != child:
-            # the same item's other-age variant (PED-TUS "Tuse cronică" vs RSP-TUS "Tuse
+            # the same item's other-age variant (PED-COU "Tuse cronică" vs RSP-COU "Tuse
             # cronică neexplicată"): shares most words with the leader, or, when the
             # leader itself says "for children see the Paediatrics chapter", its first words
             redirect = bool(child) and "pediatri" in normalise(lead.meaning)

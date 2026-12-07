@@ -25,321 +25,321 @@
 # one of its kind (PET-CT FDG total body, SPECT-CT bone).
 
 [[rx]]
-code = "RG-CRSN"
+code = "XR-SIN"
 match = 'sinus'
 [[rx]]
-code = "RG-CRPN"
+code = "XR-NASAL"
 match = 'piramid|nasal bone|nasal|\bnaz'
 [[rx]]
-code = "RG-CROP"
+code = "XR-OPG"
 match = 'ortopantom|\bopg\b|panoram'
 [[rx]]
-code = "RG-CRTM"
+code = "XR-TMJ"
 match = 'temporo ?mandib|\batm\b|\btmj\b'
 [[rx]]
-code = "RG-CRMN"
+code = "XR-MAND"
 match = 'mandib'
 [[rx]]
-code = "RG-CRMF"
+code = "XR-FACE"
 match = 'masiv facial|facial'
 [[rx]]
-code = "RG-CROR"
+code = "XR-ORB"
 match = '\borbit'
 [[rx]]
-code = "RG-CRMS"
+code = "XR-MAST"
 match = 'mastoid|petrous|stanca'
 [[rx]]
-code = "RG-CRST"
+code = "XR-SELLA"
 match = 'sel+a turc'
 [[rx]]
-code = "RG-CR"
+code = "XR-SKULL"
 match = 'crani|craniu|skull|\bcap\b|\bhead\b|brain|occiput'
 [[rx]]
-code = "RG-CVOS"
+code = "XR-WSP"
 match = 'pasting|whole spine|full spine|long ?spine|orthospine|scolio'
 [[rx]]
-code = "RG-CVJC"
+code = "XR-CCJ"
 match = '\bdens\b|odontoid|cranio ?cerv|jonctiun'
 [[rx]]
-code = "RG-CVCC"
+code = "XR-CSP"
 match = 'cervical|\bcspine\b|\bc spine\b|col cerv|\bcerv\b'
 [[rx]]
-code = "RG-CVTL"
+code = "XR-TLSP"
 match = 'toraco ?lomb|thoraco ?lumb'
 [[rx]]
-code = "RG-CVTH"
+code = "XR-TSP"
 match = 'toracal|dorsal|thoracic spine|\bthor\.? spine|\btspine\b|\bt spine\b'
 [[rx]]
-code = "RG-CVSC"
+code = "XR-SACR"
 match = 'sacr[oau]? ?cocc|\bsacrum\b|\bsacru\b|coccy|cocc'
 [[rx]]
-code = "RG-PVSI"
+code = "XR-SIJ"
 match = 'sacro ?ilia|sacroiliac'
 [[rx]]
-code = "RG-CVLM"
+code = "XR-LSP"
 match = 'lomb|lumbar|\blumb\.? spine|\blspine\b|\bl spine\b|\bl ?sacra?t'
 [[rx]]
-code = "RG-THST"
+code = "XR-STERN"
 match = '\bstern'
 [[rx]]
-code = "RG-THCS"
+code = "XR-RIBS"
 match = 'coaste|\bcoasta|\bribs?\b|grilaj'
 [[rx]]
-code = "RG-THCL"
+code = "XR-CLAV"
 match = 'clavic'
 [[rx]]
-code = "RG-THPT"
+code = "XR-CHESTBED"
 match = '(torace|thorax|chest|pulmon).*\b(pat|bed|mobil)\b'
 [[rx]]
-code = "RG-TH"
+code = "XR-CHEST"
 match = 'torace|thorax|chest|pulmon|\bcp\b|\blung'
 [[rx]]
-code = "RG-ABRV"
+code = "XR-KUB"
 match = 'renovezic|\bkub\b|kidney|rinichi'
 [[rx]]
-code = "RG-ABUV"
+code = "XR-IVU"
 match = 'urograf'
 [[rx]]
-code = "RG-AB"
+code = "XR-ABD"
 match = 'abdom'
 [[rx]]
-code = "RG-PVCF"
+code = "XR-HIP"
 match = '\bhip\b|\bsold|coxo|coxofem|hip joint'
 [[rx]]
-code = "RG-PV"
+code = "XR-PELV"
 match = 'pelvi|bazin'
 [[rx]]
-code = "RG-MSOP"
+code = "XR-SCAP"
 match = 'scapul|omoplat'
 [[rx]]
-code = "RG-MSUB"
+code = "XR-SHLD"
 match = '\bumar|shoulder'
 [[rx]]
-code = "RG-MSAB"
+code = "XR-FARM"
 match = 'antebrat|forearm'
 [[rx]]
-code = "RG-MSHM"
+code = "XR-HUM"
 match = 'humer|\bbrat\b|\barm\b'
 [[rx]]
-code = "RG-MSCT"
+code = "XR-ELB"
 match = '\bcot\b|elbow'
 [[rx]]
-code = "RG-MSPL"
+code = "XR-THUMB"
 match = 'police|thumb'
 [[rx]]
-code = "RG-MSDG"
+code = "XR-FING"
 match = 'deget[e]? mana|finger|\bdeget(?!\w* picior)'
 [[rx]]
-code = "RG-CVGT"
+code = "XR-NECKST"
 match = '\bneck|\bgat\b|parti moi cerv'
 [[rx]]
-code = "RG-MSCP"
+code = "XR-CARP"
 match = 'carp|scaphoid|scafoid'
 [[rx]]
-code = "RG-MSPN"
+code = "XR-WRST"
 match = 'pumn|wrist'
 [[rx]]
-code = "RG-MSMN"
+code = "XR-HAND"
 match = '\bmana\b|\bmaini\b|\bhand|\bmano\b'
 [[rx]]
-code = "RG-MIOL"
+code = "XR-LLLEN"
 match = 'whole leg|ortholeg|membr\w* inf\w* integral'
 [[rx]]
-code = "RG-MIRT"
+code = "XR-PAT"
 match = 'rotul|patell'
 [[rx]]
-code = "RG-MIGN"
+code = "XR-KNEE"
 match = 'genunch|\bknee'
 [[rx]]
-code = "RG-MIFM"
+code = "XR-FEM"
 match = 'femur|coaps'
 [[rx]]
-code = "RG-MICL"
+code = "XR-CALC"
 match = 'calcan|calcai'
 [[rx]]
-code = "RG-MIAP"
+code = "XR-FOREFT"
 match = 'forefoot|antepicior'
 [[rx]]
-code = "RG-MIDG"
+code = "XR-TOE"
 match = 'deget[e]? picior|\btoes?\b|haluce'
 [[rx]]
-code = "RG-MITR"
+code = "XR-TARS"
 match = '\btars'
 [[rx]]
-code = "RG-MIGL"
+code = "XR-ANKL"
 match = 'glezn|ankle'
 [[rx]]
-code = "RG-MIGM"
+code = "XR-LEG"
 match = 'gamba|\blower leg\b|\bleg\b|tibi'
 [[rx]]
-code = "RG-MIPC"
+code = "XR-FOOT"
 match = 'picior|\bfoot\b|\bfeet\b'
 
 # ---------------------------------------------------------------- fluoroscopy
 
 [[rf]]
-code = "RF-PVCM"
+code = "FL-MCU"
 match = 'cistograf|mictional|\bmcu\b|\bvcug\b|cystour'
 [[rf]]
-code = "RF-PVCR"
+code = "FL-RUG"
 match = 'uretrocist|retrograd'
 [[rf]]
-code = "RF-ABIG"
+code = "FL-BAEN"
 match = 'irigo|clism|colon|dezinvagin'
 [[rf]]
-code = "RF-ABIS"
+code = "FL-SBFT"
 match = 'intestin subt|small bowel|enterocliz'
 [[rf]]
-code = "RF-THFG"
+code = "FL-SWAL"
 match = 'faring|esofag|deglut|swallow'
 [[rf]]
-code = "RF-ABGD"
+code = "FL-UGI"
 match = 'gastro|duoden|tranzit|gastrointestinal|\begd\b|\bugi\b'
 [[rf]]
-code = "RF-PVHS"
+code = "FL-HSG"
 match = 'histero'
 [[rf]]
-code = "RF-ABCG"
+code = "FL-CHOL"
 match = 'colangio'
 [[rf]]
-code = "RF-ABPG"
+code = "FL-PYEL"
 match = 'pielog'
 [[rf]]
-code = "RF-SPFS"
+code = "FL-FIST"
 match = 'fistulo'
 [[rf]]
-code = "RF-SPAR"
+code = "FL-ARTH"
 match = 'artrogr'
 [[rf]]
-code = "RF-TH"
+code = "FL-CHEST"
 match = 'torace|thorax|chest'
 
 # ---------------------------------------------------------------- interventional (national codes)
 
 [[ct]]
-code = "CT-CRPF"
+code = "CT-PERF"
 match = 'perfuz|perfusion'
 [[ct]]
-code = "AG-SCCA"
+code = "CT-CACS"
 match = 'calcium|calciu|ca score'
 [[ct]]
-code = "AG-CORD"
+code = "CTA-COR"
 match = 'coronar|cardiac'
 [[ct]]
-code = "AG-CTPA"
+code = "CTA-PULM"
 match = '\bctpa\b|embol\w* pulm|pulm\w* angio|angio\w* pulm'
 [[ct]]
-code = "AG-CRCC"
+code = "CTA-HN"
 match = 'angio\w* (cerebr|head|cap)\w* (cerv|neck|gat)'
 [[ct]]
-code = "AG-CR"
+code = "CTA-HEAD"
 match = 'angio\w* (cerebr|head|cap|willis)|(cerebr|head|cap)\w* angio'
 [[ct]]
-code = "AG-CERV"
+code = "CTA-NECK"
 match = 'angio\w* (cerv|neck|gat|carot)|carot'
 [[ct]]
-code = "CT-POLI"
+code = "CT-POLY"
 match = 'politrauma|polytrauma|whole body|wholebody'
 [[ct]]
-code = "CT-SN"
+code = "CT-SIN"
 match = 'sinus'
 [[ct]]
-code = "CT-CROR"
+code = "CT-ORB"
 match = '\borbit'
 [[ct]]
-code = "CT-CRMS"
+code = "CT-TEMP"
 match = 'mastoid|stanc|temporal bone|\biac\b|\bear\b'
 [[ct]]
-code = "CT-CRMF"
+code = "CT-FACE"
 match = 'masiv facial|facial|maxilo|dental|dentascan'
 [[ct]]
-code = "CT-CTAP"
+code = "CT-HNTAP"
 match = '(cap|head)\w* (gat|neck|cerv)\w* (tap|torace abdomen pelvis)'
 [[ct]]
 code = "CT-TAP"
 match = '\btap\b|tor\w* abd\w* pelv|thor\w* abd\w* pelv|trunchi'
 [[ct]]
-code = "CT-THAB"
+code = "CT-CA"
 match = 'tor\w* abd|thor\w* abd'
 [[ct]]
-code = "CT-ABPV"
+code = "CT-AP"
 match = 'abd\w* pelv|abdomenpelvis'
 [[ct]]
-code = "CT-CRCC"
+code = "CT-HN"
 match = '(cap|head|cerebr)\w* (gat|neck|cerv)'
 [[ct]]
-code = "CT-CVCC"
+code = "CT-CSP"
 match = 'c ?spine|cervical spine|col\w* cerv'
 [[ct]]
-code = "CT-CVLM"
+code = "CT-LSP"
 match = 'l ?spine|lomb|lumbar'
 [[ct]]
-code = "CT-CVTH"
+code = "CT-TSP"
 match = 't ?spine|toracal|thoracic spine'
 [[ct]]
-code = "CT-CERV"
+code = "CT-NECK"
 match = '\bneck|\bgat\b|cervical|\bcerv\b'
 [[ct]]
-code = "CT-THLD"
+code = "CT-CHESTLD"
 match = '(torace|thorax|chest|lung)\w* (low ?dose|ld)\b'
 [[ct]]
-code = "CT-TH"
+code = "CT-CHEST"
 match = 'torace|thorax|chest|pulmon|\blung'
 [[ct]]
-code = "CT-AB"
+code = "CT-ABD"
 match = 'abdom'
 [[ct]]
-code = "CT-PV"
+code = "CT-PELV"
 match = 'pelvi|bazin|\bhip\b|\bsold'
 [[ct]]
-code = "CT-CRLD"
+code = "CT-HEADLD"
 match = '(cap|head|cerebr)\w* (low ?dose|ld)\b'
 [[ct]]
-code = "CT-CR"
+code = "CT-HEAD"
 match = '\bhead|\bcap\b|cerebr|crani|brain'
 [[ct]]
-code = "CT-MSUB"
+code = "CT-SHLD"
 match = 'shoulder|\bumar'
 [[ct]]
-code = "CT-MSCT"
+code = "CT-ELB"
 match = 'elbow|\bcot\b'
 [[ct]]
-code = "CT-MSAB"
+code = "CT-FARM"
 match = 'forearm|antebrat'
 [[ct]]
-code = "CT-MSPN"
+code = "CT-WRST"
 match = 'wrist|pumn'
 [[ct]]
-code = "CT-MSMN"
+code = "CT-HAND"
 match = '\bhand|\bmana\b'
 [[ct]]
-code = "CT-MSHM"
+code = "CT-HUM"
 match = 'humer'
 [[ct]]
-code = "CT-MIGN"
+code = "CT-KNEE"
 match = '\bknee|genunch'
 [[ct]]
-code = "CT-MIFM"
+code = "CT-FEM"
 match = 'femur'
 [[ct]]
-code = "CT-MIGL"
+code = "CT-ANKL"
 match = 'ankle|glezn'
 [[ct]]
-code = "CT-MIPC"
+code = "CT-FOOT"
 match = '\bfoot|picior'
 [[ct]]
-code = "CT-MIGM"
+code = "CT-LEG"
 match = 'gamba|tibi'
 # a limb the text does not narrow down ("Lower Extremities^ExtrCombi", "MEMBRU_SUP"):
 # the generic upper / lower limb code, after every specific segment above
 [[ct]]
-code = "CT-MBS"
+code = "CT-ULIMB"
 match = 'upper extrem|membr\w* sup|\bmsup\b'
 [[ct]]
-code = "CT-MBI"
+code = "CT-LLIMB"
 match = 'lower extrem|membr\w* inf|\bminf\b'
 
-# CT contrast mode (ro-nom-ct-contrast) from the description and series protocols.
+# CT contrast mode (nom-ct-contrast) from the description and series protocols.
 [contrast]
 multiphase = 'multifaz|multiphas|trifaz|bifaz|triphas|biphas|arterial\w* (venos|venous|portal)'
 # SC / SDC = substanță de contrast, K = Kontrast ("TAP SC", "CER K", "ABD K PORT"), IV;
@@ -352,7 +352,7 @@ native = 'nativ|native|non ?contrast|without|fara|simplu|\bn\b'
 # I-131 / I-123: "i 131", "131i", "iod 131"
 
 [[rx_last]]
-code = "RG-CVNS"
+code = "XR-SP"
 match = 'coloan|\bspine\b|\bspine ?(ap|lat)|orto ?spine'
 
 # Vague XA names, tried only on XA studies and only when no [[xa]] rule matched any text:

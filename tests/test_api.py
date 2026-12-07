@@ -312,20 +312,20 @@ def test_classification_review(client):
     todo = client.get("/api/classification/unclassified?family=rx").json()
     spine = [x for x in todo if x["texts"]["protocol"] == "XRAY-UNKNOWN"]
     assert spine and spine[0]["exposures"] == 1
-    codes = {c["code"] for c in client.get("/api/codes/ro-nom-rx").json()}
-    assert "RG-CVLM" in codes
-    body = {"family": "rx", "field": "protocol", "text": "XRAY-UNKNOWN", "code": "RG-CVLM"}
+    codes = {c["code"] for c in client.get("/api/codes/nom-rx").json()}
+    assert "XR-LSP" in codes
+    body = {"family": "rx", "field": "protocol", "text": "XRAY-UNKNOWN", "code": "XR-LSP"}
     assert client.put("/api/classification/mappings", json=body).status_code == 403
 
     login(client, "boss", "boss-pass-123")
-    bad = client.put("/api/classification/mappings", json={**body, "code": "CT-CR"})
+    bad = client.put("/api/classification/mappings", json={**body, "code": "CT-HEAD"})
     assert bad.status_code == 400 and "not a code" in bad.json()["error"]
     r = client.put("/api/classification/mappings", json=body).json()
     assert r["studies_reclassified"] == 1
     left = client.get("/api/classification/unclassified?family=rx").json()
     assert not [x for x in left if x["texts"]["protocol"] == "XRAY-UNKNOWN"]
     m = client.get("/api/classification/mappings").json()
-    assert [(x["text"], x["code"]) for x in m] == [("xray unknown", "RG-CVLM")]
+    assert [(x["text"], x["code"]) for x in m] == [("xray unknown", "XR-LSP")]
 
 
 def test_stats_endpoint(client):
@@ -1137,7 +1137,7 @@ def test_grid_report_endpoint(client):
     assert x.status_code == 200 and x.content[:2] == b"PK"
     assert client.get("/api/reports/grid", params={"year": 2026, "quarter": 5}).status_code == 400
     s = client.get("/api/stats", params={"q": "", "metric": "dlp", "by": "exam,ref_group",
-                                         "system": "ro-nom-ct"})
+                                         "system": "nom-ct"})
     assert s.status_code == 200 and "ref_group" in s.json()["orders"]
     login(client, "viewer", "viewer-pass-1")
     assert client.get("/api/reports/grid", params={"year": 2026, "quarter": 4}).status_code == 403
@@ -1177,17 +1177,17 @@ def test_study_rdsr_download(client):
 
 def test_indication_endpoints(client):
     login(client, "viewer", "viewer-pass-1")
-    assert client.put("/api/studies/1/indication", json={"code": "RSP-PNM"}).status_code == 403
+    assert client.put("/api/studies/1/indication", json={"code": "RSP-PNE"}).status_code == 403
     login(client, "boss", "boss-pass-123")
     assert client.put("/api/studies/1/indication", json={"code": "NOPE"}).status_code == 400
-    r = client.put("/api/studies/1/indication", json={"code": "RSP-PNM"})
+    r = client.put("/api/studies/1/indication", json={"code": "RSP-PNE"})
     assert r.status_code == 200 and r.json()["status"] == "manual"
-    assert client.get("/api/studies/1").json()["indication"]["code"] == "RSP-PNM"
+    assert client.get("/api/studies/1").json()["indication"]["code"] == "RSP-PNE"
     assert client.put("/api/studies/1/indication", json={"code": None}).json() is None
-    r = client.put("/api/indications/mappings", json={"text": "tuse seaca", "code": "PED-TUS"})
+    r = client.put("/api/indications/mappings", json={"text": "tuse seaca", "code": "PED-COU"})
     assert r.status_code == 200 and r.json()["studies"] == 0
     rev = client.get("/api/indications/review").json()
-    assert rev["decisions"][0]["code"] == "PED-TUS"
+    assert rev["decisions"][0]["code"] == "PED-COU"
     client.put("/api/indications/mappings", json={"text": "tuse seaca", "code": None})
 
 
@@ -1554,11 +1554,11 @@ def test_regulations_endpoints(client):
     assert any(c["from"] for c in codes)
     assert client.get("/api/regulations/codes/nope").status_code == 404
     assert client.get("/regulations.html").status_code == 200
-    nom = client.get("/api/regulations/codes/ro-nom-rx").json()
+    nom = client.get("/api/regulations/codes/nom-rx").json()
     assert any(c["to"] for c in nom) and not any(c["from"] for c in nom)
     assert docs[-1]["key"] == "dozimetrix-nomenclatures" and docs[-1]["status"] == "Classification of the application"
     fams = {c["family"]: c["system"] for c in docs[-1]["classification"]}
-    assert fams["ct"] == "ro-nom-ct" and fams["xa"] == "ro-insp-1255-xa"
+    assert fams["ct"] == "nom-ct" and fams["xa"] == "ro-insp-1255-xa"
 
 
 def test_mapping_audit_endpoint(client):
@@ -1577,9 +1577,9 @@ def test_mapping_audit_endpoint(client):
 def test_code_filters_parse_and_run(client):
     from dozimetrix.query import parse
 
-    assert all(t.error is None for t in parse("exam:RG-TH insp:T1 nrd:RX-* -rp185:CT-HEAD"))
+    assert all(t.error is None for t in parse("exam:XR-CHEST insp:T1 nrd:RX-* -rp185:CT-HEAD"))
     login(client, "viewer", "viewer-pass-1")
-    assert client.get("/api/studies", params={"q": "exam:RG-*,CT-CR -insp:T1"}).status_code == 200
+    assert client.get("/api/studies", params={"q": "exam:XR-*,CT-HEAD -insp:T1"}).status_code == 200
 
 
 def test_indication_registry_and_audit(client):
@@ -1601,9 +1601,9 @@ def test_indication_registry_and_audit(client):
 def test_age_pair():
     from dozimetrix.indications import _age_pair
 
-    assert _age_pair("PED-TUS", {"PED-TUS", "RSP-TUS"}) and _age_pair("RSP-TUS", {"PED-TUS", "RSP-TUS"})
-    assert not _age_pair("RSP-TUS", {"RSP-TUS"})
-    assert not _age_pair("NEU-CFA", {"NEU-CFA", "NEU-AVC"})
+    assert _age_pair("PED-COU", {"PED-COU", "RSP-COU"}) and _age_pair("RSP-COU", {"PED-COU", "RSP-COU"})
+    assert not _age_pair("RSP-COU", {"RSP-COU"})
+    assert not _age_pair("NEU-HAA", {"NEU-HAA", "NEU-STR"})
 
 
 def test_country_pack_and_population(client):

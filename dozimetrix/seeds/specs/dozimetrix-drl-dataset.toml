@@ -139,7 +139,7 @@ doc = "Local study description"
 header = "exam_code"
 value = "exam_code"
 unit = ""
-doc = "Local nomenclator code (ro-nom-ct / ro-nom-rx)"
+doc = "Local nomenclator code (nom-ct / nom-rx)"
 
 [[column]]
 header = "drl_exam_national"

@@ -269,7 +269,7 @@ RULES_KEY = settings_keys.MAINTENANCE_RULES_HASH
 # What decides an exposure's exam code and bands: when any of it changes, every study is
 # reclassified and its bands refilled (a rule edit then reaches the old studies by itself).
 RULE_FILES = ("classify_rules.toml", "crosswalk.csv", "group_schemes.toml", "group_grid.toml",
-              "codes/ro-nom-rx.csv", "codes/ro-nom-ct.csv", "codes/ro-nom-rf.csv")
+              "codes/nom-rx.csv", "codes/nom-ct.csv")
 
 
 def rules_fingerprint() -> str:

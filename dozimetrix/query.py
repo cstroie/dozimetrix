@@ -178,12 +178,13 @@ def _test_patients():
 
 
 def _indication(v: str) -> ColumnElement:
-    """Studies coded with one of the indication codes (``TRM-*``: a whole chapter);
+    """Studies coded with one of the indication codes (``TRA-*``: a whole chapter);
     suggestions that nobody confirmed don't count."""
     from .db.models import Code, StudyIndication
     from .indications import USED
+    from .nomenclature import alias
 
-    want = [x.upper() for x in split_list(v)]
+    want = [alias(x) for x in split_list(v)]  # old (v1) codes still work
     match = or_(*[Code.code.startswith(x[:-1], autoescape=True) if x.endswith("*")
                   else Code.code == x for x in want]) if want else false()
     return Study.id.in_(select(StudyIndication.study_id)
@@ -191,13 +192,15 @@ def _indication(v: str) -> ColumnElement:
                         .where(StudyIndication.status.in_(USED), match))
 
 
-def _coded(systems):
-    """Studies with one of the codes (``RG-*``: a prefix) in the given code systems, on the study
-    or on one of its exposures (radiography keeps INSP and DRL codes per exposure)."""
+def _coded(systems, aliases: bool = False):
+    """Studies with one of the codes (``XR-*``: a prefix) in the given code systems, on the study
+    or on one of its exposures (radiography keeps INSP and DRL codes per exposure). With
+    `aliases`, the nomenclatures' old (v1) codes are read as the current ones."""
     def build(v: str, *_ctx) -> ColumnElement:
         from .db.models import Classification, Code, CodeSystem
+        from .nomenclature import alias
 
-        want = [x.upper() for x in split_list(v)]
+        want = [alias(x) if aliases else x.upper() for x in split_list(v)]
         match = or_(*[Code.code.startswith(x[:-1], autoescape=True) if x.endswith("*")
                       else Code.code == x for x in want]) if want else false()
         sys_match = (CodeSystem.key.in_(systems) if isinstance(systems, (list, tuple, set))
@@ -299,7 +302,7 @@ BUILDERS = {
     "flag": lambda v, *_: _flagged(v),
     # the codes a study was classified to: the exam (what protocols map to), the INSP report
     # code, the national and the European DRL exam
-    "exam": lambda v, *c: _coded(_exam_systems())(v, *c),
+    "exam": lambda v, *c: _coded(_exam_systems(), aliases=True)(v, *c),
     "insp": _coded("ro-insp-1255"),
     "nrd": _coded(["ro-drl-ms838-2025"]),
     "rp185": _coded(["ec-rp185"]),

@@ -9,7 +9,7 @@ Each row names one study, or a patient on a day, and gives a weight and/or a hei
   ``modality``). Legacy patients whose ID was hashed match too.
 * values: ``weight_kg``; ``height_m`` or ``height_cm`` (a height above 3 is read as cm);
   ``indication`` (the request's text: coded by indications.py, review on Admin →
-  Indications) and/or ``indication_code`` (a ro-nom-indications code, kept as set);
+  Indications) and/or ``indication_code`` (a nom-indications code, kept as set);
 * provenance, optional: ``source`` (``measured``, ``chart_same_day``, ``chart_72h``,
   ``imported``, ``his_chart_undated``, ``dicom_unknown``), or ``measured_at`` (date or
   date-time; same day as the exam → chart_same_day, within 72 h → chart_72h, else
@@ -172,7 +172,7 @@ def run(session: Session, text: str, *, apply: bool = False, max_issues: int = 2
     changed: set[int] = set()
     nested = session.begin_nested()  # a dry run rolls back to here
     ind_codes = {c.code.upper(): c for c in session.scalars(
-        select(Code).join(CodeSystem).where(CodeSystem.key == "ro-nom-indications"))}
+        select(Code).join(CodeSystem).where(CodeSystem.key == "nom-indications"))}
 
     def note(rowno, outcome, detail=""):
         counts[outcome] += 1

@@ -63,7 +63,7 @@ short = "Dozimetrix nomenclatures"
 title = "Dozimetrix nomenclatures of imaging examinations and referral indications"
 title_en = "Dozimetrix nomenclatures of imaging examinations and referral indications"
 issuer = "Costin Stroie (MIT licence)"
-published = "CT v1.2, conventional radiology v1.3, indications v1.0; bundled in seeds/codes/ro-nom-*.csv"
+published = "version 2.0 (English codes): CT, conventional radiology, indications"
 status = "Classification of the application"
 role = "Classification"
 scope = """Not a regulation: the exam lists of Dozimetrix, which every exam is classified into first. \
@@ -76,7 +76,7 @@ summary = [
   "References: EC RP 109, RP 180, RP 185, ICRP 135 and Directive 2013/59/Euratom.",
   "A code here leads to one or more regulatory codes; the projection can decide which (e.g. AP/PA and LL map to different DRLs).",
 ]
-systems = ["ro-nom-ct", "ro-nom-ct-contrast", "ro-nom-rx", "ro-nom-rx-projection", "ro-nom-indications"]
+systems = ["nom-ct", "nom-ct-contrast", "nom-rx", "nom-rx-projection", "nom-indications"]
 # Show which list each exam family's protocols are mapped to (classify.nomenclator(): the core's
 # and the country pack's).
 classification = true

@@ -140,12 +140,12 @@ def survey_rows(ctx: Context) -> Iterator[Row]:
                 groups: dict[tuple, list[Event]] = defaultdict(list)
                 for e in evs:
                     ec = event_codes.get(e.id, {})
-                    groups[(ec.get("ro-nom-rx"), ec.get(EUROPEAN), ec.get(NATIONAL),
+                    groups[(ec.get("nom-rx"), ec.get(EUROPEAN), ec.get(NATIONAL),
                             view_code(e.view, e.protocol))].append(e)
                 for (nom, eu, nat, view), g in groups.items():
                     yield _row(ctx, s, p, _survey_sum(fields, base, nom, eu, nat, view, g))
             else:
-                yield _row(ctx, s, p, _survey_sum(fields, base, sc.get("ro-nom-rx"),
+                yield _row(ctx, s, p, _survey_sum(fields, base, sc.get("nom-rx"),
                                                   sc.get(EUROPEAN), sc.get(NATIONAL), None, evs))
         session.expunge_all()
 
@@ -160,7 +160,7 @@ def _survey_ct(fields, base: dict, sc: dict, n: int, e: Event, tolerance: float)
     phantom = "n.a."
     if e.ct_phantom_cm:
         phantom = "warn" if (eu in HEAD_CODES and e.ct_phantom_cm == 32) else "ok"
-    r.update({"exam_code": sc.get("ro-nom-ct"), "edrl_exam": eu, "ndrl_exam": sc.get(NATIONAL),
+    r.update({"exam_code": sc.get("nom-ct"), "edrl_exam": eu, "ndrl_exam": sc.get(NATIONAL),
               "series": n, "protocol": e.protocol, "ctdivol": _r(e.ctdivol, 3),
               "phantom": e.ct_phantom_cm, "dlp": _r(e.dlp, 3),
               "scan_length": _r(e.scan_length_mm, 1), "kvp": e.kvp, "mas": _r(e.mas, 2),
@@ -230,7 +230,7 @@ def drl_dataset_rows(ctx: Context) -> Iterator[Row]:
             for e in events.get(s.id, []):
                 if s.modality in EXPOSURE_EXAM:
                     ec = event_codes.get(e.id, {})
-                    key = (ec.get(national), ec.get(EUROPEAN), ec.get("ro-nom-rx"),
+                    key = (ec.get(national), ec.get(EUROPEAN), ec.get("nom-rx"),
                            view_code(e.view, e.protocol))
                 else:  # a CT series of another region than its study has its own codes
                     c = event_codes.get(e.id) or sc

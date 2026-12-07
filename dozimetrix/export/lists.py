@@ -30,7 +30,7 @@ from ..qa import Factors
 from .xlsx import XlsxWriter
 
 BATCH = 2000
-NOMENCLATORS = ("ro-nom-ct", "ro-nom-rx")
+NOMENCLATORS = ("nom-ct", "nom-rx")
 DRL_SYSTEMS = ("ro-drl-ms838-2025", "ec-rp185")
 
 

@@ -454,7 +454,7 @@ def _alerts(session: Session, study_id: int) -> list[dict]:
 
 
 # The order the Exam codes panel lists them: the exam, then what it leads to.
-_EXAM_ORDER = ("ro-nom-", "ro-insp-", "ro-drl-", "ec-")
+_EXAM_ORDER = ("nom-", "ro-insp-", "ro-drl-", "ec-")
 
 
 def _exams(session: Session, study_id: int) -> list[dict]:
@@ -536,7 +536,7 @@ def _with_references(session: Session, s: Study, events: list, rows: list[dict])
 
         for e, r in zip(events, rows, strict=True):
             codes = own.get(e.id, {})
-            r["exam"] = codes.get("ro-nom-rx")
+            r["exam"] = codes.get("nom-rx")
             r["projection"] = view_code(e.view, e.protocol) or (
                 "AP" if r["exam"] in FRONTAL_BY_DEFAULT else None)
             nat = codes.get(pack.active(session).drl_system or "")
@@ -1009,7 +1009,7 @@ def stats(session: Session, q: str, now: dt.datetime, metric: str, by: str, syst
     if system is None:
         mods = {m.upper() for t in tokens if t.key == "modality" and not t.neg
                 for m in t.value.split(",")}
-        system = "ro-nom-ct" if mods == {"CT"} else "ro-nom-rx"
+        system = "nom-ct" if mods == {"CT"} else "nom-rx"
     group_by = [g.strip() for g in (by or "").split(",") if g.strip()]
     exams = [e.strip() for e in (exam or "").split(",") if e.strip()] or None
     out = st.compute(session, conds, metric, group_by, system=system, exams=exams,

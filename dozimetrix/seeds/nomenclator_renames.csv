@@ -1,185 +1,424 @@
-system,old_code,new_code,meaning_en,chapter_en
-ro-nom-ct,CT-CR,CT-HEAD,CT head,HEAD
-ro-nom-ct,CT-CRLD,CT-HEADLD,"CT head, low dose",HEAD
-ro-nom-ct,CT-CROR,CT-ORB,CT orbits,HEAD
-ro-nom-ct,CT-CRMS,CT-TEMP,CT temporal bone / mastoids,HEAD
-ro-nom-ct,CT-CRMF,CT-FACE,CT facial bones,HEAD
-ro-nom-ct,CT-CRPF,CT-PERF,CT brain perfusion,HEAD
-ro-nom-ct,CT-SN,CT-SIN,CT paranasal sinuses,HEAD
-ro-nom-ct,CT-SNLD,CT-SINLD,"CT paranasal sinuses, low dose",HEAD
-ro-nom-ct,CT-SNCO,CT-SINCOR,CT paranasal sinuses (coronal),HEAD
-ro-nom-ct,CT-CERV,CT-NECK,CT neck,NECK
-ro-nom-ct,CT-TH,CT-CHEST,CT chest,CHEST
-ro-nom-ct,CT-THLD,CT-CHESTLD,"CT chest, low dose",CHEST
-ro-nom-ct,CT-AB,CT-ABD,CT abdomen,ABDOMEN
-ro-nom-ct,CT-ABLD,CT-ABDLD,"CT abdomen, low dose",ABDOMEN
-ro-nom-ct,CT-COLO,CT-COLON,CT colonography,ABDOMEN
-ro-nom-ct,CT-URO,CT-URO,CT urography,ABDOMEN
-ro-nom-ct,CT-ENTR,CT-ENTERO,CT enterography,ABDOMEN
-ro-nom-ct,CT-PV,CT-PELV,CT pelvis,PELVIS
-ro-nom-ct,CT-CVCC,CT-CSP,CT cervical spine,SPINE
-ro-nom-ct,CT-CVTH,CT-TSP,CT thoracic spine,SPINE
-ro-nom-ct,CT-CVLM,CT-LSP,CT lumbar spine,SPINE
-ro-nom-ct,CT-CVLS,CT-LSSP,CT lumbosacral spine,SPINE
-ro-nom-ct,CT-CVSC,CT-SACR,CT sacrum and coccyx,SPINE
-ro-nom-ct,CT-CVCT,CT-CTSP,CT cervicothoracic spine,SPINE
-ro-nom-ct,CT-CVTL,CT-TLSP,CT thoracolumbar spine,SPINE
-ro-nom-ct,CT-CVFS,CT-WSP,CT whole spine,SPINE
-ro-nom-ct,CT-MSUB,CT-SHLD,CT shoulder,UPPER LIMB
-ro-nom-ct,CT-MSHM,CT-HUM,CT humerus,UPPER LIMB
-ro-nom-ct,CT-MSCT,CT-ELB,CT elbow,UPPER LIMB
-ro-nom-ct,CT-MSAB,CT-FARM,CT forearm,UPPER LIMB
-ro-nom-ct,CT-MSPN,CT-WRST,CT wrist,UPPER LIMB
-ro-nom-ct,CT-MSMN,CT-HAND,CT hand,UPPER LIMB
-ro-nom-ct,CT-MBS,CT-ULIMB,CT upper limb (segment not specified),UPPER LIMB
-ro-nom-ct,CT-MIFM,CT-FEM,CT femur,LOWER LIMB
-ro-nom-ct,CT-MIGN,CT-KNEE,CT knee,LOWER LIMB
-ro-nom-ct,CT-MIGM,CT-LEG,CT lower leg,LOWER LIMB
-ro-nom-ct,CT-MIGL,CT-ANKL,CT ankle,LOWER LIMB
-ro-nom-ct,CT-MIPC,CT-FOOT,CT foot,LOWER LIMB
-ro-nom-ct,CT-MBI,CT-LLIMB,CT lower limb (segment not specified),LOWER LIMB
-ro-nom-ct,CT-CRCC,CT-HN,CT head + neck,MULTI-REGION
-ro-nom-ct,CT-CCTH,CT-NC,CT neck + chest,MULTI-REGION
-ro-nom-ct,CT-THAB,CT-CA,CT chest + abdomen,MULTI-REGION
-ro-nom-ct,CT-ABPV,CT-AP,CT abdomen + pelvis,MULTI-REGION
-ro-nom-ct,CT-CCTA,CT-NCA,CT neck + chest + abdomen,MULTI-REGION
-ro-nom-ct,CT-TAP,CT-TAP,CT chest + abdomen + pelvis,MULTI-REGION
-ro-nom-ct,CT-CCAP,CT-NTAP,CT neck + chest + abdomen + pelvis,MULTI-REGION
-ro-nom-ct,CT-CTAP,CT-HNTAP,CT head + neck + chest + abdomen + pelvis,MULTI-REGION
-ro-nom-ct,CT-TRCR,CT-TRHEAD,CT head trauma,TRAUMA
-ro-nom-ct,CT-TRTH,CT-TRCHEST,CT chest trauma,TRAUMA
-ro-nom-ct,CT-TRAB,CT-TRABD,CT abdominal trauma,TRAUMA
-ro-nom-ct,CT-TRPV,CT-TRPELV,CT pelvic trauma,TRAUMA
-ro-nom-ct,CT-TRCV,CT-TRSP,CT spine trauma,TRAUMA
-ro-nom-ct,CT-POLI,CT-POLY,CT polytrauma (2 or more regions),TRAUMA
-ro-nom-ct,AG-CR,CTA-HEAD,"CT angiography, brain",BRAIN AND NECK
-ro-nom-ct,AG-CERV,CTA-NECK,"CT angiography, neck (supra-aortic vessels)",BRAIN AND NECK
-ro-nom-ct,AG-CRCC,CTA-HN,"CT angiography, brain + neck",BRAIN AND NECK
-ro-nom-ct,AG-CORD,CTA-COR,CT coronary angiography,CARDIAC
-ro-nom-ct,AG-CORF,CT-CARDFN,CT cardiac function,CARDIAC
-ro-nom-ct,AG-TAVI,CTA-TAVI,CT TAVI planning,CARDIAC
-ro-nom-ct,AG-SCCA,CT-CACS,Coronary calcium score,CARDIAC
-ro-nom-ct,AG-TH,CTA-TAO,"CT angiography, thoracic aorta",THORACIC
-ro-nom-ct,AG-CTPA,CTA-PULM,CT pulmonary angiography (CTPA),THORACIC
-ro-nom-ct,AG-AB,CTA-AAO,"CT angiography, abdominal aorta",ABDOMINAL AND PERIPHERAL
-ro-nom-ct,AG-AR,CTA-REN,"CT angiography, renal arteries",ABDOMINAL AND PERIPHERAL
-ro-nom-ct,AG-MS,CTA-UL,"CT angiography, upper limbs",ABDOMINAL AND PERIPHERAL
-ro-nom-ct,AG-MI,CTA-LL,"CT angiography, lower limbs (run-off)",ABDOMINAL AND PERIPHERAL
-ro-nom-ct,AG-THAT,CTA-TAAO,"CT angiography, thoracic + abdominal aorta",COMBINED
-ro-nom-ct,AG-ABMI,CTA-ALL,"CT angiography, abdomen + lower limbs",COMBINED
-ro-nom-ct,AG-THAB,CTA-TALL,"CT angiography, thoracic + abdominal aorta + lower limbs",COMBINED
-ro-nom-ct,PG-BPML,CTI-BXLUNG,CT-guided lung biopsy,BIOPSY
-ro-nom-ct,PG-BPHS,CTI-BXLIV,CT-guided liver biopsy,BIOPSY
-ro-nom-ct,PG-BPRN,CTI-BXKID,CT-guided renal biopsy,BIOPSY
-ro-nom-ct,PG-BPOS,CTI-BXBONE,CT-guided bone biopsy,BIOPSY
-ro-nom-ct,PG-BPPM,CTI-BXSOFT,CT-guided soft-tissue biopsy,BIOPSY
-ro-nom-ct,PG-BPMD,CTI-BXMED,CT-guided mediastinal biopsy,BIOPSY
-ro-nom-ct,PG-BPSR,CTI-BXADR,CT-guided adrenal biopsy,BIOPSY
-ro-nom-ct,PG-DRAG,CTI-DRABS,CT-guided abscess / collection drainage,DRAINAGE
-ro-nom-ct,PG-DRPL,CTI-DRPLEU,CT-guided pleural drainage,DRAINAGE
-ro-nom-ct,PG-DRNF,CTI-NEPHR,CT-guided nephrostomy,DRAINAGE
-ro-nom-ct,PG-ABML,CTI-ABLUNG,CT-guided lung ablation,ABLATION
-ro-nom-ct,PG-ABHS,CTI-ABLIV,CT-guided liver ablation,ABLATION
-ro-nom-ct,PG-ABRN,CTI-ABKID,CT-guided renal ablation,ABLATION
-ro-nom-ct,PG-ABSR,CTI-ABADR,CT-guided adrenal ablation,ABLATION
-ro-nom-ct,PG-INCV,CTI-INJSP,CT-guided spinal injection,INJECTION AND INTERVENTIONAL NEURO
-ro-nom-ct,PG-INPM,CTI-INJSOFT,CT-guided soft-tissue injection,INJECTION AND INTERVENTIONAL NEURO
-ro-nom-ct,PG-MLCV,CT-MYEL,CT myelography,INJECTION AND INTERVENTIONAL NEURO
-ro-nom-ct,PG-VRTB,CTI-VERT,CT-guided vertebroplasty,BONE PROCEDURES
-ro-nom-ct,PG-CFTB,CTI-KYPH,CT-guided kyphoplasty,BONE PROCEDURES
-ro-nom-rx,RG-CR,XR-SKULL,Skull,HEAD AND FACE
-ro-nom-rx,RG-CRSN,XR-SIN,Paranasal sinuses,HEAD AND FACE
-ro-nom-rx,RG-CRMF,XR-FACE,Facial bones,HEAD AND FACE
-ro-nom-rx,RG-CRMN,XR-MAND,Mandible,HEAD AND FACE
-ro-nom-rx,RG-CRTM,XR-TMJ,Temporomandibular joint,HEAD AND FACE
-ro-nom-rx,RG-CROR,XR-ORB,Orbits,HEAD AND FACE
-ro-nom-rx,RG-CRMS,XR-MAST,Mastoids,HEAD AND FACE
-ro-nom-rx,RG-CRPN,XR-NASAL,Nasal bones,HEAD AND FACE
-ro-nom-rx,RG-CRBZ,XR-SKBASE,Skull base,HEAD AND FACE
-ro-nom-rx,RG-CROP,XR-OPG,Orthopantomogram,HEAD AND FACE
-ro-nom-rx,RG-CRST,XR-SELLA,Sella turcica,HEAD AND FACE
-ro-nom-rx,RG-CVCC,XR-CSP,Cervical spine,SPINE
-ro-nom-rx,RG-CVCD,XR-CSPDYN,"Cervical spine, flexion-extension",SPINE
-ro-nom-rx,RG-CVJC,XR-CCJ,Craniocervical junction,SPINE
-ro-nom-rx,RG-CVGT,XR-NECKST,Neck soft tissues,SPINE
-ro-nom-rx,RG-CVTH,XR-TSP,Thoracic spine,SPINE
-ro-nom-rx,RG-CVLM,XR-LSP,Lumbar spine,SPINE
-ro-nom-rx,RG-CVLD,XR-LSPDYN,"Lumbar spine, flexion-extension",SPINE
-ro-nom-rx,RG-CVSC,XR-SACR,Sacrum and coccyx,SPINE
-ro-nom-rx,RG-CVCT,XR-CTSP,Cervicothoracic spine,SPINE
-ro-nom-rx,RG-CVTL,XR-TLSP,Thoracolumbar spine,SPINE
-ro-nom-rx,RG-CVNS,XR-SP,Spine (segment not specified),SPINE
-ro-nom-rx,RG-CVOS,XR-WSP,Whole spine (scoliosis series),SPINE
-ro-nom-rx,RG-TH,XR-CHEST,Chest,CHEST
-ro-nom-rx,RG-THPT,XR-CHESTBED,"Chest, bedside",CHEST
-ro-nom-rx,RG-THHT,XR-HEMITH,Hemithorax,CHEST
-ro-nom-rx,RG-THST,XR-STERN,Sternum,CHEST
-ro-nom-rx,RG-THCS,XR-RIBS,Ribs,CHEST
-ro-nom-rx,RG-THCL,XR-CLAV,Clavicle,CHEST
-ro-nom-rx,RG-THCB,XR-CLAVBI,"Clavicles, bilateral",CHEST
-ro-nom-rx,RG-THSC,XR-SCJ,Sternoclavicular joint,CHEST
-ro-nom-rx,RG-THAC,XR-ACJ,Acromioclavicular joint,CHEST
-ro-nom-rx,RG-AB,XR-ABD,"Abdomen, plain",ABDOMEN
-ro-nom-rx,RG-ABPT,XR-ABDBED,"Abdomen, plain, bedside",ABDOMEN
-ro-nom-rx,RG-ABRV,XR-KUB,"Kidneys, ureters, bladder (KUB)",ABDOMEN
-ro-nom-rx,RG-ABUV,XR-IVU,Intravenous urography,ABDOMEN
-ro-nom-rx,RG-PV,XR-PELV,Pelvis,PELVIS
-ro-nom-rx,RG-PVCF,XR-HIP,Hip,PELVIS
-ro-nom-rx,RG-PVCB,XR-HIPBI,"Hips, bilateral",PELVIS
-ro-nom-rx,RG-PVSI,XR-SIJ,Sacroiliac joints,PELVIS
-ro-nom-rx,RG-MSUB,XR-SHLD,Shoulder,UPPER LIMB
-ro-nom-rx,RG-MSOP,XR-SCAP,Scapula,UPPER LIMB
-ro-nom-rx,RG-MSHM,XR-HUM,Humerus,UPPER LIMB
-ro-nom-rx,RG-MSCT,XR-ELB,Elbow,UPPER LIMB
-ro-nom-rx,RG-MSAB,XR-FARM,Forearm,UPPER LIMB
-ro-nom-rx,RG-MSPN,XR-WRST,Wrist,UPPER LIMB
-ro-nom-rx,RG-MSMN,XR-HAND,Hand,UPPER LIMB
-ro-nom-rx,RG-MSDG,XR-FING,Finger,UPPER LIMB
-ro-nom-rx,RG-MSPL,XR-THUMB,Thumb,UPPER LIMB
-ro-nom-rx,RG-MSCP,XR-CARP,Carpal bones,UPPER LIMB
-ro-nom-rx,RG-MIFM,XR-FEM,Femur,LOWER LIMB
-ro-nom-rx,RG-MIGN,XR-KNEE,Knee,LOWER LIMB
-ro-nom-rx,RG-MIGB,XR-KNEEBI,"Knees, bilateral",LOWER LIMB
-ro-nom-rx,RG-MIRT,XR-PAT,Patella,LOWER LIMB
-ro-nom-rx,RG-MIGM,XR-LEG,Lower leg (tibia and fibula),LOWER LIMB
-ro-nom-rx,RG-MIGL,XR-ANKL,Ankle,LOWER LIMB
-ro-nom-rx,RG-MIPC,XR-FOOT,Foot,LOWER LIMB
-ro-nom-rx,RG-MIAP,XR-FOREFT,Forefoot,LOWER LIMB
-ro-nom-rx,RG-MICL,XR-CALC,Calcaneus,LOWER LIMB
-ro-nom-rx,RG-MIDG,XR-TOE,Toe,LOWER LIMB
-ro-nom-rx,RG-MITR,XR-TARS,Tarsal bones,LOWER LIMB
-ro-nom-rx,RG-MIOL,XR-LLLEN,Whole lower limb (leg-length series),LOWER LIMB
-ro-nom-rx,RF-TH,FL-CHEST,Chest fluoroscopy,CHEST
-ro-nom-rx,RF-THFG,FL-SWAL,Pharyngo-oesophageal swallow,CHEST
-ro-nom-rx,RF-ABGD,FL-UGI,"Upper GI series (oesophagus, stomach, duodenum)",ABDOMEN
-ro-nom-rx,RF-ABIS,FL-SBFT,Small-bowel follow-through,ABDOMEN
-ro-nom-rx,RF-ABIG,FL-BAEN,Contrast enema,ABDOMEN
-ro-nom-rx,RF-ABPN,FL-PANEND,Panendoscopy,ABDOMEN
-ro-nom-rx,RF-ABCG,FL-CHOL,Cholangiography,ABDOMEN
-ro-nom-rx,RF-ABPG,FL-PYEL,Pyelography,ABDOMEN
-ro-nom-rx,RF-ABNF,FL-NEPHR,Nephrostogram,ABDOMEN
-ro-nom-rx,RF-PVHS,FL-HSG,Hysterosalpingography,PELVIS
-ro-nom-rx,RF-PVCR,FL-RUG,Retrograde urethrocystography,PELVIS
-ro-nom-rx,RF-PVCM,FL-MCU,Micturating cystourethrography (MCU),PELVIS
-ro-nom-rx,RF-SPFS,FL-FIST,Fistulography,SPECIAL PROCEDURES
-ro-nom-rx,RF-SPAR,FL-ARTH,Arthrography,SPECIAL PROCEDURES
-ro-nom-rx,RF-SPML,FL-MYEL,Myelography,SPECIAL PROCEDURES
-ro-nom-rx,RF-SPSL,FL-SIAL,Sialography,SPECIAL PROCEDURES
-ro-nom-rx,RF-SPDC,FL-DCG,Dacryocystography,SPECIAL PROCEDURES
-ro-nom-rx,RF-SPCV,FL-CAVO,Cavography,SPECIAL PROCEDURES
-ro-nom-rx,RF-SPLF,FL-LYMPH,Lymphography,SPECIAL PROCEDURES
-ro-nom-rx-projection,PA,PA,Posteroanterior,Projection
-ro-nom-rx-projection,AP,AP,Anteroposterior,Projection
-ro-nom-rx-projection,LL,LAT,Lateral,Projection
-ro-nom-rx-projection,PA+LL,PA+LAT,Frontal and lateral,Projection
-ro-nom-rx-projection,OBL,OBL,Oblique,Projection
-ro-nom-rx-projection,AX,AX,Axial,Projection
-ro-nom-rx-projection,SX,SAX,Semi-axial,Projection
-ro-nom-rx-projection,TG,TAN,Tangential,Projection
-ro-nom-rx-projection,DD,SUP,Supine,Projection
-ro-nom-rx-projection,DL,LATDEC,Lateral decubitus,Projection
-ro-nom-rx-projection,DV,PRONE,Prone,Projection
-ro-nom-ct-contrast,N,N,Non-contrast,Protocol
-ro-nom-ct-contrast,C,C,Contrast,Protocol
-ro-nom-ct-contrast,NC,NC,Non-contrast + contrast,Protocol
-ro-nom-ct-contrast,MF,MP,Multiphase,Protocol
+old_system,new_system,old_code,new_code
+ro-nom-ct,nom-ct,CT-CR,CT-HEAD
+ro-nom-ct,nom-ct,CT-CRLD,CT-HEADLD
+ro-nom-ct,nom-ct,CT-CROR,CT-ORB
+ro-nom-ct,nom-ct,CT-CRMS,CT-TEMP
+ro-nom-ct,nom-ct,CT-CRMF,CT-FACE
+ro-nom-ct,nom-ct,CT-CRPF,CT-PERF
+ro-nom-ct,nom-ct,CT-SN,CT-SIN
+ro-nom-ct,nom-ct,CT-SNLD,CT-SINLD
+ro-nom-ct,nom-ct,CT-SNCO,CT-SINCOR
+ro-nom-ct,nom-ct,CT-CERV,CT-NECK
+ro-nom-ct,nom-ct,CT-TH,CT-CHEST
+ro-nom-ct,nom-ct,CT-THLD,CT-CHESTLD
+ro-nom-ct,nom-ct,CT-AB,CT-ABD
+ro-nom-ct,nom-ct,CT-ABLD,CT-ABDLD
+ro-nom-ct,nom-ct,CT-COLO,CT-COLON
+ro-nom-ct,nom-ct,CT-URO,CT-URO
+ro-nom-ct,nom-ct,CT-ENTR,CT-ENTERO
+ro-nom-ct,nom-ct,CT-PV,CT-PELV
+ro-nom-ct,nom-ct,CT-CVCC,CT-CSP
+ro-nom-ct,nom-ct,CT-CVTH,CT-TSP
+ro-nom-ct,nom-ct,CT-CVLM,CT-LSP
+ro-nom-ct,nom-ct,CT-CVLS,CT-LSSP
+ro-nom-ct,nom-ct,CT-CVSC,CT-SACR
+ro-nom-ct,nom-ct,CT-CVCT,CT-CTSP
+ro-nom-ct,nom-ct,CT-CVTL,CT-TLSP
+ro-nom-ct,nom-ct,CT-CVFS,CT-WSP
+ro-nom-ct,nom-ct,CT-MSUB,CT-SHLD
+ro-nom-ct,nom-ct,CT-MSHM,CT-HUM
+ro-nom-ct,nom-ct,CT-MSCT,CT-ELB
+ro-nom-ct,nom-ct,CT-MSAB,CT-FARM
+ro-nom-ct,nom-ct,CT-MSPN,CT-WRST
+ro-nom-ct,nom-ct,CT-MSMN,CT-HAND
+ro-nom-ct,nom-ct,CT-MBS,CT-ULIMB
+ro-nom-ct,nom-ct,CT-MIFM,CT-FEM
+ro-nom-ct,nom-ct,CT-MIGN,CT-KNEE
+ro-nom-ct,nom-ct,CT-MIGM,CT-LEG
+ro-nom-ct,nom-ct,CT-MIGL,CT-ANKL
+ro-nom-ct,nom-ct,CT-MIPC,CT-FOOT
+ro-nom-ct,nom-ct,CT-MBI,CT-LLIMB
+ro-nom-ct,nom-ct,CT-CRCC,CT-HN
+ro-nom-ct,nom-ct,CT-CCTH,CT-NC
+ro-nom-ct,nom-ct,CT-THAB,CT-CA
+ro-nom-ct,nom-ct,CT-ABPV,CT-AP
+ro-nom-ct,nom-ct,CT-CCTA,CT-NCA
+ro-nom-ct,nom-ct,CT-TAP,CT-TAP
+ro-nom-ct,nom-ct,CT-CCAP,CT-NTAP
+ro-nom-ct,nom-ct,CT-CTAP,CT-HNTAP
+ro-nom-ct,nom-ct,CT-TRCR,CT-TRHEAD
+ro-nom-ct,nom-ct,CT-TRTH,CT-TRCHEST
+ro-nom-ct,nom-ct,CT-TRAB,CT-TRABD
+ro-nom-ct,nom-ct,CT-TRPV,CT-TRPELV
+ro-nom-ct,nom-ct,CT-TRCV,CT-TRSP
+ro-nom-ct,nom-ct,CT-POLI,CT-POLY
+ro-nom-ct,nom-ct,AG-CR,CTA-HEAD
+ro-nom-ct,nom-ct,AG-CERV,CTA-NECK
+ro-nom-ct,nom-ct,AG-CRCC,CTA-HN
+ro-nom-ct,nom-ct,AG-CORD,CTA-COR
+ro-nom-ct,nom-ct,AG-CORF,CT-CARDFN
+ro-nom-ct,nom-ct,AG-TAVI,CTA-TAVI
+ro-nom-ct,nom-ct,AG-SCCA,CT-CACS
+ro-nom-ct,nom-ct,AG-TH,CTA-TAO
+ro-nom-ct,nom-ct,AG-CTPA,CTA-PULM
+ro-nom-ct,nom-ct,AG-AB,CTA-AAO
+ro-nom-ct,nom-ct,AG-AR,CTA-REN
+ro-nom-ct,nom-ct,AG-MS,CTA-UL
+ro-nom-ct,nom-ct,AG-MI,CTA-LL
+ro-nom-ct,nom-ct,AG-THAT,CTA-TAAO
+ro-nom-ct,nom-ct,AG-ABMI,CTA-ALL
+ro-nom-ct,nom-ct,AG-THAB,CTA-TALL
+ro-nom-ct,nom-ct,PG-BPML,CTI-BXLUNG
+ro-nom-ct,nom-ct,PG-BPHS,CTI-BXLIV
+ro-nom-ct,nom-ct,PG-BPRN,CTI-BXKID
+ro-nom-ct,nom-ct,PG-BPOS,CTI-BXBONE
+ro-nom-ct,nom-ct,PG-BPPM,CTI-BXSOFT
+ro-nom-ct,nom-ct,PG-BPMD,CTI-BXMED
+ro-nom-ct,nom-ct,PG-BPSR,CTI-BXADR
+ro-nom-ct,nom-ct,PG-DRAG,CTI-DRABS
+ro-nom-ct,nom-ct,PG-DRPL,CTI-DRPLEU
+ro-nom-ct,nom-ct,PG-DRNF,CTI-NEPHR
+ro-nom-ct,nom-ct,PG-ABML,CTI-ABLUNG
+ro-nom-ct,nom-ct,PG-ABHS,CTI-ABLIV
+ro-nom-ct,nom-ct,PG-ABRN,CTI-ABKID
+ro-nom-ct,nom-ct,PG-ABSR,CTI-ABADR
+ro-nom-ct,nom-ct,PG-INCV,CTI-INJSP
+ro-nom-ct,nom-ct,PG-INPM,CTI-INJSOFT
+ro-nom-ct,nom-ct,PG-MLCV,CT-MYEL
+ro-nom-ct,nom-ct,PG-VRTB,CTI-VERT
+ro-nom-ct,nom-ct,PG-CFTB,CTI-KYPH
+ro-nom-ct-contrast,nom-ct-contrast,N,N
+ro-nom-ct-contrast,nom-ct-contrast,C,C
+ro-nom-ct-contrast,nom-ct-contrast,NC,NC
+ro-nom-ct-contrast,nom-ct-contrast,MF,MF
+ro-nom-rx,nom-rx,RG-CR,XR-SKULL
+ro-nom-rx,nom-rx,RG-CRSN,XR-SIN
+ro-nom-rx,nom-rx,RG-CRMF,XR-FACE
+ro-nom-rx,nom-rx,RG-CRMN,XR-MAND
+ro-nom-rx,nom-rx,RG-CRTM,XR-TMJ
+ro-nom-rx,nom-rx,RG-CROR,XR-ORB
+ro-nom-rx,nom-rx,RG-CRMS,XR-MAST
+ro-nom-rx,nom-rx,RG-CRPN,XR-NASAL
+ro-nom-rx,nom-rx,RG-CRBZ,XR-SKBASE
+ro-nom-rx,nom-rx,RG-CROP,XR-OPG
+ro-nom-rx,nom-rx,RG-CRST,XR-SELLA
+ro-nom-rx,nom-rx,RG-CVCC,XR-CSP
+ro-nom-rx,nom-rx,RG-CVCD,XR-CSPDYN
+ro-nom-rx,nom-rx,RG-CVJC,XR-CCJ
+ro-nom-rx,nom-rx,RG-CVGT,XR-NECKST
+ro-nom-rx,nom-rx,RG-CVTH,XR-TSP
+ro-nom-rx,nom-rx,RG-CVLM,XR-LSP
+ro-nom-rx,nom-rx,RG-CVLD,XR-LSPDYN
+ro-nom-rx,nom-rx,RG-CVSC,XR-SACR
+ro-nom-rx,nom-rx,RG-CVCT,XR-CTSP
+ro-nom-rx,nom-rx,RG-CVTL,XR-TLSP
+ro-nom-rx,nom-rx,RG-CVNS,XR-SP
+ro-nom-rx,nom-rx,RG-CVOS,XR-WSP
+ro-nom-rx,nom-rx,RG-TH,XR-CHEST
+ro-nom-rx,nom-rx,RG-THPT,XR-CHESTBED
+ro-nom-rx,nom-rx,RG-THHT,XR-HEMITH
+ro-nom-rx,nom-rx,RG-THST,XR-STERN
+ro-nom-rx,nom-rx,RG-THCS,XR-RIBS
+ro-nom-rx,nom-rx,RG-THCL,XR-CLAV
+ro-nom-rx,nom-rx,RG-THCB,XR-CLAVBI
+ro-nom-rx,nom-rx,RG-THSC,XR-SCJ
+ro-nom-rx,nom-rx,RG-THAC,XR-ACJ
+ro-nom-rx,nom-rx,RG-AB,XR-ABD
+ro-nom-rx,nom-rx,RG-ABPT,XR-ABDBED
+ro-nom-rx,nom-rx,RG-ABRV,XR-KUB
+ro-nom-rx,nom-rx,RG-ABUV,XR-IVU
+ro-nom-rx,nom-rx,RG-PV,XR-PELV
+ro-nom-rx,nom-rx,RG-PVCF,XR-HIP
+ro-nom-rx,nom-rx,RG-PVCB,XR-HIPBI
+ro-nom-rx,nom-rx,RG-PVSI,XR-SIJ
+ro-nom-rx,nom-rx,RG-MSUB,XR-SHLD
+ro-nom-rx,nom-rx,RG-MSOP,XR-SCAP
+ro-nom-rx,nom-rx,RG-MSHM,XR-HUM
+ro-nom-rx,nom-rx,RG-MSCT,XR-ELB
+ro-nom-rx,nom-rx,RG-MSAB,XR-FARM
+ro-nom-rx,nom-rx,RG-MSPN,XR-WRST
+ro-nom-rx,nom-rx,RG-MSMN,XR-HAND
+ro-nom-rx,nom-rx,RG-MSDG,XR-FING
+ro-nom-rx,nom-rx,RG-MSPL,XR-THUMB
+ro-nom-rx,nom-rx,RG-MSCP,XR-CARP
+ro-nom-rx,nom-rx,RG-MIFM,XR-FEM
+ro-nom-rx,nom-rx,RG-MIGN,XR-KNEE
+ro-nom-rx,nom-rx,RG-MIGB,XR-KNEEBI
+ro-nom-rx,nom-rx,RG-MIRT,XR-PAT
+ro-nom-rx,nom-rx,RG-MIGM,XR-LEG
+ro-nom-rx,nom-rx,RG-MIGL,XR-ANKL
+ro-nom-rx,nom-rx,RG-MIPC,XR-FOOT
+ro-nom-rx,nom-rx,RG-MIAP,XR-FOREFT
+ro-nom-rx,nom-rx,RG-MICL,XR-CALC
+ro-nom-rx,nom-rx,RG-MIDG,XR-TOE
+ro-nom-rx,nom-rx,RG-MITR,XR-TARS
+ro-nom-rx,nom-rx,RG-MIOL,XR-LLLEN
+ro-nom-rx,nom-rx,RF-TH,FL-CHEST
+ro-nom-rx,nom-rx,RF-THFG,FL-SWAL
+ro-nom-rx,nom-rx,RF-ABGD,FL-UGI
+ro-nom-rx,nom-rx,RF-ABIS,FL-SBFT
+ro-nom-rx,nom-rx,RF-ABIG,FL-BAEN
+ro-nom-rx,nom-rx,RF-ABPN,FL-PANEND
+ro-nom-rx,nom-rx,RF-ABCG,FL-CHOL
+ro-nom-rx,nom-rx,RF-ABPG,FL-PYEL
+ro-nom-rx,nom-rx,RF-ABNF,FL-NEPHR
+ro-nom-rx,nom-rx,RF-PVHS,FL-HSG
+ro-nom-rx,nom-rx,RF-PVCR,FL-RUG
+ro-nom-rx,nom-rx,RF-PVCM,FL-MCU
+ro-nom-rx,nom-rx,RF-SPFS,FL-FIST
+ro-nom-rx,nom-rx,RF-SPAR,FL-ARTH
+ro-nom-rx,nom-rx,RF-SPML,FL-MYEL
+ro-nom-rx,nom-rx,RF-SPSL,FL-SIAL
+ro-nom-rx,nom-rx,RF-SPDC,FL-DCG
+ro-nom-rx,nom-rx,RF-SPCV,FL-CAVO
+ro-nom-rx,nom-rx,RF-SPLF,FL-LYMPH
+ro-nom-rx-projection,nom-rx-projection,PA,PA
+ro-nom-rx-projection,nom-rx-projection,AP,AP
+ro-nom-rx-projection,nom-rx-projection,LL,LL
+ro-nom-rx-projection,nom-rx-projection,PA+LL,PA+LL
+ro-nom-rx-projection,nom-rx-projection,OBL,OBL
+ro-nom-rx-projection,nom-rx-projection,AX,AX
+ro-nom-rx-projection,nom-rx-projection,SX,SX
+ro-nom-rx-projection,nom-rx-projection,TG,TG
+ro-nom-rx-projection,nom-rx-projection,DD,DD
+ro-nom-rx-projection,nom-rx-projection,DL,DL
+ro-nom-rx-projection,nom-rx-projection,DV,DV
+ro-nom-indications,nom-indications,NEU-AVC,NEU-STR
+ro-nom-indications,nom-indications,NEU-AVT,NEU-TIA
+ro-nom-indications,nom-indications,NEU-CFA,NEU-HAA
+ro-nom-indications,nom-indications,NEU-CFC,NEU-HAC
+ro-nom-indications,nom-indications,NEU-EPI,NEU-EPI
+ro-nom-indications,nom-indications,NEU-HID,NEU-HYD
+ro-nom-indications,nom-indications,NEU-MIS,NEU-MOV
+ro-nom-indications,nom-indications,NEU-INF,NEU-INF
+ro-nom-indications,nom-indications,NEU-PSH,NEU-PSY
+ro-nom-indications,nom-indications,NEU-HIP,NEU-PIT
+ro-nom-indications,nom-indications,NEU-SCP,NEU-MSC
+ro-nom-indications,nom-indications,NEU-MED,NEU-SPC
+ro-nom-indications,nom-indications,NEU-STE,NEU-CAS
+ro-nom-indications,nom-indications,NEU-TCE,NEU-TBI
+ro-nom-indications,nom-indications,NEU-VED,NEU-VIS
+ro-nom-indications,nom-indications,NEU-BCR,NEU-SKB
+ro-nom-indications,nom-indications,ORL-SNA,ENT-SNA
+ro-nom-indications,nom-indications,ORL-SNC,ENT-SNC
+ro-nom-indications,nom-indications,ORL-MCV,ENT-NKM
+ro-nom-indications,nom-indications,ORL-SAL,ENT-SAL
+ro-nom-indications,nom-indications,ORL-OBS,ENT-SOB
+ro-nom-indications,nom-indications,ORL-SUR,ENT-SNH
+ro-nom-indications,nom-indications,ORL-COL,ENT-CHO
+ro-nom-indications,nom-indications,ORL-ATM,ENT-TMJ
+ro-nom-indications,nom-indications,ORL-TOR,ENT-ORB
+ro-nom-indications,nom-indications,ORL-TST,ENT-TMP
+ro-nom-indications,nom-indications,ORL-TMN,ENT-MND
+ro-nom-indications,nom-indications,ORL-GAT,ENT-NST
+ro-nom-indications,nom-indications,CRV-AGP,CVS-PCA
+ro-nom-indications,nom-indications,CRV-CCG,CVS-CHD
+ro-nom-indications,nom-indications,CRV-CMH,CVS-HCM
+ro-nom-indications,nom-indications,CRV-MAS,CVS-MAS
+ro-nom-indications,nom-indications,CRV-SAA,CVS-AAS
+ro-nom-indications,nom-indications,CRV-SCA,CVS-ACS
+ro-nom-indications,nom-indications,CRV-IMA,CVS-AMI
+ro-nom-indications,nom-indications,CRV-TRC,CVS-ICT
+ro-nom-indications,nom-indications,CRV-EMP,CVS-PE
+ro-nom-indications,nom-indications,CRV-ANV,CVS-ANA
+ro-nom-indications,nom-indications,CRV-ART,CVS-PAD
+ro-nom-indications,nom-indications,CRV-TVP,CVS-PVT
+ro-nom-indications,nom-indications,CRV-MAV,CVS-VMF
+ro-nom-indications,nom-indications,CRV-TAO,CVS-TAT
+ro-nom-indications,nom-indications,RSP-TBC,RSP-TBC
+ro-nom-indications,nom-indications,RSP-NOD,RSP-NOD
+ro-nom-indications,nom-indications,RSP-NOU,RSP-NOF
+ro-nom-indications,nom-indications,RSP-INF,RSP-INF
+ro-nom-indications,nom-indications,RSP-PID,RSP-ILD
+ro-nom-indications,nom-indications,RSP-PNM,RSP-PNE
+ro-nom-indications,nom-indications,RSP-PCN,RSP-PNC
+ro-nom-indications,nom-indications,RSP-HMP,RSP-HMP
+ro-nom-indications,nom-indications,RSP-EMP,RSP-PE
+ro-nom-indications,nom-indications,RSP-TUS,RSP-COU
+ro-nom-indications,nom-indications,RSP-DUR,RSP-CHP
+ro-nom-indications,nom-indications,RSP-OBS,RSP-OBS
+ro-nom-indications,nom-indications,RSP-MAV,RSP-AVM
+ro-nom-indications,nom-indications,RSP-LVP,RSP-VAS
+ro-nom-indications,nom-indications,RSP-HIV,RSP-HIV
+ro-nom-indications,nom-indications,RSP-ICA,RSP-URI
+ro-nom-indications,nom-indications,RSP-PRE,RSP-PRE
+ro-nom-indications,nom-indications,SEN-SCR,BRS-SCR
+ro-nom-indications,nom-indications,SEN-SRC,BRS-SHR
+ro-nom-indications,nom-indications,SEN-SRA,BRS-SAU
+ro-nom-indications,nom-indications,SEN-SRP,BRS-SPL
+ro-nom-indications,nom-indications,SEN-NOD,BRS-LMP
+ro-nom-indications,nom-indications,SEN-INF,BRS-INF
+ro-nom-indications,nom-indications,SEN-SUS,BRS-SUS
+ro-nom-indications,nom-indications,SEN-ADP,BRS-AXL
+ro-nom-indications,nom-indications,SEN-IMP,BRS-IMP
+ro-nom-indications,nom-indications,SEN-URV,BRS-FUL
+ro-nom-indications,nom-indications,SEN-URD,BRS-FUD
+ro-nom-indications,nom-indications,GIT-ABD,GIT-ACA
+ro-nom-indications,nom-indications,GIT-OCL,GIT-OBS
+ro-nom-indications,nom-indications,GIT-HGA,GIT-ABL
+ro-nom-indications,nom-indications,GIT-HGO,GIT-OBL
+ro-nom-indications,nom-indications,GIT-ESF,GIT-OEP
+ro-nom-indications,nom-indications,GIT-HRN,GIT-HIA
+ro-nom-indications,nom-indications,GIT-MIC,GIT-IBD
+ro-nom-indications,nom-indications,GIT-CRN,GIT-CRO
+ro-nom-indications,nom-indications,GIT-TEN,GIT-NET
+ro-nom-indications,nom-indications,GIT-PNA,GIT-PNA
+ro-nom-indications,nom-indications,GIT-PNC,GIT-PNC
+ro-nom-indications,nom-indications,GIT-BIL,GIT-GST
+ro-nom-indications,nom-indications,GIT-ICT,GIT-JAU
+ro-nom-indications,nom-indications,GIT-FSB,GIT-BFI
+ro-nom-indications,nom-indications,GIT-UGD,GIT-PUD
+ro-nom-indications,nom-indications,URO-CAL,URO-CAL
+ro-nom-indications,nom-indications,URO-HMT,URO-HMT
+ro-nom-indications,nom-indications,URO-INU,URO-UTI
+ro-nom-indications,nom-indications,URO-INR,URO-RNF
+ro-nom-indications,nom-indications,URO-OBI,URO-UOB
+ro-nom-indications,nom-indications,URO-OBJ,URO-LOB
+ro-nom-indications,nom-indications,URO-RET,URO-RET
+ro-nom-indications,nom-indications,URO-TRP,URO-TXP
+ro-nom-indications,nom-indications,URO-INC,URO-ADI
+ro-nom-indications,nom-indications,URO-CUS,URO-CUS
+ro-nom-indications,nom-indications,URO-CON,URO-CON
+ro-nom-indications,nom-indications,URO-FCR,URO-PHE
+ro-nom-indications,nom-indications,GIN-INF,GYN-INF
+ro-nom-indications,nom-indications,GIN-AVR,GYN-RMC
+ro-nom-indications,nom-indications,GIN-DPV,GYN-PID
+ro-nom-indications,nom-indications,GIN-MTR,GYN-BLD
+ro-nom-indications,nom-indications,GIN-MAS,GYN-MAS
+ro-nom-indications,nom-indications,GIN-DIU,GYN-IUD
+ro-nom-indications,nom-indications,GIN-CPV,GYN-CPD
+ro-nom-indications,nom-indications,LOC-ART,MSK-ART
+ro-nom-indications,nom-indications,LOC-COX,MSK-HIP
+ro-nom-indications,nom-indications,LOC-GOG,MSK-KOA
+ro-nom-indications,nom-indications,LOC-GOM,MSK-KMN
+ro-nom-indications,nom-indications,LOC-GOF,MSK-KPF
+ro-nom-indications,nom-indications,LOC-HLX,MSK-HLX
+ro-nom-indications,nom-indications,LOC-UMR,MSK-SHL
+ro-nom-indications,nom-indications,LOC-TND,MSK-CRC
+ro-nom-indications,nom-indications,LOC-NVR,MSK-CBR
+ro-nom-indications,nom-indications,LOC-NAV,MSK-AVN
+ro-nom-indications,nom-indications,LOC-OSM,MSK-OMC
+ro-nom-indications,nom-indications,LOC-OST,MSK-OMY
+ro-nom-indications,nom-indications,LOC-FSC,MSK-PLF
+ro-nom-indications,nom-indications,LOC-PRZ,MSK-PRS
+ro-nom-indications,nom-indications,LOC-CER,MSK-NKP
+ro-nom-indications,nom-indications,LOC-DRS,MSK-TBP
+ro-nom-indications,nom-indications,LOC-LOM,MSK-LBP
+ro-nom-indications,nom-indications,LOC-FRV,MSK-VFR
+ro-nom-indications,nom-indications,LOC-MED,MSK-SPC
+ro-nom-indications,nom-indications,LOC-SPD,MSK-SPD
+ro-nom-indications,nom-indications,LOC-SCL,MSK-SCO
+ro-nom-indications,nom-indications,ONC-BPL-DGN,ONC-LNG-DGN
+ro-nom-indications,nom-indications,ONC-BPL-STA,ONC-LNG-STA
+ro-nom-indications,nom-indications,ONC-BPL-EXT,ONC-LNG-EXT
+ro-nom-indications,nom-indications,ONC-BPL-MON,ONC-LNG-MON
+ro-nom-indications,nom-indications,ONC-ESF-DGN,ONC-OES-DGN
+ro-nom-indications,nom-indications,ONC-ESF-STA,ONC-OES-STA
+ro-nom-indications,nom-indications,ONC-GST-DGN,ONC-GST-DGN
+ro-nom-indications,nom-indications,ONC-GST-STA,ONC-GST-STA
+ro-nom-indications,nom-indications,ONC-CLN-DGN,ONC-CRC-DGN
+ro-nom-indications,nom-indications,ONC-CLN-STA,ONC-CRC-STA
+ro-nom-indications,nom-indications,ONC-CLN-MON,ONC-CRC-MON
+ro-nom-indications,nom-indications,ONC-PCR-DGN,ONC-PAN-DGN
+ro-nom-indications,nom-indications,ONC-PCR-STA,ONC-PAN-STA
+ro-nom-indications,nom-indications,ONC-PNE-DGN,ONC-PNE-DGN
+ro-nom-indications,nom-indications,ONC-CLG-DGN,ONC-BIL-DGN
+ro-nom-indications,nom-indications,ONC-HEP-DGN,ONC-LIV-DGN
+ro-nom-indications,nom-indications,ONC-HEP-STA,ONC-LIV-STA
+ro-nom-indications,nom-indications,ONC-HEP-MON,ONC-LIV-MET
+ro-nom-indications,nom-indications,ONC-HEP-EXT,ONC-LIV-EXT
+ro-nom-indications,nom-indications,ONC-HCI-DGN,ONC-LIN-DGN
+ro-nom-indications,nom-indications,ONC-HCI-MON,ONC-LIN-CIR
+ro-nom-indications,nom-indications,ONC-ORL-DGN,ONC-LAR-DGN
+ro-nom-indications,nom-indications,ONC-ORL-STA,ONC-HNC-STA
+ro-nom-indications,nom-indications,ONC-ORL-MON,ONC-HNC-MON
+ro-nom-indications,nom-indications,ONC-NZF-STA,ONC-NPC-STA
+ro-nom-indications,nom-indications,ONC-PRT-STA,ONC-PAR-STA
+ro-nom-indications,nom-indications,ONC-ADN-DGN,ONC-CUP-NCK
+ro-nom-indications,nom-indications,ONC-SNS-DGN,ONC-SIN-DGN
+ro-nom-indications,nom-indications,ONC-RNL-DGN,ONC-REN-DGN
+ro-nom-indications,nom-indications,ONC-RNL-STA,ONC-REN-STA
+ro-nom-indications,nom-indications,ONC-RNL-MON,ONC-REN-MON
+ro-nom-indications,nom-indications,ONC-VZC-DGN,ONC-BLA-DGN
+ro-nom-indications,nom-indications,ONC-VZC-STA,ONC-BLA-STA
+ro-nom-indications,nom-indications,ONC-PRS-STA,ONC-PRO-STA
+ro-nom-indications,nom-indications,ONC-TST-MON,ONC-TES-MON
+ro-nom-indications,nom-indications,ONC-CUT-DGN,ONC-CVX-DGN
+ro-nom-indications,nom-indications,ONC-CUT-STA,ONC-CVX-STA
+ro-nom-indications,nom-indications,ONC-CPU-DGN,ONC-END-DGN
+ro-nom-indications,nom-indications,ONC-CPU-STA,ONC-END-STA
+ro-nom-indications,nom-indications,ONC-OVR-DGN,ONC-OVA-DGN
+ro-nom-indications,nom-indications,ONC-OVR-STA,ONC-OVA-STA
+ro-nom-indications,nom-indications,ONC-OVR-MON,ONC-OVA-MON
+ro-nom-indications,nom-indications,ONC-SEN-DGN,ONC-BRS-DGN
+ro-nom-indications,nom-indications,ONC-SEN-STA,ONC-BRS-STA
+ro-nom-indications,nom-indications,ONC-SEN-EXT,ONC-BRS-EXT
+ro-nom-indications,nom-indications,ONC-SEN-MON,ONC-BRS-MON
+ro-nom-indications,nom-indications,ONC-TRD-DGN,ONC-THY-DGN
+ro-nom-indications,nom-indications,ONC-TRD-STA,ONC-THY-STA
+ro-nom-indications,nom-indications,ONC-TRD-MON,ONC-THY-MON
+ro-nom-indications,nom-indications,ONC-CRB-DGN,ONC-CNS-DGN
+ro-nom-indications,nom-indications,ONC-LCM-DGN,ONC-MSK-DGN
+ro-nom-indications,nom-indications,ONC-LCM-STA,ONC-MSK-STA
+ro-nom-indications,nom-indications,ONC-LIM-DGN,ONC-LYM-DGN
+ro-nom-indications,nom-indications,ONC-LIM-STA,ONC-LYM-STA
+ro-nom-indications,nom-indications,ONC-LIM-MON,ONC-LYM-MON
+ro-nom-indications,nom-indications,ONC-MLN-STA,ONC-MEL-STA
+ro-nom-indications,nom-indications,ONC-MLN-MON,ONC-MEL-MON
+ro-nom-indications,nom-indications,ONC-MTX-DGN,ONC-CUP-DGN
+ro-nom-indications,nom-indications,TRM-TCE,TRA-TBI
+ro-nom-indications,nom-indications,TRM-INC,TRA-UNC
+ro-nom-indications,nom-indications,TRM-CER,TRA-NKP
+ro-nom-indications,nom-indications,TRM-CND,TRA-NKD
+ro-nom-indications,nom-indications,TRM-TLD,TRA-TLD
+ro-nom-indications,nom-indications,TRM-RHD,TRA-BPD
+ro-nom-indications,nom-indications,TRM-THR,TRA-CHE
+ro-nom-indications,nom-indications,TRM-ABD,TRA-ABD
+ro-nom-indications,nom-indications,TRM-BZN,TRA-PEL
+ro-nom-indications,nom-indications,TRM-PLT,TRA-PLY
+ro-nom-indications,nom-indications,TRM-MND,TRA-MND
+ro-nom-indications,nom-indications,TRM-ORB,TRA-ORB
+ro-nom-indications,nom-indications,TRM-STC,TRA-TMP
+ro-nom-indications,nom-indications,TRM-MBR,TRA-LLM
+ro-nom-indications,nom-indications,TRM-FRS,TRA-STF
+ro-nom-indications,nom-indications,TRM-RVZ,TRA-BLR
+ro-nom-indications,nom-indications,TRM-RNL,TRA-REN
+ro-nom-indications,nom-indications,TRM-CRS,TRA-FBD
+ro-nom-indications,nom-indications,PED-APD,PED-APP
+ro-nom-indications,nom-indications,PED-DAB,PED-ABP
+ro-nom-indications,nom-indications,PED-VRS,PED-VOM
+ro-nom-indications,nom-indications,PED-INV,PED-INT
+ro-nom-indications,nom-indications,PED-CST,PED-CON
+ro-nom-indications,nom-indications,PED-MAS,PED-MAS
+ro-nom-indications,nom-indications,PED-TAB,PED-ABT
+ro-nom-indications,nom-indications,PED-ICT,PED-JAU
+ro-nom-indications,nom-indications,PED-INU,PED-UTI
+ro-nom-indications,nom-indications,PED-DIL,PED-DIL
+ro-nom-indications,nom-indications,PED-PIU,PED-WET
+ro-nom-indications,nom-indications,PED-SLD,PED-HIP
+ro-nom-indications,nom-indications,PED-OSG,PED-OSG
+ro-nom-indications,nom-indications,PED-TLM,PED-GRW
+ro-nom-indications,nom-indications,PED-TRM,PED-LMT
+ro-nom-indications,nom-indications,PED-MLT,PED-NAI
+ro-nom-indications,nom-indications,PED-TCE,PED-TBI
+ro-nom-indications,nom-indications,PED-NAZ,PED-NAS
+ro-nom-indications,nom-indications,PED-HID,PED-HYD
+ro-nom-indications,nom-indications,PED-CEF,PED-HDA
+ro-nom-indications,nom-indications,PED-EPI,PED-EPI
+ro-nom-indications,nom-indications,PED-CVF,PED-FEB
+ro-nom-indications,nom-indications,PED-BCG,PED-CNG
+ro-nom-indications,nom-indications,PED-CRN,PED-SKL
+ro-nom-indications,nom-indications,PED-RMC,PED-DEV
+ro-nom-indications,nom-indications,PED-SRD,PED-DEA
+ro-nom-indications,nom-indications,PED-SNZ,PED-SIN
+ro-nom-indications,nom-indications,PED-RNF,PED-RHI
+ro-nom-indications,nom-indications,PED-TUS,PED-COU
+ro-nom-indications,nom-indications,PED-CRS,PED-FBD
+ro-nom-indications,nom-indications,ALT-PRE,OTH-PRE
+ro-nom-indications,nom-indications,ALT-ATI,OTH-ICU
+ro-nom-indications,nom-indications,ALT-TRP,OTH-TXP
+ro-nom-indications,nom-indications,ALT-TRM,OTH-BMT
+ro-nom-indications,nom-indications,ALT-IMN,OTH-IMM
+ro-nom-indications,nom-indications,ALT-SIS,OTH-SYS
+ro-nom-indications,nom-indications,ALT-CTL,OTH-OCC
+ro-nom-indications,nom-indications,ALT-FBR,OTH-FUO
