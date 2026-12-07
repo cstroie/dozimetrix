@@ -178,6 +178,34 @@ def estimate(s: Study, events: list[Event], region: str | None, table: KTable) -
             "reason": None if not missing else "some series have no coefficient (phantom)"}
 
 
+def update_effective(session: Session, study_ids: list[int] | None = None,
+                     table: KTable | None = None) -> dict:
+    """Store ``Study.effective_dose_msv`` (for the per-patient window rules) on CT and hybrid
+    studies with a CT DLP. Run after the exam code or the coefficients change. A study whose
+    series are only partly covered (a phantom without a coefficient) stores the covered part."""
+    from collections import defaultdict
+
+    table = table if table is not None else load(session)
+    q = select(Study).where(Study.modality.in_(("CT", "PT")), Study.total_dlp.is_not(None))
+    if study_ids is not None:
+        q = q.where(Study.id.in_(list(study_ids)))
+    stats = {"studies": 0, "with_estimate": 0}
+    ids = list(session.scalars(q.with_only_columns(Study.id)))
+    for i in range(0, len(ids), 500):
+        chunk = list(session.scalars(select(Study).where(Study.id.in_(ids[i:i + 500]))))
+        events = defaultdict(list)
+        for e in session.scalars(select(Event).where(Event.study_id.in_([s.id for s in chunk]))):
+            events[e.study_id].append(e)
+        regions = study_regions(session, [s.id for s in chunk])
+        for s in chunk:
+            msv = estimate(s, events[s.id], regions.get(s.id), table)["msv"] if table else None
+            s.effective_dose_msv = round(msv, 3) if msv is not None else None
+            stats["studies"] += 1
+            stats["with_estimate"] += msv is not None
+        session.flush()
+    return stats
+
+
 def for_study(session: Session, study_id: int, table: KTable | None = None) -> dict | None:
     s = session.get(Study, study_id)
     if s is None or s.modality not in ("CT", "PT"):

@@ -78,6 +78,8 @@ METRICS: dict[str, Metric] = {
     "thickness": Metric("event", Event.compression_thickness_mm, "mm",
                         "Compressed breast thickness"),
     "force": Metric("event", Event.compression_force_n, "N", "Compression force"),
+    "effective_dose": Metric("study", Study.effective_dose_msv, "mSv",
+                             "Effective dose (CT, DLP × k estimate)"),
     "activity": Metric("study", Study.admin_activity_mbq, "MBq", "Administered activity"),
     "activity_kg": Metric("study", Study.admin_activity_mbq / Study.weight_kg, "MBq/kg",
                           "Administered activity per kg"),

@@ -11,10 +11,10 @@ import { alertRules, updateAlertRule, createAlertRule, deleteAlertRule, alertRul
 import { shownUnit } from '../core/format.js';
 
 const page = document.getElementById('page');
-const KIND = { threshold: 'Threshold', drl_ratio: '× national DRL', cumulative: 'Cumulative / patient', count: 'Studies / patient', pregnant: 'Pregnant patient', protocol_band: 'Protocol band ≠ patient', device_silent: 'Silent device', device_drift: 'Device dose drift', device_di: 'Room deviation index', protocol_drift: 'CT protocol drift', qa_due: 'QA / calibration due', drl_sustained: 'Room above DRL, 2 quarters' };
+const KIND = { threshold: 'Threshold', drl_ratio: '× national DRL', cumulative: 'Cumulative / patient', count: 'Studies / patient', repeat_exam: 'Same exam / patient', pregnant: 'Pregnant patient', protocol_band: 'Protocol band ≠ patient', device_silent: 'Silent device', device_drift: 'Device dose drift', device_di: 'Room deviation index', protocol_drift: 'CT protocol drift', qa_due: 'QA / calibration due', drl_sustained: 'Room above DRL, 2 quarters' };
 
 // The kinds a rule can be added for here (device rules are seeded: they need extra settings)
-const NEW_KINDS = ['threshold', 'cumulative', 'count', 'drl_ratio', 'pregnant'];
+const NEW_KINDS = ['threshold', 'cumulative', 'count', 'repeat_exam', 'drl_ratio', 'pregnant'];
 const field = (label, input, hint) => h('label', { class: 'field' }, label, input, hint ? h('span', { class: 'muted small' }, hint) : null);
 
 async function addRule() {
@@ -48,10 +48,10 @@ async function addRule() {
     metric.replaceChildren(...list.map((m) => h('option', { value: m.key, selected: m.key === keep }, `${m.label}${m.level === 'event' ? ' (highest value in the study)' : ''}`)));
     const m = metrics.find((x) => x.key === metric.value);
     const su = shownUnit(m?.unit);
-    unitTag.textContent = k === 'threshold' || k === 'cumulative' ? (m?.unit && su.unit) || '' : k === 'count' ? 'studies' : k === 'drl_ratio' ? '× national DRL' : '';
+    unitTag.textContent = k === 'threshold' || k === 'cumulative' ? (m?.unit && su.unit) || '' : k === 'count' || k === 'repeat_exam' ? 'studies' : k === 'drl_ratio' ? '× national DRL' : '';
     rows.metric.hidden = !(k === 'threshold' || k === 'cumulative');
     rows.threshold.hidden = k === 'pregnant';
-    rows.window.hidden = !(k === 'cumulative' || k === 'count');
+    rows.window.hidden = !(k === 'cumulative' || k === 'count' || k === 'repeat_exam');
   };
   kind.addEventListener('change', sync);
   metric.addEventListener('change', sync);
@@ -63,7 +63,7 @@ async function addRule() {
       note: note.value || null, max_age_days: ageYears.value === '' ? null : Math.round(Number(ageYears.value) * 365.25) };
     if (k === 'threshold' || k === 'cumulative') body.metric = metric.value;
     if (k !== 'pregnant') body.threshold = Number(threshold.value) / ((k === 'threshold' || k === 'cumulative') ? shownUnit(m?.unit).f : 1);
-    if (k === 'cumulative' || k === 'count') body.window_days = Number(windowDays.value);
+    if (k === 'cumulative' || k === 'count' || k === 'repeat_exam') body.window_days = Number(windowDays.value);
     try {
       const r = await createAlertRule(body);
       dlg.close();
@@ -174,7 +174,7 @@ async function render() {
     body.append(h('tr', {},
       h('td', {}, enabled), h('td', { title: r.note || '' }, h('div', {}, r.name), h('div', { class: 'muted small' }, r.note || '')),
       h('td', {}, KIND[r.kind] || r.kind), h('td', {}, scope || 'all'),
-      h('td', {}, (r.kind === 'pregnant' || r.kind === 'protocol_band') ? h('span', { class: 'muted' }, '—') : [threshold, ' ', h('span', { class: 'muted small' }, (r.unit && su.unit) || (r.kind === 'drl_ratio' ? '× DRL' : r.kind === 'count' ? 'studies' : r.kind === 'device_drift' ? '× usual' : r.kind === 'protocol_drift' ? '(0.25 = 25 %)' : r.kind === 'drl_sustained' ? '× DRL' : ''))]),
+      h('td', {}, (r.kind === 'pregnant' || r.kind === 'protocol_band') ? h('span', { class: 'muted' }, '—') : [threshold, ' ', h('span', { class: 'muted small' }, (r.unit && su.unit) || (r.kind === 'drl_ratio' ? '× DRL' : r.kind === 'count' || r.kind === 'repeat_exam' ? 'studies' : r.kind === 'device_drift' ? '× usual' : r.kind === 'protocol_drift' ? '(0.25 = 25 %)' : r.kind === 'drl_sustained' ? '× DRL' : ''))]),
       h('td', {}, severity), h('td', {}, notifyBox), h('td', {}, save, r.custom ? [' ', h('button', { class: 'btn xs ghost danger', type: 'button', onclick: async () => {
         if (!(await confirmDialog(`Delete “${r.name}” and the alerts it raised? This cannot be undone. To keep the history, switch the rule off instead.`, { title: 'Delete rule', label: 'Delete', danger: true }))) return;
         try { const d = await deleteAlertRule(r.id); toast(`Deleted ${d.deleted} (${d.alerts_removed} alerts)`); render(); } catch (e) { toast(e.message); }

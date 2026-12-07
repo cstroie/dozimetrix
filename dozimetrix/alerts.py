@@ -42,11 +42,13 @@ from .qa import Factors
 from .stats import DAP_METRICS, METRICS, median
 
 PREFETCH_MIN = 5  # studies in a chunk from which the window rules prefetch
+WINDOW_KINDS = ("cumulative", "count", "repeat_exam")  # per patient, over window_days
+COPY_GAP = dt.timedelta(minutes=2)  # as quality.possible_duplicate: a copy, not a repeat
 STUDY_METRICS = {k: m.column for k, m in METRICS.items() if m.level == "study"}
 # per-series / per-exposure metrics: a threshold rule takes the study's highest value
 EVENT_VALUE = {"ssde": lambda e: e.ssde if e.ssde is not None else e.ssde_calc}
 UNITS = {"Gy": "Gy", "Gy.cm2": "Gy·cm²", "mGy": "mGy", "mGy.cm": "mGy·cm", "mGy.cm2": "mGy·cm²",
-         "s": "s", "MBq": "MBq"}
+         "s": "s", "MBq": "MBq", "mSv": "mSv"}
 # stored in Gy / Gy·cm² (DICOM); written in mGy / mGy·cm², as the web pages show them
 SHOWN = {"Gy": (1000.0, "mGy"), "Gy.cm2": (1000.0, "mGy.cm2")}
 BATCH = 1000
@@ -124,6 +126,7 @@ class Evaluator:
         # per-chunk prefetch for the per-patient window rules (see prefetch)
         self._studies: dict[int, dict[int, list]] = {}  # rule id -> patient -> study rows
         self._alerts: dict[int, dict[int, list]] = {}  # rule id -> patient -> (study id, when)
+        self._exams: dict[int, dict[int, list]] = {}  # repeat_exam: rule -> patient -> rows
 
     def _drl_ratio(self, s: Study, events: list[Event], national: dict) -> tuple | None:
         """The highest (value, reference, unit, code) ratio of the study's exams."""
@@ -198,10 +201,11 @@ class Evaluator:
         of studies (the per-study queries are used then)."""
         self._studies.clear()
         self._alerts.clear()
+        self._exams.clear()
         if len(studies) < PREFETCH_MIN:
             return
         for rule in self.rules:
-            if rule.kind not in ("cumulative", "count"):
+            if rule.kind not in WINDOW_KINDS:
                 continue
             todo = [s for s in studies if s.patient_id and s.study_datetime
                     and _applies(rule, s)]
@@ -227,6 +231,8 @@ class Evaluator:
                            Alert.study_datetime > lo, Alert.study_datetime < hi)):
                 raised[pid].append((sid, when))
             self._studies[rule.id], self._alerts[rule.id] = rows, raised
+            if rule.kind == "repeat_exam":
+                self._exams[rule.id] = self._exam_rows(pats, lo, hi, rule)
 
     def note_alert(self, rule_id: int, s: Study, when: dt.datetime | None) -> None:
         """An alert raised during the chunk counts for the studies evaluated after it."""
@@ -252,6 +258,48 @@ class Evaluator:
             q = q.where(hybrid.modality_in(_modalities(rule)))
         n, total = self.session.execute(q).one()
         return float(total or 0), int(n or 0)
+
+    def _exam_rows(self, pats: set[int], lo: dt.datetime, hi: dt.datetime,
+                   rule: AlertRule) -> dict[int, list]:
+        """Patient -> (when, study id, device, exam codes) of the rule's modalities."""
+        from .quality import _national_codes
+
+        q = select(Study.patient_id, Study.id, Study.study_datetime, Study.device_id,
+                   Study.modality, Study.total_dlp) \
+            .where(Study.patient_id.in_(pats), Study.study_datetime > lo,
+                   Study.study_datetime <= hi)
+        mods = _modalities(rule)
+        found = [r for r in self.session.execute(q)
+                 if mods is None or hybrid.matches(r[4], r[5], mods)]
+        codes: dict[int, dict] = {}
+        ids = [r[1] for r in found]
+        for i in range(0, len(ids), BATCH):
+            codes.update(_national_codes(self.session, ids[i:i + BATCH]))
+        out: dict[int, list] = {p: [] for p in pats}
+        for pid, sid, when, dev, _mod, _dlp in found:
+            out[pid].append((when, sid, dev, set(codes.get(sid, {}).values())))
+        return out
+
+    def _repeat(self, rule: AlertRule, s: Study, codes: set[str]) -> tuple[int, str] | None:
+        """(studies, code): the most often repeated of the study's exam codes over the window,
+        this study included; a copy of a study (same device within 2 minutes) is left out."""
+        if not codes:
+            return None
+        lo = s.study_datetime - dt.timedelta(days=rule.window_days or 0)
+        rows = self._exams.get(rule.id, {}).get(s.patient_id)
+        if rows is None:
+            rows = self._exam_rows({s.patient_id}, lo, s.study_datetime, rule)[s.patient_id]
+        n: Counter = Counter()
+        for when, sid, dev, other in rows:
+            if sid == s.id or not lo < when <= s.study_datetime:
+                continue
+            if dev == s.device_id and abs(when - s.study_datetime) < COPY_GAP:
+                continue
+            n.update(codes & other)
+        if not n:
+            return None
+        code, k = max(sorted(n.items()), key=lambda x: x[1])
+        return k + 1, code
 
     def _raised_in_window(self, rule: AlertRule, s: Study) -> bool:
         """Per-patient rules alert once per window: not again for every further study of
@@ -301,6 +349,12 @@ class Evaluator:
                     hit = (float(s.gestation_weeks or 0), None, None,
                            f"Pregnant patient{weeks}: {s.modality}"
                            + (f" — {est['text']}" if est["text"] else ""))
+            elif (rule.kind == "repeat_exam" and s.patient_id and s.study_datetime
+                  and not self._raised_in_window(rule, s)):
+                r = self._repeat(rule, s, set(national.values()))
+                if r and r[0] >= rule.threshold:
+                    hit = (float(r[0]), rule.threshold, None,
+                           f"{r[1]}: {r[0]} studies in {rule.window_days} days")
             elif (rule.kind in ("cumulative", "count") and s.patient_id and s.study_datetime
                   and not self._raised_in_window(rule, s)):
                 total, n = self._window(rule, s)
@@ -438,7 +492,7 @@ def _value_limit(a: Alert, r: AlertRule) -> tuple[str, str]:
         return _fmt(v, a.unit), f"DRL {_fmt(ref, a.unit)} ({v / ref:.1f}×)"
     if r.kind == "cumulative":
         return f"Σ {_fmt(v, a.unit)}", f"≥ {_fmt(r.threshold, a.unit)} / {r.window_days} d"
-    if r.kind == "count":
+    if r.kind in ("count", "repeat_exam"):
         return f"{v:.0f} studies", f"≥ {r.threshold:.0f} / {r.window_days} d"
     if r.kind == "device_silent":
         return f"{v:.1f} days", f"≥ {r.threshold:g} d"
@@ -501,6 +555,7 @@ def listing(session: Session, status: str | None = "open", limit: int = 50,
     q = q.order_by(Alert.study_datetime.desc(), Alert.id.desc()).offset(offset).limit(limit)
     names = names or device_names(session)
     kinds = {"threshold": None, "drl_ratio": "> DRL", "cumulative": "CUMUL.", "count": "REPEAT",
+             "repeat_exam": "SAME EXAM",
              "pregnant": "PREGNANT", "device_silent": "SILENT", "device_drift": "DRIFT",
              "drl_sustained": "> DRL ×2Q", "protocol_band": "BAND", "device_di": "DI",
              "protocol_drift": "PROTOCOL", "qa_due": "QA"}
@@ -508,7 +563,8 @@ def listing(session: Session, status: str | None = "open", limit: int = 50,
     for a, r, s in session.execute(q):
         kind = kinds.get(r.kind) or {"kar_total": "KA,R", "dap_total": "DAP",
                                      "fluoro_time": "FLUORO", "ctdivol_max": "CTDI",
-                                     "dlp_total": "DLP", "psd": "PSD", "ssde": "SSDE"}.get(
+                                     "dlp_total": "DLP", "psd": "PSD", "ssde": "SSDE",
+                                     "effective_dose": "E"}.get(
             r.metric or "", "DOSE")
         acc = None if s.accession_is_hashed else s.accession
         value, limit = _value_limit(a, r)
@@ -538,7 +594,7 @@ def window_studies(session: Session, alert_id: int,
     if a is None:
         return None
     r, s = session.get(AlertRule, a.rule_id), session.get(Study, a.study_id)
-    if r.kind not in ("cumulative", "count") or not s.patient_id or not s.study_datetime:
+    if r.kind not in WINDOW_KINDS or not s.patient_id or not s.study_datetime:
         return []
     names = names or device_names(session)
     lo = s.study_datetime - dt.timedelta(days=r.window_days or 0)
@@ -546,13 +602,20 @@ def window_studies(session: Session, alert_id: int,
                             Study.study_datetime <= s.study_datetime)
     if r.modality:
         q = q.where(hybrid.modality_in(_modalities(r)))
+    found = list(session.scalars(q.order_by(Study.study_datetime, Study.id)))
+    if r.kind == "repeat_exam":  # only the studies that share an exam code with this one
+        from .quality import _national_codes
+
+        codes = _national_codes(session, [x.id for x in found])
+        mine = set(codes.get(s.id, {}).values())
+        found = [x for x in found if mine & set(codes.get(x.id, {}).values())]
     return [{"id": x.id, "current": x.id == s.id,
              "accession": None if x.accession_is_hashed else x.accession,
              "time": x.study_datetime.isoformat(timespec="minutes"), "modality": x.modality,
              "description": x.study_description, "device": names.get(x.device_id),
              "dap": x.total_dap, "dlp": x.total_dlp, "ctdivol_max": x.ctdivol_max,
-             "kar": x.total_rp_dose}
-            for x in session.scalars(q.order_by(Study.study_datetime, Study.id))]
+             "kar": x.total_rp_dose, "effective_dose": x.effective_dose_msv}
+            for x in found]
 
 
 # ------------------------------------------------------------------ device rules

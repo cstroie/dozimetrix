@@ -72,10 +72,10 @@ def old_db(tmp_path):
         s.flush()
         s.add(CodeMapping(code_id=head.id, match_field="study_description", match_value="craniu",
                           modality="CT", status=ClassificationStatus.confirmed))
-        st = Study(study_uid="1.2.3", modality="CT", source_kind="test")
-        s.add(st)
-        s.flush()
-        s.add(StudyIndication(study_id=st.id, code_id=tbi.id, status="confirmed"))
+        # a core insert: the ORM would write columns that later migrations add
+        st_id = s.execute(Study.__table__.insert().values(
+            study_uid="1.2.3", modality="CT", source_kind="test")).inserted_primary_key[0]
+        s.add(StudyIndication(study_id=st_id, code_id=tbi.id, status="confirmed"))
         up = SurveyUpload(institution="SP1", period="2026-01", sha256="0" * 64, status="active")
         s.add(up)
         s.flush()

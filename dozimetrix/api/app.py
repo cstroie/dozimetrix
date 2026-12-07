@@ -354,7 +354,7 @@ class NotifyTestIn(BaseModel):
     channel: str
 
 
-RULE_KINDS = ("threshold", "cumulative", "count", "drl_ratio", "pregnant")
+RULE_KINDS = ("threshold", "cumulative", "count", "repeat_exam", "drl_ratio", "pregnant")
 
 
 class DecisionIn(BaseModel):

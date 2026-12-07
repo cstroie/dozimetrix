@@ -8,6 +8,7 @@ from fastapi import Depends, HTTPException, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ...alerts import WINDOW_KINDS
 from ...db.models import User
 from ..app import RULE_KINDS, NotifyIn, NotifyTestIn, RuleIn, RulePatch, _audit  # imported when create_app() runs
 
@@ -190,7 +191,7 @@ def register(app, h) -> dict:
             if body.threshold is None or body.threshold <= 0:
                 raise HTTPException(400, "the threshold must be greater than zero")
             threshold = body.threshold
-        if body.kind in ("cumulative", "count"):
+        if body.kind in WINDOW_KINDS:
             if body.window_days is None or body.window_days < 1:
                 raise HTTPException(400, "a window of at least 1 day is required")
         elif body.window_days is not None:
@@ -255,10 +256,10 @@ def register(app, h) -> dict:
             if patch.get(k) is not None and not 1 <= patch[k] <= 3650:
                 raise HTTPException(400, f"{k} is 1 to 3650 days")
         if "window_days" in patch and patch["window_days"] is not None \
-                and r.kind not in ("cumulative", "count"):
+                and r.kind not in WINDOW_KINDS:
             raise HTTPException(400, f"a {r.kind} rule has no window")
         if "window_days" in patch and patch["window_days"] is None \
-                and r.kind in ("cumulative", "count"):
+                and r.kind in WINDOW_KINDS:
             raise HTTPException(400, "a window of at least 1 day is required")
         changes = {k: {"from": getattr(r, k), "to": v} for k, v in patch.items()
                    if getattr(r, k) != v}

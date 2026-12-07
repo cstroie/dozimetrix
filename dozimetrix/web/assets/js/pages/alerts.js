@@ -60,7 +60,7 @@ async function toggleStudies(tr, a) {
   try {
     const list = (await alertStudies(a.id)).sort((x, y) => (x.time < y.time) - (x.time > y.time));  // most recent first
     const dose = (x) => [x.dlp != null ? `DLP ${num(x.dlp, 0)} mGy·cm` : null, x.ctdivol_max != null ? `CTDIvol ${num(x.ctdivol_max, 1)} mGy` : null,
-      x.dap != null ? `DAP ${dap(x.dap)} ${dapUnit()}` : null, x.kar != null ? `Ka,r ${mgy(x.kar * 1000)} mGy` : null].filter(Boolean).join(' · ');
+      x.dap != null ? `DAP ${dap(x.dap)} ${dapUnit()}` : null, x.kar != null ? `Ka,r ${mgy(x.kar * 1000)} mGy` : null, x.effective_dose != null ? `E ≈ ${num(x.effective_dose, 1)} mSv` : null].filter(Boolean).join(' · ');
     cell.replaceChildren(h('div', { class: 'panel-scroll' }, h('table', { class: 'grid' }, h('tbody', {}, list.map((x) => h('tr', { class: x.current ? 'hot' : '' },
       h('td', { class: 'mono small' }, x.time.replace('T', ' ')), h('td', { class: 'mono' }, x.modality || ''),
       h('td', {}, h('a', { href: studyHref({ id: x.id }) }, x.description || x.modality), h('span', { class: 'muted small' }, x.device ? ` · ${x.device}` : '')),
@@ -105,7 +105,7 @@ function draw(sum, rows) {
     h('td', { class: 'mono small' }, (a.time || '').replace('T', ' ')),
     h('td', {}, h('span', { class: `tag ${a.level}` }, a.kind)),
     h('td', {}, h('a', { href: studyHref({ id: a.study_id }) }, a.title), h('div', { class: 'muted small' }, a.rule_name),
-      a.kind === 'REPEAT' || a.kind === 'CUMUL.' ? h('button', { class: 'btn ghost xs', type: 'button', onclick: (e) => toggleStudies(e.target.closest('tr'), a) }, 'All exposures ▾') : null,
+      a.kind === 'REPEAT' || a.kind === 'CUMUL.' || a.kind === 'SAME EXAM' ? h('button', { class: 'btn ghost xs', type: 'button', onclick: (e) => toggleStudies(e.target.closest('tr'), a) }, 'All exposures ▾') : null,
       a.status === 'open' ? h('button', { class: 'btn ghost xs', type: 'button', title: 'Open an incident record for this alert (admin)', onclick: () => investigate(a) }, 'Investigate') : null),
     h('td', { class: 'mono' }, a.modality || ''),
     h('td', { class: 'r' }, h('span', { class: 'mono' }, a.value), h('div', { class: 'muted small' }, a.limit)),

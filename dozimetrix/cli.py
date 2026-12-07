@@ -407,6 +407,10 @@ def _cmd_ct_kfactor(args: argparse.Namespace) -> int:
                 age = "adult" if c.age_to_years is None else f"to {c.age_to_years:g} y"
                 print(f"{c.region} ({age}, {c.phantom_cm} cm): {c.k:g} mSv/(mGy·cm)  [{c.source}]")
             return 0
+        if args.action == "recompute":
+            print(ctdose.update_effective(session))
+            session.commit()
+            return 0
         rows = []
         if args.action == "set":
             if not args.file:
@@ -432,8 +436,11 @@ def _cmd_ct_kfactor(args: argparse.Namespace) -> int:
             return 2
         session.add(AuditLog(username=f"cli:{getpass.getuser()}", action="config",
                              target=f"ct-kfactor:{args.action}", detail={"rows": n}))
+        stored = ctdose.update_effective(session)  # the stored estimates follow the table
         session.commit()
         print(f"{n} coefficients" if n else "coefficients removed")
+        print(f"effective dose stored on {stored['with_estimate']} of {stored['studies']} studies"
+              " (run 'dozimetrix alerts evaluate' to apply the effective dose rules to history)")
     return 0
 
 
@@ -1680,7 +1687,8 @@ def build_parser() -> argparse.ArgumentParser:
     ed.set_defaults(func=_cmd_effective_dose)
 
     kf = sub.add_parser("ct-kfactor", help="DLP to effective dose coefficients of CT (none ship)")
-    kf.add_argument("action", choices=["set", "show", "clear"])
+    kf.add_argument("action", choices=["set", "show", "clear", "recompute"],
+                    help="recompute: store every CT study's effective dose again")
     kf.add_argument("--file", help="CSV: region,age_to_years (empty = adult),phantom_cm,k,source")
     kf.add_argument("--url")
     kf.set_defaults(func=_cmd_ct_kfactor)

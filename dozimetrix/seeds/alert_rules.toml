@@ -5,6 +5,7 @@
 # kind = drl_ratio  : exam dose >= threshold x national DRL (exam and age group)
 # kind = cumulative : patient's sum of metric over window_days >= threshold
 # kind = count      : patient's number of studies (modality) over window_days >= threshold
+# kind = repeat_exam : patient's studies with the same national exam code over window_days >= threshold
 # kind = protocol_band : a series' protocol name states an age or weight band the patient is not in
 # kind = pregnant   : the study is marked as pregnant
 # kind = device_silent : a busy device sends no study for threshold days
@@ -182,6 +183,91 @@ window_days = 2
 severity = "warn"
 notify = false
 note = "A repeat scan soon after the first: check the justification (technical failure, change of indication). Same-visit split accessions show up too (about 1 in 5 here). 2025–2026: 95."
+
+[[rule]]
+key = "ct-same-exam-7d"
+name = "Same CT exam repeated within 7 days"
+kind = "repeat_exam"
+modality = "CT"
+threshold = 2.0
+window_days = 7
+severity = "warn"
+notify = false
+note = "The same national exam code (the same body region) scanned again within a week: check the justification (technical failure, a new clinical question, a missed request for a combined scan). Sharper than ct-repeat-48h, which counts any second CT. A copy of a study (same scanner within 2 minutes) does not count. 2025–2026: 177 patients."
+
+[[rule]]
+key = "rx-same-exam-3x-1d"
+name = "Same radiography exam 3 times in one day"
+kind = "repeat_exam"
+modality = "DX,CR"
+threshold = 3.0
+window_days = 1
+severity = "warn"
+notify = false
+note = "Three separate studies of the same exam (the same projection's national code) within 24 hours: retakes sent as new studies, or control images that may not all be needed. Twice in a day is common here (fracture reduction, control after a tube or drain: 717 patients in 2025–2026), so the rule starts at three. Within-study retakes are in the repeat analysis report. 2025–2026: 155 patients."
+
+[[rule]]
+key = "ct-effective-50msv-12m"
+name = "CT: cumulative effective dose ≥ 50 mSv in 12 months"
+kind = "cumulative"
+modality = "CT"
+metric = "effective_dose"
+threshold = 50.0
+unit = "mSv"
+window_days = 365
+severity = "warn"
+notify = false
+note = "Adds CT of different regions on a common scale (DLP × k, the coefficients entered with dozimetrix ct-kfactor): a population estimate, not the patient's dose. Studies without a coefficient (an extremity, no exam code, a phantom with no k) add nothing, so the sum is a lower bound (about 2 in 3 CT studies have an estimate). All ages. 2025–2026: 5 patients."
+
+[[rule]]
+key = "ct-effective-100msv-5y"
+name = "CT: cumulative effective dose ≥ 100 mSv in 5 years"
+kind = "cumulative"
+modality = "CT"
+metric = "effective_dose"
+threshold = 100.0
+unit = "mSv"
+window_days = 1826
+severity = "warn"
+notify = false
+note = "The 100 mSv cumulative effective dose from recurrent CT studied by Rehani et al. (Eur Radiol 2020; IAEA/WHO joint position on recurrent imaging, 2021). Same estimate and caveats as ct-effective-50msv-12m. All ages. 2025–2026: 1 patient."
+
+[[rule]]
+key = "paed-studies-any-12m"
+name = "Child with ≥ 20 imaging studies (any modality) in 12 months"
+kind = "count"
+threshold = 20.0
+window_days = 365
+max_age_days = 6574
+severity = "warn"
+notify = false
+note = "All modalities together (CT, radiography, fluoroscopy, nuclear medicine): a child below the per-modality rules in each (4 CT and 16 radiographs) but imaged heavily overall. No effective dose is added across modalities: radiography and fluoroscopy have no DAP-to-effective-dose coefficients here. 2025–2026: 62 children."
+
+[[rule]]
+key = "ct-count-paed-5y"
+name = "Child with ≥ 8 CT studies in 5 years"
+kind = "count"
+modality = "CT"
+threshold = 8.0
+window_days = 1826
+max_age_days = 6574
+severity = "warn"
+notify = false
+note = "A slow series of scans that the 12-month rules miss (two or three CT a year, every year). 2025–2026: 21 children."
+
+[[rule]]
+key = "ct-dlp-cumulative-paed-5y"
+name = "Child: cumulative CT DLP ≥ 10,000 mGy·cm in 5 years"
+kind = "cumulative"
+modality = "CT"
+metric = "dlp_total"
+threshold = 10000.0
+unit = "mGy.cm"
+window_days = 1826
+max_age_days = 6574
+severity = "warn"
+notify = false
+note = "The 5-year counterpart of ct-dlp-cumulative-paed-12m, by dose. DLP of different regions and phantoms is added as it is (see the effective dose rules for a common scale). 2025–2026: 16 children."
 
 [[rule]]
 key = "fluoro-psd-cumulative-90d"

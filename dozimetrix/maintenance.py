@@ -346,6 +346,11 @@ def run_periodic(maker, days: int = 90, full: bool = False, progress=None) -> di
     def bands(session):
         return dict(rxgroup.update(session, ids, progress=say))
 
+    def effective(session):
+        from . import ctdose
+
+        return ctdose.update_effective(session, ids)
+
     def indic(session):
         return dict(indications.update(session, ids))
 
@@ -369,8 +374,11 @@ def run_periodic(maker, days: int = 90, full: bool = False, progress=None) -> di
     task("reclassify", reclassify)
     if result["tasks"]["reclassify"]["ok"]:
         task("bands", bands)
+        task("effective-dose", effective)  # a new exam code is a new region
     else:
-        result["tasks"]["bands"] = {"ok": False, "detail": "skipped: reclassify failed", "seconds": 0}
+        for name in ("bands", "effective-dose"):
+            result["tasks"][name] = {"ok": False, "detail": "skipped: reclassify failed",
+                                     "seconds": 0}
     task("indications", indic)
     task("retry-derive", retry)
     task("device-duplicates", device_duplicates)

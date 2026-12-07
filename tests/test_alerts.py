@@ -664,3 +664,92 @@ def test_device_history_steps(session, monkeypatch, days, hours, steps, full):
     assert len(calls) == steps and calls[-1][0] == start + dt.timedelta(days=days, hours=hours)
     assert [i for i, (_t, k) in enumerate(calls) if k == alerts.DEVICE_KINDS] == full
     assert lines[-1].startswith("devices as of")
+
+
+def _ct(session, dev, pat, uid, when, desc, dlp, age_days=4000):
+    s = _study(session, dev, pat, uid, when, modality="CT", study_description=desc,
+               total_dlp=dlp, age_days=age_days)
+    s.events = [Event(protocol="Spiral", dlp=dlp, ctdivol=dlp / 15, ct_phantom_cm=16)]
+    session.flush()
+    return s
+
+
+HEAD, CHEST = "Head^CAP_SPIRAL_NATIV (Child)", "Torace^TORACE_SPIRAL (Child)"
+
+
+@pytest.mark.parametrize("prefetch", [10**9, 2])
+def test_same_exam_repeated(session, world, monkeypatch, prefetch):
+    """repeat_exam counts only the studies with the same exam code, leaves a copy of a study
+    out, and alerts once per window; the prefetched path agrees with the per-study one."""
+    monkeypatch.setattr(alerts, "PREFETCH_MIN", prefetch)
+    dev, kid = world
+    old = _ct(session, dev, kid, "se.1", NOW - dt.timedelta(days=10), HEAD, 300.0)
+    prev = _ct(session, dev, kid, "se.2", NOW - dt.timedelta(days=3), HEAD, 300.0)
+    chest = _ct(session, dev, kid, "se.3", NOW - dt.timedelta(days=1), CHEST, 200.0)
+    now = _ct(session, dev, kid, "se.4", NOW, HEAD, 300.0)
+    copy = _ct(session, dev, kid, "se.5", NOW + dt.timedelta(minutes=1), HEAD, 300.0)
+    classify.run(session)
+    alerts.evaluate(session, [old.id, prev.id, chest.id, now.id, copy.id])
+    for s in (old, prev, chest, copy):
+        assert "ct-same-exam-7d" not in _alerts(session, s)
+    a = _alerts(session, now)["ct-same-exam-7d"]
+    assert a.value == 2 and a.message.startswith("CT-CAP: 2 studies")
+    # the window lists the same exam only: not the chest CT, not the head CT 10 days before
+    assert [r["id"] for r in alerts.window_studies(session, a.id)] == [prev.id, now.id]
+    assert {x["rule"]: x["kind"] for x in alerts.listing(session)}["ct-same-exam-7d"] \
+        == "SAME EXAM"
+
+
+def test_a_copy_alone_is_no_repeat(session, world):
+    dev, kid = world
+    one = _ct(session, dev, kid, "cp.1", NOW, HEAD, 300.0)
+    two = _ct(session, dev, kid, "cp.2", NOW + dt.timedelta(seconds=40), HEAD, 300.0)
+    other = Device(display_name="CT B", identity_key="al-2", is_local=True)
+    session.add(other)
+    session.flush()
+    three = _ct(session, other, kid, "cp.3", NOW + dt.timedelta(seconds=50), HEAD, 300.0)
+    classify.run(session)
+    alerts.evaluate(session, [one.id, two.id])
+    assert "ct-same-exam-7d" not in _alerts(session, two)
+    alerts.evaluate(session, [three.id])  # another scanner: a real second scan
+    assert "ct-same-exam-7d" in _alerts(session, three)
+
+
+def test_cumulative_effective_dose(session, world):
+    from dozimetrix import ctdose
+
+    dev, kid = world
+    ctdose.set_rows(session, [("head", None, 16, 0.01, "test"), ("chest", None, 16, 0.02, "t")])
+    a = _ct(session, dev, kid, "ed.1", NOW - dt.timedelta(days=300), HEAD, 2000.0)  # 20 mSv
+    b = _ct(session, dev, kid, "ed.2", NOW - dt.timedelta(days=100), CHEST, 1000.0)  # 20 mSv
+    c = _ct(session, dev, kid, "ed.3", NOW, CHEST, 600.0)  # 12 mSv
+    classify.run(session)
+    assert ctdose.update_effective(session) == {"studies": 3, "with_estimate": 3}
+    assert c.effective_dose_msv == pytest.approx(12.0)
+    alerts.evaluate(session, [a.id, b.id, c.id])
+    got = _alerts(session, c)["ct-effective-50msv-12m"]
+    assert got.value == pytest.approx(52.0) and got.unit == "mSv" and "52 mSv" in got.message
+    assert "ct-effective-50msv-12m" not in _alerts(session, b)
+    # the coefficients removed: the stored estimates go too
+    ctdose.set_rows(session, [])
+    ctdose.update_effective(session)
+    assert c.effective_dose_msv is None
+
+
+def test_new_window_rules_take_any_modality_and_five_years(session, world):
+    dev, kid = world
+    ids = [_study(session, dev, kid, f"am.{i}", NOW - dt.timedelta(days=15 * i),
+                  modality=("DX", "CT", "RF")[i % 3], age_days=3000,
+                  total_dlp=100.0 if i % 3 == 1 else None).id for i in range(20)]
+    alerts.evaluate(session, ids)
+    rule = session.scalar(select(AlertRule).filter_by(key="paed-studies-any-12m"))
+    raised = list(session.scalars(select(Alert).filter_by(rule_id=rule.id)))
+    assert len(raised) == 1 and raised[0].value == 20
+    other = Patient(pseudo_id="P-AL5", sex="F")
+    session.add(other)
+    session.flush()
+    cts = [_study(session, dev, other, f"fy.{i}", NOW - dt.timedelta(days=200 * i),
+                  modality="CT", total_dlp=100.0, age_days=5000).id for i in range(8)]
+    alerts.evaluate(session, cts)
+    assert "ct-count-paed-5y" in _alerts(session, session.get(Study, cts[0]))
+    assert "ct-count-paed-12m" not in _alerts(session, session.get(Study, cts[0]))

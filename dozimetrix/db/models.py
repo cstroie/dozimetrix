@@ -240,6 +240,8 @@ class Study(TimestampMixin, Base):
     agd_right: Mapped[float | None] = mapped_column(Float)
     admin_activity_mbq: Mapped[float | None] = mapped_column(Float)
     psd_mgy: Mapped[float | None] = mapped_column(Float)  # estimated peak skin dose
+    # CT effective dose by the DLP method (ctdose.update_effective); None without a coefficient
+    effective_dose_msv: Mapped[float | None] = mapped_column(Float)
 
     # when query/retrieve last looked for this PET/CT or header-only CT's dose report (SR);
     # stops a PACS that has none from being asked again on every run
@@ -626,6 +628,9 @@ class AlertRule(TimestampMixin, Base):
       study, ``>= threshold``;
     * ``count``: the patient's number of studies (of ``modality``) over ``window_days``
       ``>= threshold``;
+    * ``repeat_exam``: the patient had the same national exam code (CT: the study's; radiography:
+      one of its projections') at least ``threshold`` times over ``window_days``, this study
+      included; a copy of a study (same device within 2 minutes) does not count;
     * ``pregnant``: the study is marked as pregnant (``threshold`` unused).
     * ``device_silent``: a local device that averaged a study a day over ``window_days``
       has sent none for ``threshold`` days;
