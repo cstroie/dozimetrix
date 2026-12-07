@@ -738,11 +738,13 @@ def test_cumulative_effective_dose(session, world):
 
 def test_new_window_rules_take_any_modality_and_five_years(session, world):
     dev, kid = world
+    rule = session.scalar(select(AlertRule).filter_by(key="paed-studies-any-12m"))
+    assert not rule.enabled  # ships switched off
+    rule.enabled = True
     ids = [_study(session, dev, kid, f"am.{i}", NOW - dt.timedelta(days=15 * i),
                   modality=("DX", "CT", "RF")[i % 3], age_days=3000,
                   total_dlp=100.0 if i % 3 == 1 else None).id for i in range(20)]
     alerts.evaluate(session, ids)
-    rule = session.scalar(select(AlertRule).filter_by(key="paed-studies-any-12m"))
     raised = list(session.scalars(select(Alert).filter_by(rule_id=rule.id)))
     assert len(raised) == 1 and raised[0].value == 20
     other = Patient(pseudo_id="P-AL5", sex="F")
@@ -753,3 +755,22 @@ def test_new_window_rules_take_any_modality_and_five_years(session, world):
     alerts.evaluate(session, cts)
     assert "ct-count-paed-5y" in _alerts(session, session.get(Study, cts[0]))
     assert "ct-count-paed-12m" not in _alerts(session, session.get(Study, cts[0]))
+
+
+def test_copies_of_each_other_count_once(session, world):
+    """A, a copy of A, then B: two radiography exams, not three."""
+    dev, kid = world
+    rule = session.scalar(select(AlertRule).filter_by(key="rx-same-exam-3x-1d"))
+    rule.modality, rule.threshold = "CT", 3.0  # the same logic, with the CT exam codes
+    a = _ct(session, dev, kid, "cc.1", NOW - dt.timedelta(hours=5), HEAD, 300.0)
+    a2 = _ct(session, dev, kid, "cc.2", NOW - dt.timedelta(hours=5) + dt.timedelta(minutes=1),
+             HEAD, 300.0)
+    b = _ct(session, dev, kid, "cc.3", NOW, HEAD, 300.0)
+    classify.run(session)
+    alerts.evaluate(session, [a.id, a2.id, b.id])
+    assert "rx-same-exam-3x-1d" not in _alerts(session, b)
+    assert _alerts(session, b)["ct-same-exam-7d"].value == 2
+    c = _ct(session, dev, kid, "cc.4", NOW + dt.timedelta(hours=2), HEAD, 300.0)
+    classify.run(session)
+    alerts.evaluate(session, [c.id])
+    assert _alerts(session, c)["rx-same-exam-3x-1d"].value == 3

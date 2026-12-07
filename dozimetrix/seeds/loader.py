@@ -160,7 +160,7 @@ def load_alert_rules(session: Session) -> list[str]:
     for r in _toml("alert_rules.toml")["rule"]:
         if r["key"] in existing:
             continue
-        session.add(AlertRule(enabled=True, **r))
+        session.add(AlertRule(**{"enabled": True, **r}))  # a default may ship switched off
         added += 1
     session.flush()
     return [f"alert rules: {added} added, {len(existing)} kept"]

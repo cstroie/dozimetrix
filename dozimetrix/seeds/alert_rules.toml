@@ -230,7 +230,7 @@ unit = "mSv"
 window_days = 1826
 severity = "warn"
 notify = false
-note = "The 100 mSv cumulative effective dose from recurrent CT studied by Rehani et al. (Eur Radiol 2020; IAEA/WHO joint position on recurrent imaging, 2021). Same estimate and caveats as ct-effective-50msv-12m. All ages. 2025–2026: 1 patient."
+note = "The 100 mSv cumulative effective dose from recurrent CT studied by Rehani et al. (Eur Radiol 2020;30:1828). Same estimate and caveats as ct-effective-50msv-12m. All ages. 2025–2026: 1 patient."
 
 [[rule]]
 key = "paed-studies-any-12m"
@@ -241,7 +241,8 @@ window_days = 365
 max_age_days = 6574
 severity = "warn"
 notify = false
-note = "All modalities together (CT, radiography, fluoroscopy, nuclear medicine): a child below the per-modality rules in each (4 CT and 16 radiographs) but imaged heavily overall. No effective dose is added across modalities: radiography and fluoroscopy have no DAP-to-effective-dose coefficients here. 2025–2026: 62 children."
+enabled = false
+note = "All modalities together (CT, radiography, fluoroscopy, nuclear medicine): a child below the per-modality rules in each but imaged heavily overall, e.g. 4 CT, 9 radiographs and 7 fluoroscopies. No effective dose is added across modalities: radiography and fluoroscopy have no DAP-to-effective-dose coefficients here. Ships switched off: in 2025–2026 it flags 62 children, every one of them already flagged by rx-count-paed-12m or ct-count-paed-12m. Switch it on where fluoroscopy or nuclear medicine is busier."
 
 [[rule]]
 key = "ct-count-paed-5y"

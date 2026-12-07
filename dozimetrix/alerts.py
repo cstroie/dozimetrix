@@ -282,24 +282,27 @@ class Evaluator:
 
     def _repeat(self, rule: AlertRule, s: Study, codes: set[str]) -> tuple[int, str] | None:
         """(studies, code): the most often repeated of the study's exam codes over the window,
-        this study included; a copy of a study (same device within 2 minutes) is left out."""
+        this study included. Copies of a study (same device within 2 minutes of each other)
+        count once."""
         if not codes:
             return None
         lo = s.study_datetime - dt.timedelta(days=rule.window_days or 0)
         rows = self._exams.get(rule.id, {}).get(s.patient_id)
         if rows is None:
             rows = self._exam_rows({s.patient_id}, lo, s.study_datetime, rule)[s.patient_id]
-        n: Counter = Counter()
-        for when, sid, dev, other in rows:
-            if sid == s.id or not lo < when <= s.study_datetime:
-                continue
-            if dev == s.device_id and abs(when - s.study_datetime) < COPY_GAP:
-                continue
-            n.update(codes & other)
-        if not n:
-            return None
-        code, k = max(sorted(n.items()), key=lambda x: x[1])
-        return k + 1, code
+        seen = [(s.study_datetime, s.id, s.device_id, codes)]
+        seen += [r for r in rows if r[1] != s.id and lo < r[0] <= s.study_datetime]
+        seen.sort(key=lambda r: (r[0], r[1]))
+        best: tuple[int, str] | None = None
+        for code in sorted(codes):
+            kept: list[tuple] = []  # one (when, device) per group of copies
+            for when, _sid, dev, other in seen:
+                if code in other and not any(d == dev and abs(when - w) < COPY_GAP
+                                             for w, d in kept):
+                    kept.append((when, dev))
+            if len(kept) > 1 and (best is None or len(kept) > best[0]):
+                best = (len(kept), code)
+        return best
 
     def _raised_in_window(self, rule: AlertRule, s: Study) -> bool:
         """Per-patient rules alert once per window: not again for every further study of
