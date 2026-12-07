@@ -271,7 +271,7 @@ async function render() {
         hisPanel(s),
         alertsPanel(s.alerts),
         cumHost),
-      h('div', { class: 'main' }, ...recurrencePanels(s.alerts),
+      h('div', { class: 'main' },
         h('section', { class: 'panel', 'aria-labelledby': 'h-tl' },
           panelHead(t('study.curve'), { id: 'h-tl' }, h('span', { class: 'spacer' }),
             h('span', { class: 'muted small' }, 'bar width = duration · faded = plane B · click a bar to find it in the table'),
@@ -279,6 +279,7 @@ async function render() {
           h('div', { class: 'panel-body' }, chart)),
         grid,
         selInfo,
+        ...recurrencePanels(s.alerts),
         skinPanel(s))));
 
   document.title = `${studyLabel(s)} · Dozimetrix`;

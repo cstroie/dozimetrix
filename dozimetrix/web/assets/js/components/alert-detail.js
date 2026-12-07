@@ -47,7 +47,7 @@ export function alertsPanel(alerts) {
       h('span', { class: 'sub' },
         a.value ? h('span', { class: 'mono' }, a.value, a.limit && a.limit !== '—' ? h('span', { class: 'muted' }, ` · limit ${a.limit}`) : '') : null,
         h('div', {}, a.text),
-        a.per_patient ? h('div', { class: 'muted small' }, 'The patient’s studies behind it are listed on the right.') : null,
+        a.per_patient ? h('div', { class: 'muted small' }, 'The patient’s studies behind it are listed below the exposures.') : null,
         a.note ? h('details', { class: 'small' }, h('summary', { class: 'muted' }, 'Why this rule'), h('p', { class: 'muted', style: { margin: '4px 0 0' } }, a.note)) : null,
         h('div', { class: 'row', style: { 'margin-top': '4px', gap: 'var(--sp-2)' } }, ackPart(a), investigateButton(a))))));
 }

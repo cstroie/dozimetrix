@@ -529,12 +529,13 @@ export function renderStudy(page, s, { revealButton, ackAlert }) {
         hisPanel(s),
         alertsPanel(s.alerts),
         findings.length ? h('section', { class: 'panel' }, panelHead('Data quality', {}), ...findings) : null),
-      h('div', { class: 'main' }, ...recurrencePanels(s.alerts), kind === 'nm' ? timelinePanel(kind, shown, grid) : drlPanel(kind, shown, grid, dapUnit), grid, adminGrid,
+      h('div', { class: 'main' }, kind === 'nm' ? timelinePanel(kind, shown, grid) : drlPanel(kind, shown, grid, dapUnit), grid, adminGrid,
         h('p', { class: 'muted small' }, ct
           ? 'DRL per series: the national DLP for the exam and age group where the country has national DRLs, else RP 185; CTDIvol from RP 185 (head by age, body by weight). Localizers excluded.'
           : kind === 'nm' ? 'Administered activity per injection; a delayed scan of the same injection counts it once, on the first study.'
             : kind === 'mg' ? 'AGD per view as reported by the unit; the per-breast AGD sums the views of that breast (the MGD DRL applies per breast).'
-              : 'DRL per projection (the national DRLs, by age group). Retakes of the same projection add up to the projection dose.'))));
+              : 'DRL per projection (the national DRLs, by age group). Retakes of the same projection add up to the projection dose.'),
+        ...recurrencePanels(s.alerts))));
   grid.reload();  // the grid fetches once it is in the document
   adminGrid?.reload();
   document.title = `${s.accession || s.id} · Dozimetrix`;
