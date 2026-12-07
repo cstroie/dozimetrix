@@ -115,10 +115,12 @@ def weight_bounds(age_days: int) -> tuple[float, float]:
 
 def _national_drl(session: Session) -> dict[tuple[str, str | None, str], float]:
     """(national exam code, band key, quantity) -> reference value in local units."""
+    from . import pack
     from .db.models import GroupBand
 
     out: dict[tuple[str, str | None, str], float] = {}
-    rs = session.scalar(select(ReferenceSet).filter_by(key="ro-ms838-2025"))
+    set_key = pack.active(session).drl_set
+    rs = session.scalar(select(ReferenceSet).filter_by(key=set_key)) if set_key else None
     if rs is None:
         return out
     for rv, code, band in session.execute(
@@ -134,7 +136,9 @@ def _national_drl(session: Session) -> dict[tuple[str, str | None, str], float]:
 
 def national_drl(session: Session) -> dict[tuple[str, str | None, str], float]:
     """The national DRL table, shared between callers while unchanged (refcache.py)."""
-    return refcache.cached(session, "national-drl", _national_drl)
+    from . import pack
+
+    return refcache.cached(session, f"national-drl:{pack.active(session).key}", _national_drl)
 
 
 class Checker:

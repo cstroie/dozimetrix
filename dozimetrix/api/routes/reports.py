@@ -14,6 +14,16 @@ from .. import data
 from ..app import InstitutionNameIn, _audit  # imported when create_app() runs
 
 
+def _country(session, key: str) -> None:
+    """A country's own report: only under its pack (404 otherwise)."""
+    from ... import pack
+
+    try:
+        pack.require(session, key)
+    except pack.PackError as e:
+        raise HTTPException(404, str(e)) from e
+
+
 def register(app, h) -> dict:
     """Add this area's routes to ``app``; ``h`` holds create_app's shared helpers."""
     _exporter = h._exporter
@@ -45,6 +55,7 @@ def register(app, h) -> dict:
                       body: bytes = Body(..., media_type="text/csv"),
                       user: User = Depends(current_user), session: Session = Depends(db)):
         """A site's survey export (CSV or JSON) into the central collection."""
+        _country(session, "ro")
         _central(user)
         try:
             up = _agg(lambda a: a.upload(session, body, filename=filename, user=user.username))
@@ -59,6 +70,7 @@ def register(app, h) -> dict:
 
     @app.get("/api/survey/uploads")
     def survey_uploads(user: User = Depends(current_user), session: Session = Depends(db)):
+        _country(session, "ro")
         _central(user)
         return _agg(lambda a: a.uploads(session))
 
@@ -83,6 +95,7 @@ def register(app, h) -> dict:
                         estimated: bool = False, format: str = "json",
                         user: User = Depends(current_user), session: Session = Depends(db)):
         """National statistics over the uploaded exports (P75 of institution medians)."""
+        _country(session, "ro")
         if format not in ("json", "xlsx"):
             raise HTTPException(400, "format is json|xlsx")
         rep = _agg(lambda a: a.national(session, start, end, grid=grid,
@@ -102,11 +115,15 @@ def register(app, h) -> dict:
 
     @app.get("/api/reports/drl-trend")
     def report_drl_trend(request: Request, year: int | None = None, quarter: int | None = None,
-                         quarters: int = 6, set: str = "ro-ms838-2025",
+                         quarters: int = 6, set: str = "",
                          q: str = "origin:local", format: str = "json",
                          user: User = Depends(current_user), session: Session = Depends(db)):
+        _country(session, "ro")
         from ... import drl as drl_mod
+        from ... import pack
         from ...reports import trend
+
+        set = set or pack.default_set(session)
 
         _exporter(user)
         if year is None or quarter is None:
@@ -285,14 +302,16 @@ def register(app, h) -> dict:
 
     @app.get("/api/reports/optimisation")
     def report_optimisation(request: Request, change: dt.date, days: int = 180,
-                            set: str = "ro-ms838-2025", q: str = "origin:local",
+                            set: str = "", q: str = "origin:local",
                             exam: str | None = None, min_n: int = 10, note: str | None = None,
                             format: str = "json", user: User = Depends(current_user),
                             session: Session = Depends(db)):
         """Doses before and after a protocol change, per exam and group, with a significance
         test, and the reviewer's image-quality note."""
-        from ... import drl
+        from ... import drl, pack
         from ...reports import optimisation
+
+        set = set or pack.default_set(session)
 
         if format not in ("json", "csv"):
             raise HTTPException(400, "format is json|csv")
@@ -408,6 +427,7 @@ def register(app, h) -> dict:
     def report_insp1255(request: Request, year: int, quarter: int, q: str = "origin:local",
                         format: str = "json", user: User = Depends(current_user),
                         session: Session = Depends(db)):
+        _country(session, "ro")
         from ...reports import insp1255
 
         _exporter(user)
@@ -440,6 +460,7 @@ def register(app, h) -> dict:
                      user: User = Depends(current_user), session: Session = Depends(db)):
         """Annual DRL return (art. 12): the summary as JSON, or the zip of workbooks. The
         workbooks carry the first 7 CNP digits and the indication, so they need ``pid``."""
+        _country(session, "ro")
         from ...reports import art12
 
         _exporter(user)

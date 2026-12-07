@@ -22,6 +22,8 @@ MAINTENANCE_JOB = "maintenance.job"  # jobs
 QR_DONE_DAYS = "qr.backfill.done_days"  # net.qr
 HIS_STATUS = "his.status"  # his.servers
 DICOM_CONFIG_IMPORTED = "dicom.config_imported"  # net.nodes
+PACK = "pack"  # pack: the country pack in use
+POPULATION = "population"  # population: paediatric / mixed / adult
 
 
 def all_keys() -> dict[str, str]:

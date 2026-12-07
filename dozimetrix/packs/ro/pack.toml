@@ -1,0 +1,15 @@
+# Romania: national DRLs (OMS 838/2025), INSP reporting (OMS 1255/2016), DRL reviews
+# (OMS 1245/2021), the national paediatric survey, the personal numeric code (CNP).
+key = "ro"
+name = "România"
+name_en = "Romania"
+country = "RO"
+language = "ro"
+# the exam code system and DRL set that play the "national DRL" role, and its age bands
+drl_system = "ro-drl-ms838-2025"
+drl_set = "ro-ms838-2025"
+drl_label = "OMS 838/2025"
+age_scheme = "ro-drl-age"
+# national ID parsers (nationalid.py), tried in order
+id_schemes = ["ro_cnp"]
+# report specs: packs/ro/specs/*.toml; regulations: packs/ro/regulations.toml

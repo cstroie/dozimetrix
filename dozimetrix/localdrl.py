@@ -47,8 +47,10 @@ from .db.models import Code, CodeSystem, GroupBand, GroupScheme, ReferenceSet, R
 from .drl import QUANTITY, Item, collect
 from .stats import describe
 
+# The exam vocabulary and age bands local DRLs are set on. They are the shared exam grid of
+# every install (OMS 838/2025 exams); whether a national DRL is compared with them is the
+# active country pack's choice (pack.drl_set, see references()).
 NATIONAL = "ro-drl-ms838-2025"
-NATIONAL_SET = "ro-ms838-2025"
 NATIONAL_SCHEME = "ro-drl-age"
 # modality family -> [(quantity, unit, applies_to)], as the national set measures them
 QUANTITIES = {
@@ -136,8 +138,11 @@ def references(session: Session, grid: str) -> dict[tuple, float]:
         from .reports.grid import edrl
 
         return edrl(session)
-    rs = session.scalar(select(ReferenceSet).filter_by(key=NATIONAL_SET))
-    if rs is None:
+    from . import pack
+
+    set_key = pack.active(session).drl_set
+    rs = session.scalar(select(ReferenceSet).filter_by(key=set_key)) if set_key else None
+    if rs is None:  # the pack has no national DRLs (or they are not loaded)
         return {}
     out = {}
     for rv, code, band in session.execute(

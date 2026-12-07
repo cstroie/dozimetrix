@@ -692,11 +692,12 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         return drl_mod.reference_sets(session)
 
     @app.get("/api/regulations")
-    def regulations_list(user: User = Depends(current_user)):
-        """The normative documents (Regulatory framework page); read from the bundled seeds."""
-        from .. import regulations
+    def regulations_list(user: User = Depends(current_user), session: Session = Depends(db)):
+        """The normative documents (Regulatory framework page): the core ones and the active
+        country pack's."""
+        from .. import pack, regulations
 
-        return regulations.documents()
+        return regulations.documents(pack.active(session).key)
 
     @app.get("/api/regulations/codes/{system}")
     def regulations_codes(system: str, user: User = Depends(current_user)):
@@ -844,11 +845,13 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
                      f"revizuire-nrd-local-{end:%Y%m%d}", clock())
 
     @app.get("/api/drl/compare")
-    def drl_compare(q: str = "origin:local", set: str = "ro-ms838-2025", by: str = "facility",
+    def drl_compare(q: str = "origin:local", set: str = "", by: str = "facility",
                     min_n: int = 20, estimated: bool = False,
                     user: User = Depends(current_user), session: Session = Depends(db)):
         from .. import drl as drl_mod
+        from .. import pack
 
+        set = set or pack.default_set(session)
         try:
             return rc.get(session, "drl-compare", (q, set, by, min_n, estimated),
                           lambda: data.drl_compare(session, q, clock(), set, by, max(min_n, 1),

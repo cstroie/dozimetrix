@@ -80,15 +80,23 @@ def _classification(systems: dict) -> list[dict]:
 
 
 @lru_cache(maxsize=1)
-def documents() -> list[dict]:
+def documents(pack_key: str | None = None) -> list[dict]:
+    """The core documents (EU, ICRP), then the active country pack's."""
+    from . import pack
     from .specs import loader
+
+    p = pack.get(pack_key) if pack_key else pack.current()
+    docs = list(_toml("regulations.toml")["document"])
+    if (p.folder / "regulations.toml").is_file():
+        with (p.folder / "regulations.toml").open("rb") as fh:
+            docs = tomllib.load(fh).get("document", []) + docs
 
     systems = {s["key"]: s for s in _toml("systems.toml")["system"]}
     schemes = {s["key"]: s for s in _toml("group_schemes.toml")["scheme"]}
     sets = {s["key"]: s for s in _toml("reference_sets.toml")["set"]}
-    specs = loader.discover(None).specs
+    specs = loader.discover(None, p.key).specs
     out = []
-    for d in _toml("regulations.toml")["document"]:
+    for d in docs:
         doc = {k: v for k, v in d.items() if k not in ("systems", "schemes", "reference_sets", "specs", "obligation", "classification")}
         doc["obligations"] = d.get("obligation", [])
         doc["systems"] = [{"key": k, "name": systems[k]["name"], "source": systems[k].get("source"),

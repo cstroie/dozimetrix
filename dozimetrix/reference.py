@@ -1,6 +1,6 @@
 """Applicable reference value for one CT series: by the study's exam and the patient's group.
 
-* DLP: the national DRL (OMS 838/2025, per series) for the exam and age group; otherwise
+* DLP: the national DRL of the active country pack (e.g. OMS 838/2025, per series) for the exam and age group; otherwise
   the European paediatric DRL (RP 185) for the exam and the patient's age (head) or weight
   (body) group.
 * CTDIvol: only RP 185 defines it (head by age, body by weight).
@@ -16,6 +16,7 @@ from collections import defaultdict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import pack as packs
 from . import refcache
 from .db.models import (
     Classification,
@@ -28,9 +29,15 @@ from .db.models import (
 )
 from .stats import BandLookup
 
-NATIONAL, EUROPEAN = "ro-drl-ms838-2025", "ec-rp185"
-SETS = {NATIONAL: "ro-ms838-2025", EUROPEAN: "ec-rp185-2018"}
-LABEL = {NATIONAL: "OMS 838/2025", EUROPEAN: "RP 185"}
+EUROPEAN, EUROPEAN_SET, EUROPEAN_LABEL = "ec-rp185", "ec-rp185-2018", "RP 185"
+
+
+def sources(session: Session) -> list[tuple[str, str, str]]:
+    """(code system, DRL set, label) in the order they apply: the pack's national set, if it
+    has one, then the European paediatric one."""
+    p = packs.active(session)
+    out = [(p.drl_system, p.drl_set, p.drl_label or p.drl_set)] if p.has_national_drl else []
+    return out + [(EUROPEAN, EUROPEAN_SET, EUROPEAN_LABEL)]
 
 
 def _load(session: Session) -> tuple[dict[tuple, list], dict[str, BandLookup]]:
@@ -38,7 +45,7 @@ def _load(session: Session) -> tuple[dict[tuple, list], dict[str, BandLookup]]:
     band schemes they use."""
     values: dict[tuple, list] = defaultdict(list)
     bands: dict[str, BandLookup] = {}
-    for system, set_key in SETS.items():
+    for system, set_key, _label in sources(session):
         rs = session.scalar(select(ReferenceSet).filter_by(key=set_key))
         if rs is None:
             continue
@@ -60,7 +67,11 @@ class CTReference:
     def __init__(self, session: Session):
         self.session = session
         # the tables are shared between requests and imports (refcache.py); the session is not
-        self.values, self.bands = refcache.cached(session, "ct-reference", _load)
+        self.sources = sources(session)
+        self.systems = [s for s, _, _ in self.sources]
+        self.label = {s: lbl for s, _, lbl in self.sources}
+        self.values, self.bands = refcache.cached(
+            session, f"ct-reference:{packs.active(session).key}", _load)
 
     def study_codes(self, study_ids: list[int]) -> dict[int, dict[str, str]]:
         out: dict[int, dict[str, str]] = defaultdict(dict)
@@ -69,7 +80,7 @@ class CTReference:
                     select(Classification.study_id, CodeSystem.key, Code.code)
                     .join(Code, Code.id == Classification.code_id).join(CodeSystem)
                     .where(Classification.event_id.is_(None),
-                           CodeSystem.key.in_([NATIONAL, EUROPEAN]),
+                           CodeSystem.key.in_(self.systems),
                            Classification.study_id.in_(study_ids[i:i + 5000]))):
                 out[sid][system] = code
         return out
@@ -81,7 +92,7 @@ class CTReference:
             for eid, system, code in self.session.execute(
                     select(Classification.event_id, CodeSystem.key, Code.code)
                     .join(Code, Code.id == Classification.code_id).join(CodeSystem)
-                    .where(CodeSystem.key.in_([NATIONAL, EUROPEAN]),
+                    .where(CodeSystem.key.in_(self.systems),
                            Classification.event_id.in_(event_ids[i:i + 5000]))):
                 out[eid][system] = code
         return out
@@ -100,14 +111,14 @@ class CTReference:
         """{'dlp': value, 'ctdivol': value, 'exam': code, 'source': label} (values may be None)."""
         out = {"dlp": None, "ctdivol": None, "exam": None, "source": {}}
         for quantity in ("dlp", "ctdivol"):
-            for system in (NATIONAL, EUROPEAN):
+            for system in self.systems:
                 code = codes.get(system)
                 if not code:
                     continue
                 v = self._lookup(system, code, quantity, age_days, weight_kg)
                 if v is not None:
                     out[quantity] = v
-                    out["source"][quantity] = f"{LABEL[system]} {code}"
+                    out["source"][quantity] = f"{self.label[system]} {code}"
                     out["exam"] = out["exam"] or code
                     break
         return out

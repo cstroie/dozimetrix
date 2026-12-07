@@ -1,0 +1,12 @@
+# No country: European and ICRP references only (RP 185, ICRP 135, Directive 2013/59/Euratom).
+# No national DRL set, no national reports, no national ID parsing.
+key = "generic"
+name = "Generic (EU / ICRP)"
+name_en = "Generic (EU / ICRP)"
+country = ""
+language = "en"
+drl_system = ""
+drl_set = ""
+drl_label = ""
+age_scheme = ""
+id_schemes = []

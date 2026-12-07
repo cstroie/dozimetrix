@@ -157,12 +157,16 @@ def parse(path: Path, bundled: bool = False) -> Spec:
 _cache: dict[Path, tuple[float, Spec | str]] = {}
 
 
-def discover(specs_dir: Path | None) -> Catalog:
-    """Every valid spec, bundled first then the site's (a site spec replaces a bundled id)."""
+def discover(specs_dir: Path | None, pack_key: str | None = None) -> Catalog:
+    """Every valid spec: the bundled ones, the active country pack's (``pack_key``, default the
+    pack last resolved in this process), then the site's (a site spec replaces a bundled id)."""
+    from .. import pack
     from . import kinds  # noqa: F401  (registers the built-in kinds)
 
     cat = Catalog()
-    folders = [(BUNDLED, True)] + ([(Path(specs_dir), False)] if specs_dir else [])
+    p = pack.get(pack_key) if pack_key else pack.current()
+    folders = [(BUNDLED, True), (p.specs_dir, True)] \
+        + ([(Path(specs_dir), False)] if specs_dir else [])
     for folder, bundled in folders:
         if not folder.is_dir():
             continue

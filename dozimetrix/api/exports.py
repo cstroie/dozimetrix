@@ -16,8 +16,10 @@ from ..specs.loader import SpecError
 
 def register(app, *, db, current_user, clock, file_response, audit, settings, secret) -> None:
     @app.get("/api/exports")
-    def list_exports(user=Depends(current_user)):
-        cat = loader.discover(settings.specs_dir)
+    def list_exports(user=Depends(current_user), session: Session = Depends(db)):
+        from .. import pack
+
+        cat = loader.discover(settings.specs_dir, pack.active(session).key)
         roles = user.role_set()
         out = []
         for s in cat.specs.values():
@@ -34,7 +36,9 @@ def register(app, *, db, current_user, clock, file_response, audit, settings, se
     @app.get("/api/exports/{spec_id}")
     def run_export(spec_id: str, request: Request, format: str = "json",
                    user=Depends(current_user), session: Session = Depends(db)):
-        cat = loader.discover(settings.specs_dir)
+        from .. import pack
+
+        cat = loader.discover(settings.specs_dir, pack.active(session).key)
         spec = cat.specs.get(spec_id)
         if spec is None:
             raise HTTPException(404, "no such export")

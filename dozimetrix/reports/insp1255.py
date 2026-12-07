@@ -22,7 +22,9 @@ SPEC_ID = "ro-insp-1255-quarterly"
 
 @lru_cache(maxsize=1)
 def _spec():
-    return loader.parse(loader.BUNDLED / f"{SPEC_ID}.toml", bundled=True)
+    from .. import pack
+
+    return loader.parse(pack.get("ro").specs_dir / f"{SPEC_ID}.toml", bundled=True)
 
 
 def sheets() -> list[Sheet]:

@@ -21,7 +21,9 @@ SPEC_ID = "ro-ms1245-drl-trend"
 
 @lru_cache(maxsize=1)
 def _spec():
-    return loader.parse(loader.BUNDLED / f"{SPEC_ID}.toml", bundled=True)
+    from .. import pack
+
+    return loader.parse(pack.get("ro").specs_dir / f"{SPEC_ID}.toml", bundled=True)
 
 
 def build(session, conds: list, year: int, quarter: int, n: int = 6,

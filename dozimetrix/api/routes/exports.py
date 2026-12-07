@@ -160,11 +160,14 @@ def register(app, h) -> dict:
         return _file(write, format, "dozimetrix-drl-dataset", now)
 
     @app.get("/api/drl/summary")
-    def drl_summary(request: Request, q: str = "origin:local", set: str = "ro-ms838-2025",
+    def drl_summary(request: Request, q: str = "origin:local", set: str = "",
                     min_n: int = 20, format: str = "xlsx", user: User = Depends(current_user),
                     session: Session = Depends(db)):
         from ... import drl as drl_mod
+        from ... import pack
         from ...export import drl_dataset as ds
+
+        set = set or pack.default_set(session)
         from ...export.xlsx import XlsxWriter
 
         _exporter(user)

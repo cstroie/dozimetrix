@@ -110,10 +110,12 @@ def register(app, h) -> dict:
         from ...db.models import AppSetting
 
         admin_only(user)
+        from ... import pack as _pack
         from ...specs import loader as _loader
 
         known = {d["id"] for d in deadlines.upcoming(
-            clock().date(), (), list(_loader.discover(settings.specs_dir).specs.values()))}
+            clock().date(), (), list(_loader.discover(settings.specs_dir, _pack.active(session).key)
+                 .specs.values()))}
         known |= {d["id"] for d in deadlines.drl_reviews(session, clock().date())}
         if deadline_id not in known:
             raise HTTPException(404, "no such deadline in its window")

@@ -30,7 +30,9 @@ SPEC_ID = "ro-insp-1255-art12"
 
 @lru_cache(maxsize=1)
 def _spec():
-    return loader.parse(loader.BUNDLED / f"{SPEC_ID}.toml", bundled=True)
+    from .. import pack
+
+    return loader.parse(pack.get("ro").specs_dir / f"{SPEC_ID}.toml", bundled=True)
 
 
 PATIENTS_PER_SHEET = _spec().rules["patients_per_sheet"]  # art. 12(1), from the spec

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
-
 import datetime as dt
 from collections import Counter, defaultdict
 
@@ -85,7 +83,7 @@ def overview(session: Session, now: dt.datetime, specs_dir=None) -> dict:
             "month": total(mods, today - dt.timedelta(days=30), today),
             "delta_pct": round(100 * (week - prev) / prev) if prev else 0, "weekly": weekly,
         })
-    from .. import alerts, deadlines
+    from .. import alerts, deadlines, pack
     from ..db.models import AppSetting
     from ..specs import loader
 
@@ -93,7 +91,8 @@ def overview(session: Session, now: dt.datetime, specs_dir=None) -> dict:
     return {"generated": iso_min(now), "modalities": modalities,
             "deadlines": sorted([
                 *deadlines.upcoming(now.date(), (marked.value if marked else None) or [],
-                                    list(loader.discover(specs_dir).specs.values())),
+                                    list(loader.discover(specs_dir, pack.active(session).key)
+                                         .specs.values())),
                 *deadlines.drl_reviews(session, now.date(),
                                        (marked.value if marked else None) or [])],
                 key=lambda d: d["due"]),
@@ -520,14 +519,17 @@ def _with_references(session: Session, s: Study, events: list, rows: list[dict])
                 continue
             codes = own.get(e.id) or study_codes
             d = ref.for_series(codes, s.age_days, s.weight_kg)
-            r["exam"] = codes.get("ro-drl-ms838-2025") or codes.get("ec-rp185")
+            r["exam"] = next((codes[k] for k in ref.systems if codes.get(k)),
+                             codes.get("ro-drl-ms838-2025"))
             r["drl"] = {"dlp": d["dlp"], "ctdivol": d["ctdivol"], "source": d["source"]}
         return rows
     if s.modality in ("DX", "CR", "MG"):
+        from .. import pack
         from ..quality import national_drl
         from ..refcache import band_lookup
 
         drl = national_drl(session)
+        label = pack.active(session).drl_label or ""
         band = band_lookup(session, "ro-drl-age", "age")(s.age_days)
         from ..classify import FRONTAL_BY_DEFAULT, view_code
 
@@ -538,7 +540,7 @@ def _with_references(session: Session, s: Study, events: list, rows: list[dict])
                 "AP" if r["exam"] in FRONTAL_BY_DEFAULT else None)
             nat = codes.get("ro-drl-ms838-2025")
             value = drl.get((nat, band, "dap")) if nat else None
-            r["drl"] = {"dap": value, "source": {"dap": f"OMS 838/2025 {nat}"} if value else {},
+            r["drl"] = {"dap": value, "source": {"dap": f"{label} {nat}"} if value else {},
                         "code": nat}
         _stand_in_di(session, s, events, rows)
     return rows
@@ -691,7 +693,11 @@ class _NationalDRL:
         from ..drl import QUANTITY
 
         self.values: dict[tuple, float] = {}
-        rs = session.scalar(select(ReferenceSet).filter_by(key="ro-ms838-2025"))
+        from .. import pack
+
+        self.label = pack.active(session).drl_label or ""
+        set_key = pack.active(session).drl_set
+        rs = session.scalar(select(ReferenceSet).filter_by(key=set_key)) if set_key else None
         if rs is not None:
             for rv, code, band in session.execute(
                     select(ReferenceValue, Code.code, GroupBand.key)
@@ -796,7 +802,7 @@ def group_rows(session: Session, q: str, now: dt.datetime, group: str,
         if quantity:  # the national DRL of this exposure's / study's exam and age group
             ref = refs.value(sid, eid if per_event else None, age, quantity[1])
             if ref is not None:
-                r["drl"] = {quantity[0]: ref, "source": {quantity[0]: "OMS 838/2025"}}
+                r["drl"] = {quantity[0]: ref, "source": {quantity[0]: refs.label}}
         out.append(r)
     return out
 

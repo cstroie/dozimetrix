@@ -75,7 +75,14 @@ def ro_cnp(value: str, on: dt.date | None = None) -> NationalId | None:
 
 # ----------------------------------------------------------------------------- registry
 
-SCHEMES: list[Callable[[str, dt.date | None], NationalId | None]] = [ro_cnp]
+# every known parser, by name; the active country pack enables some of them (pack.id_schemes)
+KNOWN: dict[str, Callable[[str, dt.date | None], NationalId | None]] = {"ro_cnp": ro_cnp}
+SCHEMES: list[Callable[[str, dt.date | None], NationalId | None]] = []
+
+
+def enable(names) -> None:
+    """Use these parsers, in this order (unknown names are ignored)."""
+    SCHEMES[:] = [KNOWN[n] for n in names if n in KNOWN]
 
 
 def parse(value: str | None, on: dt.date | None = None) -> NationalId | None:

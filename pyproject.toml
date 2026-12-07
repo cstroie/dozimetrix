@@ -32,7 +32,7 @@ dozimetrix = "dozimetrix.cli:main"
 include = ["dozimetrix*"]
 
 [tool.setuptools.package-data]
-dozimetrix = ["seeds/**/*", "db/migrations/**/*", "db/alembic.ini", "web/**/*", "api/*.html"]
+dozimetrix = ["seeds/**/*", "packs/**/*", "db/migrations/**/*", "db/alembic.ini", "web/**/*", "api/*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

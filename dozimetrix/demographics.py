@@ -39,6 +39,17 @@ def _foreign(birth: dt.date | None, headers: list[dt.date]) -> dt.date | None:
     return next((h for h in headers if abs((h - birth).days) >= FOREIGN_YEARS * 365.25), None)
 
 
+def _use_pack(pat: Patient) -> None:
+    """Enable the national ID parsers of the active country pack (pack.active sets them)."""
+    from sqlalchemy.orm import object_session
+
+    from . import pack
+
+    s = object_session(pat)
+    if s is not None:
+        pack.active(s)
+
+
 def another_person(pat: Patient, birth: dt.date | None) -> bool:
     """True when `birth` (e.g. from the HIS record found by the patient's ID) is so far from
     the patient's known, non-placeholder birth date that the record is someone else's."""
@@ -49,6 +60,7 @@ def reconcile(pat: Patient, *, his_sex=None, his_birth: dt.date | None = None,
               dicom_sex=None, dicom_birth: dt.date | None = None,
               on: dt.date | None = None) -> bool:
     """Apply the precedence rule to `pat`; True when sex or birth date changed."""
+    _use_pack(pat)
     nid = nationalid.parse(pat.patient_id, on)
     stored_src = pat.demo_source or "dicom"
     changed, notes, won = False, [], None
@@ -130,6 +142,7 @@ def backfill(session: Session, batch: int = 5000) -> tuple[dict, list[int]]:
         for p in pats:
             counts["patients"] += 1
             before = (p.sex, p.birth_date, p.demo_conflict)
+            _use_pack(p)
             if nationalid.parse(p.patient_id) is not None:
                 counts["national_id"] += 1
             if reconcile(p):

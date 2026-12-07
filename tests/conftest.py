@@ -73,3 +73,15 @@ def _no_explicit_config():
     from dozimetrix import refcache
 
     refcache.clear()  # the cached tables belong to this test's database
+
+
+@pytest.fixture(autouse=True)
+def _romanian_pack(monkeypatch):
+    """The suite was written for the Romanian pack: a database with no pack chosen resolves to
+    it (tests/test_pack.py covers the generic pack and the resolution itself)."""
+    from dozimetrix import nationalid, pack, refcache
+
+    monkeypatch.setattr(pack, "fallback", "ro")
+    monkeypatch.setattr(pack, "_current", None)
+    nationalid.enable(pack.get("ro").id_schemes)
+    refcache.clear()

@@ -31,9 +31,11 @@ from sqlalchemy.orm import Session
 
 
 def _spec():
+    from .. import pack
     from ..specs import loader
 
-    return loader.parse(loader.BUNDLED / "ro-sdnp-paediatric-survey.toml", bundled=True)
+
+    return loader.parse(pack.get("ro").specs_dir / "ro-sdnp-paediatric-survey.toml", bundled=True)
 
 
 _SPEC = _spec()
