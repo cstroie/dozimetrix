@@ -37,7 +37,7 @@ T = dt.datetime(2026, 3, 2, 10, 0)
     ("Cistografie 5-15kg", "rf", "FL-MCU"),
     ("Gastrointestinal Sup. 15-30kg", "rf", "FL-UGI"),
     ("Head^CAP_SPIRAL_NATIV (Child)", "ct", "CT-HEAD"),
-    ("Thorax^TAP_contrast (Adult)", "ct", "CT-TAP"),
+    ("Thorax^TAP_contrast (Adult)", "ct", "CT-CHPL"),
     ("Abdomen^Abdomen_CONTRAST (Child)", "ct", "CT-ABD"),
     ("Neck^REG_CERVICAL_CONTRAST (Child)", "ct", "CT-NECK"),
     ("Spine^SpineRoutine (Adult)", "ct", None),
@@ -166,7 +166,7 @@ def test_ct_series_of_another_region_get_their_own_codes(session):
     session.add(s)
     session.flush()
     classify.run(session, [s.id])
-    assert _codes(session, s.id, tap.id) == {"nom-ct:CT-TAP",
+    assert _codes(session, s.id, tap.id) == {"nom-ct:CT-CHPL",
                                              "ro-drl-ms838-2025:CT-TRUNCHI"}
     assert _codes(session, s.id, head.id) == set()  # same region: follows the study
     assert _codes(session, s.id, unknown.id) == set()  # names no region: follows the study

@@ -253,19 +253,19 @@ match = 'mastoid|stanc|temporal bone|\biac\b|\bear\b'
 code = "CT-FACE"
 match = 'masiv facial|facial|maxilo|dental|dentascan'
 [[ct]]
-code = "CT-HNTAP"
+code = "CT-HDPL"
 match = '(cap|head)\w* (gat|neck|cerv)\w* (tap|torace abdomen pelvis)'
 [[ct]]
-code = "CT-TAP"
+code = "CT-CHPL"
 match = '\btap\b|tor\w* abd\w* pelv|thor\w* abd\w* pelv|trunchi'
 [[ct]]
-code = "CT-CA"
+code = "CT-CHAB"
 match = 'tor\w* abd|thor\w* abd'
 [[ct]]
-code = "CT-AP"
+code = "CT-ABPL"
 match = 'abd\w* pelv|abdomenpelvis'
 [[ct]]
-code = "CT-HN"
+code = "CT-HDNK"
 match = '(cap|head|cerebr)\w* (gat|neck|cerv)'
 [[ct]]
 code = "CT-CSP"

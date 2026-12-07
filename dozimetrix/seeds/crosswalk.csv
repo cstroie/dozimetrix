@@ -18,4 +18,4 @@ nom-ct,CT-TRCHEST,*,ec-rp185,CT-THORAX
 nom-ct,CT-ABD,*,ec-rp185,CT-ABDOMEN
 nom-ct,CT-ABDLD,*,ec-rp185,CT-ABDOMEN
 nom-ct,CT-TRABD,*,ec-rp185,CT-ABDOMEN
-nom-ct,CT-AP,*,ec-rp185,CT-ABDOMEN
+nom-ct,CT-ABPL,*,ec-rp185,CT-ABDOMEN
