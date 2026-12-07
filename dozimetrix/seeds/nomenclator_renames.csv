@@ -1,0 +1,185 @@
+system,old_code,new_code,meaning_en,chapter_en
+ro-nom-ct,CT-CR,CT-HEAD,CT head,HEAD
+ro-nom-ct,CT-CRLD,CT-HEADLD,"CT head, low dose",HEAD
+ro-nom-ct,CT-CROR,CT-ORB,CT orbits,HEAD
+ro-nom-ct,CT-CRMS,CT-TEMP,CT temporal bone / mastoids,HEAD
+ro-nom-ct,CT-CRMF,CT-FACE,CT facial bones,HEAD
+ro-nom-ct,CT-CRPF,CT-PERF,CT brain perfusion,HEAD
+ro-nom-ct,CT-SN,CT-SIN,CT paranasal sinuses,HEAD
+ro-nom-ct,CT-SNLD,CT-SINLD,"CT paranasal sinuses, low dose",HEAD
+ro-nom-ct,CT-SNCO,CT-SINCOR,CT paranasal sinuses (coronal),HEAD
+ro-nom-ct,CT-CERV,CT-NECK,CT neck,NECK
+ro-nom-ct,CT-TH,CT-CHEST,CT chest,CHEST
+ro-nom-ct,CT-THLD,CT-CHESTLD,"CT chest, low dose",CHEST
+ro-nom-ct,CT-AB,CT-ABD,CT abdomen,ABDOMEN
+ro-nom-ct,CT-ABLD,CT-ABDLD,"CT abdomen, low dose",ABDOMEN
+ro-nom-ct,CT-COLO,CT-COLON,CT colonography,ABDOMEN
+ro-nom-ct,CT-URO,CT-URO,CT urography,ABDOMEN
+ro-nom-ct,CT-ENTR,CT-ENTERO,CT enterography,ABDOMEN
+ro-nom-ct,CT-PV,CT-PELV,CT pelvis,PELVIS
+ro-nom-ct,CT-CVCC,CT-CSP,CT cervical spine,SPINE
+ro-nom-ct,CT-CVTH,CT-TSP,CT thoracic spine,SPINE
+ro-nom-ct,CT-CVLM,CT-LSP,CT lumbar spine,SPINE
+ro-nom-ct,CT-CVLS,CT-LSSP,CT lumbosacral spine,SPINE
+ro-nom-ct,CT-CVSC,CT-SACR,CT sacrum and coccyx,SPINE
+ro-nom-ct,CT-CVCT,CT-CTSP,CT cervicothoracic spine,SPINE
+ro-nom-ct,CT-CVTL,CT-TLSP,CT thoracolumbar spine,SPINE
+ro-nom-ct,CT-CVFS,CT-WSP,CT whole spine,SPINE
+ro-nom-ct,CT-MSUB,CT-SHLD,CT shoulder,UPPER LIMB
+ro-nom-ct,CT-MSHM,CT-HUM,CT humerus,UPPER LIMB
+ro-nom-ct,CT-MSCT,CT-ELB,CT elbow,UPPER LIMB
+ro-nom-ct,CT-MSAB,CT-FARM,CT forearm,UPPER LIMB
+ro-nom-ct,CT-MSPN,CT-WRST,CT wrist,UPPER LIMB
+ro-nom-ct,CT-MSMN,CT-HAND,CT hand,UPPER LIMB
+ro-nom-ct,CT-MBS,CT-ULIMB,CT upper limb (segment not specified),UPPER LIMB
+ro-nom-ct,CT-MIFM,CT-FEM,CT femur,LOWER LIMB
+ro-nom-ct,CT-MIGN,CT-KNEE,CT knee,LOWER LIMB
+ro-nom-ct,CT-MIGM,CT-LEG,CT lower leg,LOWER LIMB
+ro-nom-ct,CT-MIGL,CT-ANKL,CT ankle,LOWER LIMB
+ro-nom-ct,CT-MIPC,CT-FOOT,CT foot,LOWER LIMB
+ro-nom-ct,CT-MBI,CT-LLIMB,CT lower limb (segment not specified),LOWER LIMB
+ro-nom-ct,CT-CRCC,CT-HN,CT head + neck,MULTI-REGION
+ro-nom-ct,CT-CCTH,CT-NC,CT neck + chest,MULTI-REGION
+ro-nom-ct,CT-THAB,CT-CA,CT chest + abdomen,MULTI-REGION
+ro-nom-ct,CT-ABPV,CT-AP,CT abdomen + pelvis,MULTI-REGION
+ro-nom-ct,CT-CCTA,CT-NCA,CT neck + chest + abdomen,MULTI-REGION
+ro-nom-ct,CT-TAP,CT-TAP,CT chest + abdomen + pelvis,MULTI-REGION
+ro-nom-ct,CT-CCAP,CT-NTAP,CT neck + chest + abdomen + pelvis,MULTI-REGION
+ro-nom-ct,CT-CTAP,CT-HNTAP,CT head + neck + chest + abdomen + pelvis,MULTI-REGION
+ro-nom-ct,CT-TRCR,CT-TRHEAD,CT head trauma,TRAUMA
+ro-nom-ct,CT-TRTH,CT-TRCHEST,CT chest trauma,TRAUMA
+ro-nom-ct,CT-TRAB,CT-TRABD,CT abdominal trauma,TRAUMA
+ro-nom-ct,CT-TRPV,CT-TRPELV,CT pelvic trauma,TRAUMA
+ro-nom-ct,CT-TRCV,CT-TRSP,CT spine trauma,TRAUMA
+ro-nom-ct,CT-POLI,CT-POLY,CT polytrauma (2 or more regions),TRAUMA
+ro-nom-ct,AG-CR,CTA-HEAD,"CT angiography, brain",BRAIN AND NECK
+ro-nom-ct,AG-CERV,CTA-NECK,"CT angiography, neck (supra-aortic vessels)",BRAIN AND NECK
+ro-nom-ct,AG-CRCC,CTA-HN,"CT angiography, brain + neck",BRAIN AND NECK
+ro-nom-ct,AG-CORD,CTA-COR,CT coronary angiography,CARDIAC
+ro-nom-ct,AG-CORF,CT-CARDFN,CT cardiac function,CARDIAC
+ro-nom-ct,AG-TAVI,CTA-TAVI,CT TAVI planning,CARDIAC
+ro-nom-ct,AG-SCCA,CT-CACS,Coronary calcium score,CARDIAC
+ro-nom-ct,AG-TH,CTA-TAO,"CT angiography, thoracic aorta",THORACIC
+ro-nom-ct,AG-CTPA,CTA-PULM,CT pulmonary angiography (CTPA),THORACIC
+ro-nom-ct,AG-AB,CTA-AAO,"CT angiography, abdominal aorta",ABDOMINAL AND PERIPHERAL
+ro-nom-ct,AG-AR,CTA-REN,"CT angiography, renal arteries",ABDOMINAL AND PERIPHERAL
+ro-nom-ct,AG-MS,CTA-UL,"CT angiography, upper limbs",ABDOMINAL AND PERIPHERAL
+ro-nom-ct,AG-MI,CTA-LL,"CT angiography, lower limbs (run-off)",ABDOMINAL AND PERIPHERAL
+ro-nom-ct,AG-THAT,CTA-TAAO,"CT angiography, thoracic + abdominal aorta",COMBINED
+ro-nom-ct,AG-ABMI,CTA-ALL,"CT angiography, abdomen + lower limbs",COMBINED
+ro-nom-ct,AG-THAB,CTA-TALL,"CT angiography, thoracic + abdominal aorta + lower limbs",COMBINED
+ro-nom-ct,PG-BPML,CTI-BXLUNG,CT-guided lung biopsy,BIOPSY
+ro-nom-ct,PG-BPHS,CTI-BXLIV,CT-guided liver biopsy,BIOPSY
+ro-nom-ct,PG-BPRN,CTI-BXKID,CT-guided renal biopsy,BIOPSY
+ro-nom-ct,PG-BPOS,CTI-BXBONE,CT-guided bone biopsy,BIOPSY
+ro-nom-ct,PG-BPPM,CTI-BXSOFT,CT-guided soft-tissue biopsy,BIOPSY
+ro-nom-ct,PG-BPMD,CTI-BXMED,CT-guided mediastinal biopsy,BIOPSY
+ro-nom-ct,PG-BPSR,CTI-BXADR,CT-guided adrenal biopsy,BIOPSY
+ro-nom-ct,PG-DRAG,CTI-DRABS,CT-guided abscess / collection drainage,DRAINAGE
+ro-nom-ct,PG-DRPL,CTI-DRPLEU,CT-guided pleural drainage,DRAINAGE
+ro-nom-ct,PG-DRNF,CTI-NEPHR,CT-guided nephrostomy,DRAINAGE
+ro-nom-ct,PG-ABML,CTI-ABLUNG,CT-guided lung ablation,ABLATION
+ro-nom-ct,PG-ABHS,CTI-ABLIV,CT-guided liver ablation,ABLATION
+ro-nom-ct,PG-ABRN,CTI-ABKID,CT-guided renal ablation,ABLATION
+ro-nom-ct,PG-ABSR,CTI-ABADR,CT-guided adrenal ablation,ABLATION
+ro-nom-ct,PG-INCV,CTI-INJSP,CT-guided spinal injection,INJECTION AND INTERVENTIONAL NEURO
+ro-nom-ct,PG-INPM,CTI-INJSOFT,CT-guided soft-tissue injection,INJECTION AND INTERVENTIONAL NEURO
+ro-nom-ct,PG-MLCV,CT-MYEL,CT myelography,INJECTION AND INTERVENTIONAL NEURO
+ro-nom-ct,PG-VRTB,CTI-VERT,CT-guided vertebroplasty,BONE PROCEDURES
+ro-nom-ct,PG-CFTB,CTI-KYPH,CT-guided kyphoplasty,BONE PROCEDURES
+ro-nom-rx,RG-CR,XR-SKULL,Skull,HEAD AND FACE
+ro-nom-rx,RG-CRSN,XR-SIN,Paranasal sinuses,HEAD AND FACE
+ro-nom-rx,RG-CRMF,XR-FACE,Facial bones,HEAD AND FACE
+ro-nom-rx,RG-CRMN,XR-MAND,Mandible,HEAD AND FACE
+ro-nom-rx,RG-CRTM,XR-TMJ,Temporomandibular joint,HEAD AND FACE
+ro-nom-rx,RG-CROR,XR-ORB,Orbits,HEAD AND FACE
+ro-nom-rx,RG-CRMS,XR-MAST,Mastoids,HEAD AND FACE
+ro-nom-rx,RG-CRPN,XR-NASAL,Nasal bones,HEAD AND FACE
+ro-nom-rx,RG-CRBZ,XR-SKBASE,Skull base,HEAD AND FACE
+ro-nom-rx,RG-CROP,XR-OPG,Orthopantomogram,HEAD AND FACE
+ro-nom-rx,RG-CRST,XR-SELLA,Sella turcica,HEAD AND FACE
+ro-nom-rx,RG-CVCC,XR-CSP,Cervical spine,SPINE
+ro-nom-rx,RG-CVCD,XR-CSPDYN,"Cervical spine, flexion-extension",SPINE
+ro-nom-rx,RG-CVJC,XR-CCJ,Craniocervical junction,SPINE
+ro-nom-rx,RG-CVGT,XR-NECKST,Neck soft tissues,SPINE
+ro-nom-rx,RG-CVTH,XR-TSP,Thoracic spine,SPINE
+ro-nom-rx,RG-CVLM,XR-LSP,Lumbar spine,SPINE
+ro-nom-rx,RG-CVLD,XR-LSPDYN,"Lumbar spine, flexion-extension",SPINE
+ro-nom-rx,RG-CVSC,XR-SACR,Sacrum and coccyx,SPINE
+ro-nom-rx,RG-CVCT,XR-CTSP,Cervicothoracic spine,SPINE
+ro-nom-rx,RG-CVTL,XR-TLSP,Thoracolumbar spine,SPINE
+ro-nom-rx,RG-CVNS,XR-SP,Spine (segment not specified),SPINE
+ro-nom-rx,RG-CVOS,XR-WSP,Whole spine (scoliosis series),SPINE
+ro-nom-rx,RG-TH,XR-CHEST,Chest,CHEST
+ro-nom-rx,RG-THPT,XR-CHESTBED,"Chest, bedside",CHEST
+ro-nom-rx,RG-THHT,XR-HEMITH,Hemithorax,CHEST
+ro-nom-rx,RG-THST,XR-STERN,Sternum,CHEST
+ro-nom-rx,RG-THCS,XR-RIBS,Ribs,CHEST
+ro-nom-rx,RG-THCL,XR-CLAV,Clavicle,CHEST
+ro-nom-rx,RG-THCB,XR-CLAVBI,"Clavicles, bilateral",CHEST
+ro-nom-rx,RG-THSC,XR-SCJ,Sternoclavicular joint,CHEST
+ro-nom-rx,RG-THAC,XR-ACJ,Acromioclavicular joint,CHEST
+ro-nom-rx,RG-AB,XR-ABD,"Abdomen, plain",ABDOMEN
+ro-nom-rx,RG-ABPT,XR-ABDBED,"Abdomen, plain, bedside",ABDOMEN
+ro-nom-rx,RG-ABRV,XR-KUB,"Kidneys, ureters, bladder (KUB)",ABDOMEN
+ro-nom-rx,RG-ABUV,XR-IVU,Intravenous urography,ABDOMEN
+ro-nom-rx,RG-PV,XR-PELV,Pelvis,PELVIS
+ro-nom-rx,RG-PVCF,XR-HIP,Hip,PELVIS
+ro-nom-rx,RG-PVCB,XR-HIPBI,"Hips, bilateral",PELVIS
+ro-nom-rx,RG-PVSI,XR-SIJ,Sacroiliac joints,PELVIS
+ro-nom-rx,RG-MSUB,XR-SHLD,Shoulder,UPPER LIMB
+ro-nom-rx,RG-MSOP,XR-SCAP,Scapula,UPPER LIMB
+ro-nom-rx,RG-MSHM,XR-HUM,Humerus,UPPER LIMB
+ro-nom-rx,RG-MSCT,XR-ELB,Elbow,UPPER LIMB
+ro-nom-rx,RG-MSAB,XR-FARM,Forearm,UPPER LIMB
+ro-nom-rx,RG-MSPN,XR-WRST,Wrist,UPPER LIMB
+ro-nom-rx,RG-MSMN,XR-HAND,Hand,UPPER LIMB
+ro-nom-rx,RG-MSDG,XR-FING,Finger,UPPER LIMB
+ro-nom-rx,RG-MSPL,XR-THUMB,Thumb,UPPER LIMB
+ro-nom-rx,RG-MSCP,XR-CARP,Carpal bones,UPPER LIMB
+ro-nom-rx,RG-MIFM,XR-FEM,Femur,LOWER LIMB
+ro-nom-rx,RG-MIGN,XR-KNEE,Knee,LOWER LIMB
+ro-nom-rx,RG-MIGB,XR-KNEEBI,"Knees, bilateral",LOWER LIMB
+ro-nom-rx,RG-MIRT,XR-PAT,Patella,LOWER LIMB
+ro-nom-rx,RG-MIGM,XR-LEG,Lower leg (tibia and fibula),LOWER LIMB
+ro-nom-rx,RG-MIGL,XR-ANKL,Ankle,LOWER LIMB
+ro-nom-rx,RG-MIPC,XR-FOOT,Foot,LOWER LIMB
+ro-nom-rx,RG-MIAP,XR-FOREFT,Forefoot,LOWER LIMB
+ro-nom-rx,RG-MICL,XR-CALC,Calcaneus,LOWER LIMB
+ro-nom-rx,RG-MIDG,XR-TOE,Toe,LOWER LIMB
+ro-nom-rx,RG-MITR,XR-TARS,Tarsal bones,LOWER LIMB
+ro-nom-rx,RG-MIOL,XR-LLLEN,Whole lower limb (leg-length series),LOWER LIMB
+ro-nom-rx,RF-TH,FL-CHEST,Chest fluoroscopy,CHEST
+ro-nom-rx,RF-THFG,FL-SWAL,Pharyngo-oesophageal swallow,CHEST
+ro-nom-rx,RF-ABGD,FL-UGI,"Upper GI series (oesophagus, stomach, duodenum)",ABDOMEN
+ro-nom-rx,RF-ABIS,FL-SBFT,Small-bowel follow-through,ABDOMEN
+ro-nom-rx,RF-ABIG,FL-BAEN,Contrast enema,ABDOMEN
+ro-nom-rx,RF-ABPN,FL-PANEND,Panendoscopy,ABDOMEN
+ro-nom-rx,RF-ABCG,FL-CHOL,Cholangiography,ABDOMEN
+ro-nom-rx,RF-ABPG,FL-PYEL,Pyelography,ABDOMEN
+ro-nom-rx,RF-ABNF,FL-NEPHR,Nephrostogram,ABDOMEN
+ro-nom-rx,RF-PVHS,FL-HSG,Hysterosalpingography,PELVIS
+ro-nom-rx,RF-PVCR,FL-RUG,Retrograde urethrocystography,PELVIS
+ro-nom-rx,RF-PVCM,FL-MCU,Micturating cystourethrography (MCU),PELVIS
+ro-nom-rx,RF-SPFS,FL-FIST,Fistulography,SPECIAL PROCEDURES
+ro-nom-rx,RF-SPAR,FL-ARTH,Arthrography,SPECIAL PROCEDURES
+ro-nom-rx,RF-SPML,FL-MYEL,Myelography,SPECIAL PROCEDURES
+ro-nom-rx,RF-SPSL,FL-SIAL,Sialography,SPECIAL PROCEDURES
+ro-nom-rx,RF-SPDC,FL-DCG,Dacryocystography,SPECIAL PROCEDURES
+ro-nom-rx,RF-SPCV,FL-CAVO,Cavography,SPECIAL PROCEDURES
+ro-nom-rx,RF-SPLF,FL-LYMPH,Lymphography,SPECIAL PROCEDURES
+ro-nom-rx-projection,PA,PA,Posteroanterior,Projection
+ro-nom-rx-projection,AP,AP,Anteroposterior,Projection
+ro-nom-rx-projection,LL,LAT,Lateral,Projection
+ro-nom-rx-projection,PA+LL,PA+LAT,Frontal and lateral,Projection
+ro-nom-rx-projection,OBL,OBL,Oblique,Projection
+ro-nom-rx-projection,AX,AX,Axial,Projection
+ro-nom-rx-projection,SX,SAX,Semi-axial,Projection
+ro-nom-rx-projection,TG,TAN,Tangential,Projection
+ro-nom-rx-projection,DD,SUP,Supine,Projection
+ro-nom-rx-projection,DL,LATDEC,Lateral decubitus,Projection
+ro-nom-rx-projection,DV,PRONE,Prone,Projection
+ro-nom-ct-contrast,N,N,Non-contrast,Protocol
+ro-nom-ct-contrast,C,C,Contrast,Protocol
+ro-nom-ct-contrast,NC,NC,Non-contrast + contrast,Protocol
+ro-nom-ct-contrast,MF,MP,Multiphase,Protocol
