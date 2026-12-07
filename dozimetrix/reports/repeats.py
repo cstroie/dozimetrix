@@ -33,7 +33,6 @@ from sqlalchemy.orm import Session
 from ..classify import normalise, view_code
 from ..db.models import Classification, Code, CodeSystem, Event, Study
 
-NATIONAL = "ro-drl-ms838-2025"
 GAP_MIN = 10.0
 MIN_N = 50
 RATIO = 1.5
@@ -47,9 +46,11 @@ def _rate(repeats: int, n: int) -> float | None:
 
 def build(session: Session, conds: list, *, gap_min: float = GAP_MIN, min_n: int = MIN_N,
           ratio: float = RATIO, by_operator: bool = False) -> dict:
+    from .. import pack
     from ..devices import device_names
 
-    system = session.scalar(select(CodeSystem.id).where(CodeSystem.key == NATIONAL))
+    exam_key = pack.exam_system(session, "DX")  # OMS 838 exams in Romania, else the nomenclator
+    system = session.scalar(select(CodeSystem.id).where(CodeSystem.key == exam_key))
     names = device_names(session)
     cols = [Study.id, Study.device_id, Code.code, Event.view, Event.protocol, Event.laterality,
             Event.event_datetime, Event.id, Study.operator_name]

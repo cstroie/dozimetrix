@@ -122,7 +122,7 @@ def active(session: Session) -> Pack:
 
 
 def set_active(session: Session, key: str) -> Pack:
-    """Choose the pack: once, at install (the first-run wizard, ``dozimetrix seed --pack``).
+    """Choose the pack: once, at install (the first-run wizard).
     It decides which national seed data is loaded, so it is never changed afterwards."""
     from .db.models import AppSetting
 
@@ -250,3 +250,47 @@ def read_toml_lists(name: str, table: str, key: str | None = None) -> list[dict]
         with f.open("rb") as fh:
             out += tomllib.load(fh).get(table, [])
     return out
+
+
+# the age groups the core stratifies by when the pack has no national ones (ICRP 135 / RP 185,
+# extended with one adult group)
+CORE_AGE_SCHEME = "ext-head-age"
+
+
+def strata_scheme(session: Session) -> str:
+    """The age groups doses are stratified by: the national DRL groups, else the core's."""
+    return active(session).age_scheme or CORE_AGE_SCHEME
+
+
+# the core nomenclator: exam codes every installation classifies into (CT per study and series,
+# radiography per exposure)
+CORE_EXAM_SYSTEMS = ("ro-nom-ct", "ro-nom-rx")
+
+
+def exam_systems(session: Session) -> list[str]:
+    """The code systems doses are grouped by exam in: the national DRL exams, else the core
+    nomenclator."""
+    p = active(session)
+    return [p.drl_system] if p.drl_system else list(CORE_EXAM_SYSTEMS)
+
+
+def resolve(session: Session, value):
+    """A spec value naming a role (``@exams``, ``@strata``) -> this installation's choice."""
+    if value == "@exams":
+        return exam_systems(session)
+    if value == "@strata":
+        return strata_scheme(session)
+    if value == "@drl_exams":  # the exams DRLs are set on: national, else RP 185
+        return active(session).drl_system or "ec-rp185"
+    if value == "@drl_set":  # the DRL set compared with by default
+        return default_set(session)
+    return value
+
+
+def exam_system(session: Session, modality: str) -> str:
+    """The exam codes one modality's doses are grouped by: the national DRL exams, else the core
+    nomenclator (CT: ``ro-nom-ct``; radiography and fluoroscopy: ``ro-nom-rx``)."""
+    p = active(session)
+    if p.drl_system:
+        return p.drl_system
+    return "ro-nom-ct" if modality.upper() in ("CT", "PT") else "ro-nom-rx"

@@ -531,7 +531,7 @@ def _with_references(session: Session, s: Study, events: list, rows: list[dict])
 
         drl = national_drl(session)
         label = pack.active(session).drl_label or ""
-        band = band_lookup(session, "ro-drl-age", "age")(s.age_days)
+        band = band_lookup(session, pack.strata_scheme(session), "age")(s.age_days)
         from ..classify import FRONTAL_BY_DEFAULT, view_code
 
         for e, r in zip(events, rows, strict=True):
@@ -539,7 +539,7 @@ def _with_references(session: Session, s: Study, events: list, rows: list[dict])
             r["exam"] = codes.get("ro-nom-rx")
             r["projection"] = view_code(e.view, e.protocol) or (
                 "AP" if r["exam"] in FRONTAL_BY_DEFAULT else None)
-            nat = codes.get("ro-drl-ms838-2025")
+            nat = codes.get(pack.active(session).drl_system or "")
             value = drl.get((nat, band, "dap")) if nat else None
             r["drl"] = {"dap": value, "source": {"dap": f"{label} {nat}"} if value else {},
                         "code": nat}
@@ -712,7 +712,7 @@ class _NationalDRL:
         self.event: dict[int, str] = {}
         nat = (select(Classification.study_id, Classification.event_id, Code.code)
                .join(Code, Code.id == Classification.code_id).join(CodeSystem)
-               .where(CodeSystem.key == "ro-drl-ms838-2025"))
+               .where(CodeSystem.key == (pack.active(session).drl_system or "")))
         for chunk in range(0, len(study_ids), 5000):
             ids = list(set(study_ids[chunk:chunk + 5000]))
             for sid, eid, code in session.execute(nat.where(Classification.study_id.in_(ids))):
@@ -722,7 +722,7 @@ class _NationalDRL:
                     self.event.setdefault(eid, code)
         from ..refcache import band_lookup
 
-        self.band = band_lookup(session, "ro-drl-age", "age")
+        self.band = band_lookup(session, pack.strata_scheme(session), "age")
 
     def value(self, study_id: int, event_id: int | None, age_days: int | None,
               quantity: str) -> float | None:

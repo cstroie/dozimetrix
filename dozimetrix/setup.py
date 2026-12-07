@@ -184,6 +184,9 @@ def save_site(session: Session, data: dict) -> dict:
     try:
         if data.get("pack"):
             pack.set_active(session, data["pack"])
+            from .seeds.loader import load_all
+
+            load_all(session)  # the database was seeded before the choice: add the pack's
         if data.get("population"):
             population.set_(session, data["population"])
     except (KeyError, ValueError, pack.PackError) as e:

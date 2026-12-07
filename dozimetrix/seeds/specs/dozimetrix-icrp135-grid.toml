@@ -1,5 +1,5 @@
 # Dose statistics on the second grid (ICRP 135 / RP 185 groups, extended), next to the national one.
-# Rows: the national DRL examinations (OMS 838/2025 codes); columns: the ICRP 135 group of the
+# Rows: the national DRL examinations (Romania: OMS 838/2025 codes; elsewhere the RP 185 exams); columns: the ICRP 135 group of the
 # patient (head exams by age, body exams by weight) instead of the national age groups.
 # Where RP 185 has a European DRL for the exam and group the median is compared with it.
 
@@ -28,7 +28,7 @@ above_limit = { value = 1.5, article = "a median above this multiple of the EDRL
 
 [compare]
 method = "group_grid"
-national_system = "ro-drl-ms838-2025"
+national_system = "@drl_exams"          # national DRL exams, else the RP 185 ones (pack.resolve)
 reference_set = "ec-rp185-2018"
 reference_system = "ec-rp185"
 min_n = "${rules.min_n}"

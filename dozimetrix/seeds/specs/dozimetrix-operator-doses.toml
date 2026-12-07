@@ -25,8 +25,8 @@ p95_flag = { value = 0.10, article = "share above the group P95 (5 % expected): 
 min_n = { value = 20, article = "values a person needs before being flagged" }
 
 [outliers]
-system = "ro-drl-ms838-2025"
-band_scheme = "ro-drl-age"
+system = "@exams"
+band_scheme = "@strata"
 min_group = "${rules.min_group}"
 ratio_flag = "${rules.ratio_flag}"
 p95_flag = "${rules.p95_flag}"

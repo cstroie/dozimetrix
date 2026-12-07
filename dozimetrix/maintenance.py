@@ -273,13 +273,17 @@ RULE_FILES = ("classify_rules.toml", "crosswalk.csv", "group_schemes.toml", "gro
 
 
 def rules_fingerprint() -> str:
-    from .seeds.loader import SEEDS
+    """Of the rule files of the core and of the installation's country pack (pack.py)."""
+    from . import pack
 
     h = hashlib.sha256()
     for name in RULE_FILES:
-        f = SEEDS / name
+        files = pack.seed_files(name)
         h.update(name.encode())
-        h.update(f.read_bytes() if f.exists() else b"-")
+        for f in files:
+            h.update(f.read_bytes())
+        if not files:
+            h.update(b"-")
     return h.hexdigest()[:16]
 
 
@@ -307,7 +311,10 @@ def run_periodic(maker, days: int = 90, full: bool = False, progress=None) -> di
     ``app_setting`` ``maintenance.status`` (Admin pages can show it)."""
     from . import classify, indications, rxgroup
 
+    from . import pack
+
     say = progress or (lambda _m: None)
+    pack.prime(maker)  # the rule files are the core's and the pack's
     fingerprint = rules_fingerprint()
     with maker() as session:
         row = session.get(AppSetting, RULES_KEY)

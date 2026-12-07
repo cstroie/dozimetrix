@@ -12,7 +12,7 @@ from typing import IO
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import ctdose
+from .. import ctdose, pack
 from ..db.models import Classification, Code, CodeSystem, Event, Study
 from ..stats import BandLookup, describe
 
@@ -30,7 +30,8 @@ def build(session: Session, conds: list) -> dict:
             events[e.study_id].append(e)
     regions: dict[int, str] = {}
     exam: dict[int, str] = {}
-    system = session.scalar(select(CodeSystem.id).where(CodeSystem.key == ctdose.NATIONAL))
+    system = session.scalar(select(CodeSystem.id)
+                            .where(CodeSystem.key == ctdose.region_codes(session)[0]))
     for i in range(0, len(ids), 1000):
         chunk = ids[i:i + 1000]
         regions.update(ctdose.study_regions(session, chunk))
@@ -39,7 +40,7 @@ def build(session: Session, conds: list) -> dict:
                 .join(Code, (Code.id == Classification.code_id) & (Code.system_id == system))
                 .where(Classification.study_id.in_(chunk), Classification.event_id.is_(None))):
             exam[sid] = code
-    band = BandLookup(session, "ro-drl-age", "age")
+    band = BandLookup(session, pack.strata_scheme(session), "age")
     groups: dict[tuple, list[float]] = defaultdict(list)
     rooms: dict[int, list[float]] = defaultdict(list)
     skipped: Counter = Counter()

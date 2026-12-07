@@ -32,9 +32,11 @@ _CFG = _spec().body["compare"]
 def edrl(session) -> dict[tuple[str, str, str], float]:
     """(national exam code, band key, quantity) -> RP 185 value in the local unit, as this grid
     compares against (``drl.edrl_by_national`` with the spec's reference set and band alias)."""
+    from .. import pack
     from ..drl import edrl_by_national
 
-    return edrl_by_national(session, _CFG["reference_set"], _CFG["national_system"],
+    return edrl_by_national(session, _CFG["reference_set"],
+                            pack.resolve(session, _CFG["national_system"]),
                             _CFG["reference_system"], _CFG.get("band_alias"))
 
 

@@ -34,7 +34,6 @@ KEY = settings_keys.REPORT_DIGESTS
 SEND_HOUR = 7  # not before 07:00 on the 1st
 TOP = 8
 SILENT_DAYS = 4
-SET_KEY = "ro-ms838-2025"
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -95,7 +94,10 @@ def build(session: Session, q: str, start: dt.datetime, end: dt.datetime, now: d
     names = device_names(session)
     above = []
     try:
-        res = drl.compare(session, conds, SET_KEY, by_device=True, min_n=20, names=names)
+        from . import pack
+
+        res = drl.compare(session, conds, pack.default_set(session), by_device=True, min_n=20,
+                          names=names)
     except drl.DRLError as e:
         log.warning("digest: DRL comparison not possible: %s", e)
         res = {"rows": [], "error": str(e)}

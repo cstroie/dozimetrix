@@ -18,7 +18,7 @@ access = ["exporter"]
 [params]
 period = { type = "range" }
 q = { type = "query", default = "origin:local" }
-set = { type = "str", default = "ro-ms838-2025" }
+set = { type = "str", default = "" }
 min_n = { type = "int", default = 20 }
 
 [rules]
@@ -26,7 +26,7 @@ min_n = { value = 20, article = "ICRP 135: a minimum sample of about 20 patients
 
 [compare]
 method = "drl_summary"
-reference_set = "ro-ms838-2025"
+reference_set = "@drl_set"   # the national DRLs, else RP 185 (pack.resolve)
 min_n = "${rules.min_n}"
 sheet = "ICRP 135 summary"
 columns = ["unit", "device", "exam", "exam_name", "group", "quantity", "applies_to", "n", "median", "mean", "sd", "p25", "p75", "min", "max", "drl", "drl_unit", "median_over_drl", "status", "sample_ok"]

@@ -37,6 +37,7 @@ from collections import Counter, defaultdict
 from sqlalchemy import and_, case, or_, select
 from sqlalchemy.orm import Session, aliased
 
+from . import pack
 from .classify import normalise
 from .db.models import Classification, Code, CodeSystem, Event, SizeSource, Study
 from .devices import physical_ids
@@ -162,7 +163,7 @@ def _emas(ma, rot, pitch):
     return ma * rot / pitch if ma and rot and pitch else None
 
 
-def compare(session: Session, conds: list, region: str, *, system: str = NATIONAL,
+def compare(session: Session, conds: list, region: str, *, system: str | None = None,
             grid: str = "icrp", by: str = "protocol", by_device: bool = True, min_n: int = 10,
             estimated_weights: bool = False) -> dict:
     """The protocols of one CT region in the studies ``conds`` selects (put the period in
@@ -172,6 +173,7 @@ def compare(session: Session, conds: list, region: str, *, system: str = NATIONA
 
     if by not in ("protocol", "family"):
         raise ProtocolsError("by is protocol or family")
+    system = system or pack.exam_system(session, "CT")
     if grid not in ("icrp", "national"):
         raise ProtocolsError("grid is icrp or national")
     code = session.scalar(select(Code).join(CodeSystem).where(CodeSystem.key == system,
@@ -194,7 +196,7 @@ def compare(session: Session, conds: list, region: str, *, system: str = NATIONA
             return f"{kind}:{b}" if b else None
 
     else:
-        lk = BandLookup(session, NATIONAL_SCHEME, "age")
+        lk = BandLookup(session, pack.strata_scheme(session), "age")
         param = "age"
         labels = {f"age:{b.key}": b.label for b in lk.bands}
         labels["age:?"] = "Age unknown"

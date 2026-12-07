@@ -131,3 +131,17 @@ def test_prime_without_schema_stays_generic(monkeypatch):
 
     pack.prime(broken)
     assert pack.current().key == "generic"
+
+
+def test_wizard_loads_the_chosen_packs_seeds(session, no_fallback):
+    from sqlalchemy import select
+
+    from dozimetrix import setup
+    from dozimetrix.db.models import CodeSystem
+
+    load_all(session)  # "Create the database": before the country is chosen, the core only
+    assert "ro-drl-ms838-2025" not in set(session.scalars(select(CodeSystem.key)))
+    setup.save_site(session, {"name": "Spital", "code": "SP1", "pack": "ro"})
+    assert "ro-drl-ms838-2025" in set(session.scalars(select(CodeSystem.key)))
+    with pytest.raises(setup.SetupError):
+        setup.save_site(session, {"name": "Spital", "code": "SP1", "pack": "generic"})

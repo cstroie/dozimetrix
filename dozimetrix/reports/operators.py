@@ -26,7 +26,6 @@ def _spec():
     return loader.parse(loader.BUNDLED / f"{SPEC_ID}.toml", bundled=True)
 
 
-NATIONAL = _spec().body["outliers"]["system"]
 RATIO_FLAG, P95_FLAG = _spec().rules["ratio_flag"], _spec().rules["p95_flag"]
 
 

@@ -103,7 +103,7 @@ doc = "Age in completed years"
 header = "age_group"
 value = "age_group"
 unit = ""
-doc = "National DRL age group (OMS 838/2025): 1-4y, 5-9y, 10-14y, 15y+"
+doc = "Age group: the national DRL groups (Romania, OMS 838/2025: 1-4y, 5-9y, 10-14y, 15y+), else ICRP 135 / RP 185 extended"
 
 [[column]]
 header = "weight_kg"
@@ -145,7 +145,7 @@ doc = "Local nomenclator code (ro-nom-ct / ro-nom-rx)"
 header = "drl_exam_national"
 value = "drl_exam_national"
 unit = ""
-doc = "Exam code of the national DRL list (OMS 838/2025)"
+doc = "Exam code of the national DRL list (empty where the installation has none)"
 
 [[column]]
 header = "drl_exam_european"

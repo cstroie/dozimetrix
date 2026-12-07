@@ -47,11 +47,26 @@ from .db.models import Code, CodeSystem, GroupBand, GroupScheme, ReferenceSet, R
 from .drl import QUANTITY, Item, collect
 from .stats import describe
 
-# The exam vocabulary and age bands local DRLs are set on. They are the shared exam grid of
-# every install (OMS 838/2025 exams); whether a national DRL is compared with them is the
-# active country pack's choice (pack.drl_set, see references()).
-NATIONAL = "ro-drl-ms838-2025"
+# The exams local DRLs are set on: the national DRL exams of the country pack (Romania: OMS
+# 838/2025, with its age groups: the "national" grid), else the European RP 185 exams (ICRP 135
+# groups only); plus, in scope "all", the nomenclator exams no DRL exam covers.
+NATIONAL = "ro-drl-ms838-2025"  # the Romanian pack's (kept for the national survey, aggregate.py)
 NATIONAL_SCHEME = "ro-drl-age"
+EUROPEAN = "ec-rp185"
+
+
+def drl_exams(session: Session) -> str:
+    """The code system of the DRL exams local DRLs are set on."""
+    from . import pack
+
+    return pack.active(session).drl_system or EUROPEAN
+
+
+def default_grid(session: Session) -> str:
+    """``national`` where the country pack has national DRL groups, else ``icrp``."""
+    from . import pack
+
+    return "national" if pack.active(session).age_scheme else "icrp"
 # modality family -> [(quantity, unit, applies_to)], as the national set measures them
 QUANTITIES = {
     "CT": [("dlp", "mGy.cm", "series"), ("ctdivol", "mGy", "series"),
@@ -83,18 +98,23 @@ SCOPES = ("all", "national")
 def _templates(session: Session, grid: str, scope: str = "all") -> list[dict]:
     """Every (exam, scheme, band, quantity) the grid can hold. ``scope`` all adds the
     nomenclator exams (CT, fluoroscopy) that no national DRL covers: ``local_only`` rows."""
+    from . import pack
+
     if scope not in SCOPES:
         raise LocalDRLError("scope is all or national")
-    system = session.scalar(select(CodeSystem).filter_by(key=NATIONAL))
+    nat = drl_exams(session)
+    if grid == "national" and not pack.active(session).age_scheme:
+        raise LocalDRLError("this installation has no national DRL groups: use the icrp grid")
+    system = session.scalar(select(CodeSystem).filter_by(key=nat))
     if system is None:
-        raise LocalDRLError("the national DRL vocabulary is not loaded (dozimetrix seed)")
-    codes = [(NATIONAL, c, False) for c in session.scalars(
+        raise LocalDRLError("the DRL exam vocabulary is not loaded (dozimetrix seed)")
+    codes = [(nat, c, False) for c in session.scalars(
         select(Code).filter_by(system_id=system.id).order_by(Code.sort_order, Code.code))]
     if scope == "all":
         from .grid import crosswalk
 
         covered = {(r["from_system"], r["from_code"]) for r in crosswalk()
-                   if r["to_system"] == NATIONAL}
+                   if r["to_system"] == nat}
         for key in LOCAL_SYSTEMS:
             codes += [(key, c, True) for c in session.scalars(
                 select(Code).join(CodeSystem).where(CodeSystem.key == key)
@@ -110,7 +130,7 @@ def _templates(session: Session, grid: str, scope: str = "all") -> list[dict]:
         return [(s, b) for b in sorted(s.bands, key=lambda b: b.sort_order)]
 
     if grid == "national":
-        per_code = {(k, c.code): bands(NATIONAL_SCHEME) for k, c, _ in codes}
+        per_code = {(k, c.code): bands(pack.active(session).age_scheme) for k, c, _ in codes}
     elif grid == "icrp":
         from .grid import Grid, config
 
@@ -232,7 +252,7 @@ def _status(value: float | None, ref: float | None) -> str | None:
     return "below" if r <= 1 else "above" if r <= 1.5 else "well_above"
 
 
-def propose(session: Session, conds: list, grid: str = "national", min_n: int = 10,
+def propose(session: Session, conds: list, grid: str = "", min_n: int = 10,
             estimated_weights: bool = False, rule: str = "pooled",
             p75_n: int = P75_N, scope: str = "all") -> dict:
     """Proposed local DRLs for the studies ``conds`` selects (put the period in conds)."""
@@ -240,6 +260,7 @@ def propose(session: Session, conds: list, grid: str = "national", min_n: int = 
 
     if rule not in RULES:
         raise LocalDRLError("rule is pooled or rooms")
+    grid = grid or default_grid(session)
     templates = _templates(session, grid, scope)
     items = [Item(key=i, exam_code_id=t["code"].id, quantity=t["quantity"], unit=t["unit"],
                   applies_to=t["applies_to"], scheme=t["scheme"].key,
@@ -316,6 +337,7 @@ def adopt(session: Session, rows: list[dict], *, name: str, grid: str, start: dt
           rule: str = "pooled", p75_n: int = P75_N) -> ReferenceSet:
     """A new local reference set from the chosen proposal rows (value may be edited)."""
     now = now or dt.datetime.now()
+    grid = grid or default_grid(session)
     name = (name or "").strip()
     if not name:
         raise LocalDRLError("a name is required")
@@ -323,7 +345,7 @@ def adopt(session: Session, rows: list[dict], *, name: str, grid: str, start: dt
         raise LocalDRLError("choose at least one value")
     codes = {(k, c.code): c for k, c in session.execute(
         select(CodeSystem.key, Code).join(Code, Code.system_id == CodeSystem.id)
-        .where(CodeSystem.key.in_([NATIONAL, *LOCAL_SYSTEMS])))}
+        .where(CodeSystem.key.in_([drl_exams(session), *LOCAL_SYSTEMS])))}
     bands = {(s.key, b.key): b for s in session.scalars(select(GroupScheme)) for b in s.bands}
     key = f"{LOCAL_PREFIX}{grid}-{now:%Y%m%d-%H%M%S}"
     rs = ReferenceSet(
@@ -334,7 +356,7 @@ def adopt(session: Session, rows: list[dict], *, name: str, grid: str, start: dt
         notes=_notes(rule, min_n, p75_n))
     session.add(rs)
     for r in rows:
-        code = codes.get((r.get("system") or NATIONAL, r.get("exam")))
+        code = codes.get((r.get("system") or drl_exams(session), r.get("exam")))
         band = bands.get((r.get("scheme"), r.get("band")))
         q = r.get("quantity")
         if code is None or band is None or q not in QUANTITY:
@@ -405,12 +427,12 @@ def review(session: Session, set_key: str, conds: list, min_n: int = 10,
         local = rv.value
         over = [r for r in res["rooms"] if r["counts"] and r["median"] > local]
         new = res["value"]
-        ref = None if system != NATIONAL else refs.get(
+        ref = None if system != drl_exams(session) else refs.get(
             (code.code, band.key if band else None, rv.quantity))
         ref = ref * factor if ref else None
         rows.append({
             "exam": code.code, "exam_meaning": code.meaning, "system": system,
-            "local_only": system != NATIONAL, "projection": rv.projection,
+            "local_only": system != drl_exams(session), "projection": rv.projection,
             "band": band.key if band else None, "band_label": band.label if band else None,
             "quantity": rv.quantity, "unit": rv.unit, "local_drl": rv.value,
             "new_value": new,

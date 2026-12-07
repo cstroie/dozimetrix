@@ -60,13 +60,23 @@ asks `GET /api/pack` (web/assets/js/core/pack.js).
 4. If the country has a national ID that encodes birth date and sex, add a parser to
    `nationalid.KNOWN` and list it in `id_schemes`.
 
-### Not yet country-neutral
+### What a generic installation holds
 
-- The OMS 838/2025 exam list and its age groups are still the shared exam grid. Local DRLs,
-  drift alerts and the CT effective-dose regions are built on them, under every pack. Under
-  another pack they are only internal groups, never compared with Romanian values.
-- The classification rules (`seeds/classify_rules.toml`, `protocols.py`, `rxprotocols.py`)
-  also match Romanian protocol words. In any other language these patterns simply never match.
+Only the core seeds: the Dozimetrix nomenclator (`ro-nom-*`, the app's own exam classification,
+not a regulation), the RP 185 exams and DRLs, and the ICRP 135 / RP 185 age and weight groups.
+The OMS 838/2025 and OMS 1255/2016 code lists, the national DRLs and age groups, the crosswalk
+rows to them and the rules that classify XA, NM and PET into the OMS 1255 codes are in
+`packs/ro/seeds/`, and only a Romanian installation loads them. Features that group by exam use
+the national DRL exams where the pack has them, else the nomenclator (scan length, repeats,
+collimation, CT effective-dose regions, operator doses, drift alerts) or the RP 185 exams (local
+DRLs, the ICRP 135 grid). Age groups are the national ones, else ICRP 135 extended. Without a
+national list, XA, mammography and NM studies are not classified into exam codes.
+
+### Still to do
+
+- The Romanian report code (`reports/insp1255.py`, `art12.py`, `trend.py`, `aggregate.py`) is in
+  the core package. It is reachable only under the `ro` pack.
+- The nomenclator still has Romanian keys and names. It will get English names.
 - Report sheet headers written in Python (`specs/kinds/*`) are in Romanian.
 
 ## Population examined

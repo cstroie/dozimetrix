@@ -37,6 +37,17 @@ REGION = {
     "CT-ABDOMEN-PELVIS": "abdomen_pelvis", "CT-COL-LOMB": "abdomen_pelvis",
     "CT-TORACE-ABDOMEN": "trunk", "CT-TRUNCHI": "trunk",
 }
+# the same regions by the core nomenclator's CT codes, for an installation with no national DRL
+# exams (the nomenclator codes that the Romanian crosswalk leads to one of the codes above)
+NOM_REGION = {
+    "CT-AB": "abdomen_pelvis", "CT-ABLD": "abdomen_pelvis", "CT-ABPV": "abdomen_pelvis",
+    "CT-CERV": "neck", "CT-CR": "head", "CT-CRLD": "head", "CT-CVCC": "neck",
+    "CT-CVLM": "abdomen_pelvis", "CT-CVLS": "abdomen_pelvis", "CT-CVTH": "chest",
+    "CT-PV": "abdomen_pelvis", "CT-SN": "head", "CT-SNCO": "head", "CT-SNLD": "head",
+    "CT-TAP": "trunk", "CT-TH": "chest", "CT-THAB": "trunk", "CT-THLD": "chest",
+    "CT-TRAB": "abdomen_pelvis", "CT-TRCR": "head", "CT-TRPV": "abdomen_pelvis",
+    "CT-TRTH": "chest",
+}
 # regions in which the uterus is in or at the primary beam (conceptus.py)
 UTERUS_IN_BEAM = {"abdomen_pelvis", "trunk"}
 DAYS_PER_YEAR = 365.25
@@ -111,8 +122,9 @@ def set_rows(session: Session, rows: list[tuple[str, float | None, int, float, s
 
 
 def study_regions(session: Session, study_ids: list[int]) -> dict[int, str]:
-    """Study id -> region, from the study's national exam code."""
-    system = session.scalar(select(CodeSystem.id).where(CodeSystem.key == NATIONAL))
+    """Study id -> region, from the study's national exam code (else its nomenclator code)."""
+    key, regions = region_codes(session)
+    system = session.scalar(select(CodeSystem.id).where(CodeSystem.key == key))
     out: dict[int, str] = {}
     if system is None:
         return out
@@ -120,9 +132,18 @@ def study_regions(session: Session, study_ids: list[int]) -> dict[int, str]:
             select(Classification.study_id, Code.code)
             .join(Code, (Code.id == Classification.code_id) & (Code.system_id == system))
             .where(Classification.study_id.in_(study_ids), Classification.event_id.is_(None))):
-        if code in REGION:
-            out[sid] = REGION[code]
+        if code in regions:
+            out[sid] = regions[code]
     return out
+
+
+def region_codes(session: Session) -> tuple[str, dict[str, str]]:
+    """(code system, code -> region) of this installation's CT exam codes."""
+    from . import pack
+
+    if pack.active(session).drl_system == NATIONAL:
+        return NATIONAL, REGION
+    return "ro-nom-ct", NOM_REGION
 
 
 def estimate(s: Study, events: list[Event], region: str | None, table: KTable) -> dict:

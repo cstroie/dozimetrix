@@ -115,7 +115,9 @@ class Describer:
 
         self.grid = Grid(session)
         self.bands = {"weight": load_bands(session, WEIGHT_SCHEME)[1], "age": load_bands(session, AGE_SCHEME)[1]}
-        self.national = load_bands(session, NATIONAL_AGE_SCHEME)[1]
+        from . import pack
+
+        self.national = load_bands(session, pack.strata_scheme(session))[1]
         self.info: dict[str, dict[str, tuple[float, float, str]]] = {"weight": {}, "age": {}}
         for kind, bands in self.bands.items():
             for b in bands:

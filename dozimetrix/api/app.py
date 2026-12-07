@@ -127,7 +127,7 @@ class LoginIn(BaseModel):
 
 class LocalDRLIn(BaseModel):
     name: str
-    grid: str = "national"
+    grid: str = ""  # "": national where the country pack has national groups, else icrp
     start: dt.date
     end: dt.date
     min_n: int = 10
@@ -750,7 +750,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
 
     @app.get("/api/drl/local/propose")
     def local_drl_propose(q: str = "origin:local", start: dt.date | None = None,
-                          end: dt.date | None = None, grid: str = "national",
+                          end: dt.date | None = None, grid: str = "",
                           min_n: int = 10, estimated: bool = False, rule: str = "pooled",
                           p75_n: int = 30, scope: str = "all",
                           user: User = Depends(current_user), session: Session = Depends(db)):
@@ -770,7 +770,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         return {**out, "start": start.isoformat(), "end": end.isoformat(), "q": q}
 
     @app.get("/api/protocols/compare")
-    def protocols_compare(region: str, system: str = "ro-drl-ms838-2025",  # the exam vocabulary
+    def protocols_compare(region: str, system: str = "",  # "": the installation's CT exam codes
                           q: str = "origin:local", start: dt.date | None = None,
                           end: dt.date | None = None, grid: str = "icrp",
                           by: str = "protocol", by_device: bool = True, min_n: int = 10,

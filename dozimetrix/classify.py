@@ -23,7 +23,6 @@
 
 from __future__ import annotations
 
-import csv
 import datetime as dt
 import re
 import tomllib
@@ -65,6 +64,7 @@ FAMILY = {"DX": "rx", "CR": "rx", "PX": "rx", "RF": "rf", "XA": "xa", "CT": "ct"
 FAMILY_MODALITIES = {"rx": ["DX", "CR", "PX"], "rf": ["RF"], "xa": ["XA"], "ct": ["CT"],
                      "mg": ["MG"], "nm": ["NM"], "nmh": ["PT", "NM"]}
 STUDY_FIELDS = ("study_description", "procedure_name", "requested_procedure")
+# the DRL exam code systems a nomenclator code leads to (crosswalk): national (Romania) and RP 185
 DRL_SYSTEMS = ("ro-drl-ms838-2025", "ec-rp185")
 HEAD_CT = {"CT-CR", "CT-CRLD", "CT-CROR", "CT-CRMS", "CT-CRMF", "CT-CRPF", "CT-SN", "CT-SNLD",
            "CT-SNCO", "CT-TRCR", "AG-CR"}

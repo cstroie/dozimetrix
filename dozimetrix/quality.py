@@ -34,7 +34,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import refcache
+from . import pack, refcache
 from .db.models import (
     Classification,
     Code,
@@ -146,7 +146,7 @@ class Checker:
         from . import growth
 
         self.growth = growth.tables()
-        self.band = refcache.band_lookup(session, "ro-drl-age", "age")
+        self.band = refcache.band_lookup(session, pack.strata_scheme(session), "age")
         # (national exam code, band key) -> reference value in local units
         self.drl = national_drl(session)
 
@@ -229,7 +229,8 @@ def _national_codes(session: Session, ids: list[int]) -> dict[int, dict[int | No
     for sid, eid, code in session.execute(
             select(Classification.study_id, Classification.event_id, Code.code)
             .join(Code, Code.id == Classification.code_id).join(CodeSystem)
-            .where(CodeSystem.key == "ro-drl-ms838-2025", Classification.study_id.in_(ids))):
+            .where(CodeSystem.key == pack.active(session).drl_system,
+                   Classification.study_id.in_(ids))):
         out[sid][eid] = code
     return out
 

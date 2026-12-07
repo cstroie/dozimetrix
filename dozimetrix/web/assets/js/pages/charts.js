@@ -16,6 +16,10 @@ import { groupRows, physicalDevices, drl, isSample, getPref, putPref, me, shared
 import { summary, groupBy, histogram } from '../core/stats.js';
 import { prefs } from '../core/prefs.js';
 import { SERVER_TYPES, buildServer, serverOptions, serverSummary, defaultsFor, setDevices, multiSelect } from './charts-server.js';
+import { pack } from '../core/pack.js';
+
+// radiography grouped by the national DRL exams (Romania: OMS 838/2025), else the nomenclator ('')
+const NAT_EXAMS = (await pack()).active.drl_system || '';
 
 const page = document.getElementById('page');
 
@@ -67,7 +71,7 @@ const DEFAULT_PANELS = [
   { type: 'hist', metric: 'dlp', span: 'M' },
   { type: 'heat', metric: 'ctdivol', span: 'M' },
   { ...defaultsFor('sdrl'), span: 'L' },
-  { ...defaultsFor('sbox'), modality: 'DX', metric: 'dap', by: 'exam', series: 'age_band', system: 'ro-drl-ms838-2025', span: 'L' },
+  { ...defaultsFor('sbox'), modality: 'DX', metric: 'dap', by: 'exam', series: 'age_band', system: NAT_EXAMS, span: 'L' },
 ];
 
 // One ready-made audit per modality (tabs, like the Studies list): the charts that suit it.
@@ -77,7 +81,7 @@ const MOD_PANELS = {
   CT: DEFAULT_PANELS.filter((p) => (p.group || 'CT') === 'CT' && p.modality !== 'DX'),
   DX: [
     { type: 'dots', group: 'DX', metric: 'dap', span: 'L' },
-    srv('sbox', 'DX,CR', 'dap', { by: 'exam', series: 'age_band', system: 'ro-drl-ms838-2025', span: 'L' }),
+    srv('sbox', 'DX,CR', 'dap', { by: 'exam', series: 'age_band', system: NAT_EXAMS, span: 'L' }),
     { type: 'box', group: 'DX', metric: 'dap', span: 'M', sort: 'n' },
     { type: 'trend', group: 'DX', metric: 'dap', span: 'M', period: 'month', stat: 'median' },
     { type: 'hist', group: 'DX', metric: 'di', span: 'M' },

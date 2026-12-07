@@ -18,7 +18,6 @@ Group keys carry the parameter: ``age:1-6y``, ``weight:5-15kg``, ``age:?``, ``we
 
 from __future__ import annotations
 
-import csv
 import tomllib
 from collections import Counter, defaultdict
 from functools import cache

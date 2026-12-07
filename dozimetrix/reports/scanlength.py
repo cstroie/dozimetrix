@@ -25,16 +25,17 @@ from ..grid import Grid
 from ..protocols import _NOT_DIAGNOSTIC, MIN_SCAN_MM
 from ..stats import quantile
 
-NATIONAL = "ro-drl-ms838-2025"
 MIN_N = 20
 RATIO = 1.3
 
 
 def build(session: Session, conds: list, min_n: int = MIN_N, ratio: float = RATIO,
           limit: int = 200) -> dict:
+    from .. import pack
     from ..devices import device_names
 
-    system = session.scalar(select(CodeSystem.id).where(CodeSystem.key == NATIONAL))
+    exam_key = pack.exam_system(session, "CT")  # OMS 838 exams in Romania, else the nomenclator
+    system = session.scalar(select(CodeSystem.id).where(CodeSystem.key == exam_key))
     names = device_names(session)
     grid = Grid(session)
     weight = case((Study.weight_source == SizeSource.estimated_reference, None),
@@ -51,7 +52,7 @@ def build(session: Session, conds: list, min_n: int = MIN_N, ratio: float = RATI
                Event.scan_length_mm >= MIN_SCAN_MM,
                or_(Event.event_type.is_(None), Event.event_type != "stationary"), *conds))
     for sid, device_id, when, age, wt, code, protocol, length in rows:
-        b = grid.group(NATIONAL, code, age, wt)
+        b = grid.group(exam_key, code, age, wt)
         if b in ("?", "age:?", "weight:?") or _NOT_DIAGNOSTIC.search(normalise(protocol)):
             continue
         groups[(code, b)].append((length, sid, device_id, when, protocol))

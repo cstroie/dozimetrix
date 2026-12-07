@@ -146,7 +146,7 @@ def histogram(values: list[float], edges: list[float]) -> list[int]:
 
 def compute(session: Session, conds: list, metric: str, group_by: list[str], *,
             system: str | None = None, exams: list[str] | None = None,
-            age_scheme: str = "ro-drl-age", weight_scheme: str = "ext-body-weight",
+            age_scheme: str | None = None, weight_scheme: str = "ext-body-weight",
             bins: int = 0, min_n: int = 1, physical: dict[int, int] | None = None,
             names: dict[int, str] | None = None, limit_rows: int = 3_000_000,
             estimated_weights: bool = True) -> dict:
@@ -206,6 +206,10 @@ def compute(session: Session, conds: list, metric: str, group_by: list[str], *,
                                                             cc.meaning.label("exam_meaning"))
     q = q.where(m.column.is_not(None), *conds).limit(limit_rows)  # NULL stays NULL corrected
 
+    if "age_band" in group_by and not age_scheme:
+        from . import pack
+
+        age_scheme = pack.strata_scheme(session)  # the national DRL groups, else ICRP 135
     age = BandLookup(session, age_scheme, "age") if "age_band" in group_by else None
     weight = BandLookup(session, weight_scheme, "weight") if "weight_band" in group_by else None
     grid = None

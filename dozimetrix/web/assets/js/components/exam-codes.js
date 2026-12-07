@@ -3,9 +3,13 @@
 // the grouped code picker.
 import { h } from '../core/dom.js';
 import { codes } from '../core/api.js';
+import { pack } from '../core/pack.js';
 
-export const FAMILIES = { rx: 'Radiography', rf: 'Fluoroscopy', xa: 'Interventional (XA)', ct: 'CT', mg: 'Mammography', nm: 'Nuclear medicine', nmh: 'PET/CT, SPECT/CT' };
-export const SYSTEM = { rx: 'ro-nom-rx', rf: 'ro-nom-rx', xa: 'ro-insp-1255-xa', ct: 'ro-nom-ct', mg: 'ro-insp-1255-rx', nm: 'ro-insp-1255-nm', nmh: 'ro-insp-1255-nm-hybrid' };
+const ALL_FAMILIES = { rx: 'Radiography', rf: 'Fluoroscopy', xa: 'Interventional (XA)', ct: 'CT', mg: 'Mammography', nm: 'Nuclear medicine', nmh: 'PET/CT, SPECT/CT' };
+// the core nomenclator, and the families the country pack codes (Romania: the OMS 1255 codes)
+export const SYSTEM = { rx: 'ro-nom-rx', rf: 'ro-nom-rx', ct: 'ro-nom-ct', ...((await pack()).active.nomenclator || {}) };
+/** The families this installation classifies (those with a code list). */
+export const FAMILIES = Object.fromEntries(Object.entries(ALL_FAMILIES).filter(([k]) => SYSTEM[k]));
 export const FIELD_LABEL = { protocol: 'Protocol', anatomy: 'Anatomy', study_description: 'Study description', procedure_name: 'Procedure' };
 const codeCache = new Map();
 

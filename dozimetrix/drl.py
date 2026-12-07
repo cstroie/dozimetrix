@@ -90,6 +90,8 @@ def edrl_by_national(session: Session, reference_set: str, national_system: str,
         .join(Code, Code.id == ReferenceValue.exam_code_id)
         .join(GroupBand, GroupBand.id == ReferenceValue.band_id)
         .where(ReferenceValue.set_id == rs.id, ReferenceValue.quantity.in_(list(QUANTITY))))}
+    if national == european:  # the grid's rows are the RP 185 exams themselves
+        return values
     from .grid import crosswalk
 
     xw = crosswalk()

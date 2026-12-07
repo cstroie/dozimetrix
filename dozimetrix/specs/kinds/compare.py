@@ -62,12 +62,14 @@ def grid_report(ctx: Context) -> dict:
     "Weight unknown" instead of a weight group (measured / reported weights only)."""
     cfg = ctx.spec.body["compare"]
     session, conds = ctx.session, ctx.conds
-    national = cfg["national_system"]
+    from ... import pack
+
+    national = pack.resolve(session, cfg["national_system"])
     min_n = int(ctx.params.get("min_n") or cfg["min_n"])
     estimated = bool(ctx.params.get("estimated", False))
     above = float(cfg.get("above_limit", 1.5))
     grid = Grid(session)
-    edrl = edrl_by_national(session, cfg["reference_set"], cfg["national_system"],
+    edrl = edrl_by_national(session, cfg["reference_set"], national,
                             cfg["reference_system"], cfg.get("band_alias"))
     period = [Study.study_datetime >= ctx.start, Study.study_datetime < ctx.end]
     rows = []
@@ -170,7 +172,9 @@ def summary_rows(ctx: Context) -> list[dict]:
     from ...drl import compare
 
     cfg = ctx.spec.body["compare"]
-    set_key = ctx.params.get("set") or cfg["reference_set"]
+    from ... import pack
+
+    set_key = pack.resolve(ctx.session, ctx.params.get("set") or cfg["reference_set"])
     min_n = int(ctx.params.get("min_n") or cfg["min_n"])
     out = []
     for by_device in (True, False):

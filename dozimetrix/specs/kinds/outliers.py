@@ -13,8 +13,8 @@ share >= ``p95_flag`` (twice what chance gives). All three thresholds, and ``min
 an exam and age group need before anyone is compared with it), are rules of the spec.
 
     [outliers]
-    system = "ro-drl-ms838-2025"       # the national exam codes the values are grouped by
-    band_scheme = "ro-drl-age"
+    system = "@exams"                  # the exam codes the values are grouped by (pack.resolve)
+    band_scheme = "@strata"            # and the age groups
     min_group = "${rules.min_group}"   ratio_flag = "${rules.ratio_flag}"
     p95_flag = "${rules.p95_flag}"     min_n = "${rules.min_n}"
     [[outliers.source]]                # where the values come from
@@ -60,10 +60,19 @@ def quantile(xs: list[float], p: float) -> float:
     return xs[lo] + (xs[min(lo + 1, len(xs) - 1)] - xs[lo]) * (k - lo)
 
 
+def _systems(session, body: dict) -> list[str]:
+    """The spec's exam code system(s): a key, a list, or "@exams" (pack.resolve)."""
+    from ... import pack
+
+    v = pack.resolve(session, body["system"])
+    return [v] if isinstance(v, str) else list(v)
+
+
 def _samples(session, conds: list, body: dict) -> list[tuple]:
     """(study id, device id, operator, exam code, age days, value)."""
-    sys_id = session.scalar(select(CodeSystem.id).where(CodeSystem.key == body["system"]))
-    if sys_id is None:
+    systems = _systems(session, body)
+    sys_ids = list(session.scalars(select(CodeSystem.id).where(CodeSystem.key.in_(systems))))
+    if not sys_ids:
         return []
     cols = (Study.id, Study.device_id, Study.operator_name, Code.code, Study.age_days)
     out: list[tuple] = []
@@ -76,12 +85,12 @@ def _samples(session, conds: list, body: dict) -> list[tuple]:
             q = (select(*cols, value)
                  .join(Classification, (Classification.study_id == Study.id)
                        & Classification.event_id.is_(None))
-                 .join(Code, (Code.id == Classification.code_id) & (Code.system_id == sys_id))
+                 .join(Code, (Code.id == Classification.code_id) & (Code.system_id.in_(sys_ids)))
                  .where(*conds, Study.modality.in_(src["modalities"]), value > 0))
         else:
             q = (select(*cols, value).join(Event, Event.study_id == Study.id)
                  .join(Classification, Classification.event_id == Event.id)
-                 .join(Code, (Code.id == Classification.code_id) & (Code.system_id == sys_id))
+                 .join(Code, (Code.id == Classification.code_id) & (Code.system_id.in_(sys_ids)))
                  .where(*conds, Study.modality.in_(src["modalities"]), value > 0))
         out += session.execute(q).all()
     return out
@@ -92,10 +101,13 @@ def build_report(ctx: Context) -> dict:
     body = spec.body["outliers"]
     min_group, ratio_flag, p95_flag = body["min_group"], body["ratio_flag"], body["p95_flag"]
     min_n = int(ctx.params.get("min_n") or body["min_n"])
-    band = BandLookup(session, body["band_scheme"], "age")
+    from ... import pack
+
+    band = BandLookup(session, pack.resolve(session, body["band_scheme"]), "age")
     names = device_names(session)
     meanings = {c: m for c, m in session.execute(
-        select(Code.code, Code.meaning).join(CodeSystem).where(CodeSystem.key == body["system"]))}
+        select(Code.code, Code.meaning).join(CodeSystem)
+        .where(CodeSystem.key.in_(_systems(session, body))))}
     groups: dict[tuple, list[float]] = defaultdict(list)
     rows = []
     for sid, did, op, code, age, v in _samples(session, ctx.conds, body):

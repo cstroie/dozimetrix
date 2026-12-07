@@ -36,7 +36,6 @@ from ..grid import Grid
 from ..qa import Factors
 from ..stats import median
 
-NATIONAL = "ro-drl-ms838-2025"
 MIN_ROOM, MIN_DEPT = 10, 20
 HIGH, LOW = 1.5, 1 / 1.5  # a group is high (low) at 1.5 × the department's median area
 UNIFORM_SHARE = 0.7  # of a room's groups off in the same direction: a calibration error
@@ -46,9 +45,11 @@ AREA_MIN, AREA_MAX = 5.0, 3000.0  # cm²: outside, the kerma or DAP is a unit or
 
 def build(session: Session, conds: list, min_room: int = MIN_ROOM,
           min_dept: int = MIN_DEPT) -> dict:
+    from .. import pack
     from ..devices import device_names
 
-    system = session.scalar(select(CodeSystem.id).where(CodeSystem.key == NATIONAL))
+    exam_key = pack.exam_system(session, "DX")  # OMS 838 exams in Romania, else the nomenclator
+    system = session.scalar(select(CodeSystem.id).where(CodeSystem.key == exam_key))
     names = device_names(session)
     grid = Grid(session)
     cells: dict[tuple, list[float]] = defaultdict(list)  # (room, code, band) -> areas
@@ -63,7 +64,7 @@ def build(session: Session, conds: list, min_room: int = MIN_ROOM,
         .join(Code, (Code.id == Classification.code_id) & (Code.system_id == system))
         .where(Study.modality.in_(("DX", "CR")), Event.dap > 0, Event.rp_dose > 0, *conds))
     for device_id, code, age, wt, dap, ka, when in rows:
-        b = grid.group(NATIONAL, code, age, wt)
+        b = grid.group(exam_key, code, age, wt)
         area = dap * factors.at(device_id, when) / ka
         if b not in ("?", "age:?", "weight:?") and AREA_MIN <= area <= AREA_MAX:
             cells[(device_id, code, b)].append(area)

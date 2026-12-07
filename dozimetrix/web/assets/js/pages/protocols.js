@@ -8,13 +8,17 @@ import { doseTabs } from '../components/admin-tabs.js';
 import { h, clear, loadingPanel, section } from '../core/dom.js';
 import { num } from '../core/format.js';
 import { codes, protocolsCompare } from '../core/api.js';
+import { pack } from '../core/pack.js';
+
+// the national DRL exams (Romania: OMS 838/2025) where the installation has them, and the nomenclator
+const NAT = (await pack()).active.drl_system;
 
 const page = document.getElementById('page');
 const iso = (d) => d.toISOString().slice(0, 10);
 const today = new Date();
 const yearAgo = new Date(today.getFullYear() - 1, today.getMonth(), today.getDate() + 1);
 const state = {
-  region: 'CT-CAP', system: 'ro-drl-ms838-2025', grid: 'icrp', by: 'protocol', by_device: true,
+  region: NAT ? 'CT-CAP' : 'CT-CR', system: NAT || 'ro-nom-ct', grid: 'icrp', by: 'protocol', by_device: true,
   min_n: 10, estimated: false, q: 'origin:local', start: iso(yearAgo), end: iso(today),
 };
 const d1 = (v) => (v == null ? '—' : num(v, v >= 100 ? 0 : v >= 10 ? 1 : 2));
@@ -84,11 +88,11 @@ async function render() {
       h('div', { id: 'result' })));
   let list = [];
   try {
-    const [nat, loc] = await Promise.all([codes('ro-drl-ms838-2025'), codes('ro-nom-ct')]);
-    list = [...nat.filter((c) => c.modality === 'CT').map((c) => ['ro-drl-ms838-2025', c]), ...loc.map((c) => ['ro-nom-ct', c])];
+    const [nat, loc] = await Promise.all([NAT ? codes(NAT) : [], codes('ro-nom-ct')]);
+    list = [...nat.filter((c) => c.modality === 'CT').map((c) => [NAT, c]), ...loc.map((c) => ['ro-nom-ct', c])];
   } catch (e) { clear(document.getElementById('result')).append(h('p', { class: 'error' }, e.message)); return; }
   const regionSel = h('select', { class: 'input', onchange: (e) => { [state.system, state.region] = e.target.value.split('|'); } },
-    list.map(([sys, c]) => h('option', { value: `${sys}|${c.code}`, selected: c.code === state.region && sys === state.system }, `${c.meaning} (${c.code}${sys === 'ro-nom-ct' ? ', local' : ''})`)));
+    list.map(([sys, c]) => h('option', { value: `${sys}|${c.code}`, selected: c.code === state.region && sys === state.system }, `${c.meaning} (${c.code}${sys === 'ro-nom-ct' && NAT ? ', local' : ''})`)));
   const inp = (k, attrs) => h('input', { class: 'input', value: state[k], ...attrs, onchange: (e) => { state[k] = attrs.type === 'number' ? Number(e.target.value) : e.target.value; } });
   document.getElementById('bar').append(
     field('Region', regionSel),

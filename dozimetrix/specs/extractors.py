@@ -197,7 +197,10 @@ def drl_dataset_rows(ctx: Context) -> Iterator[Row]:
     from ..classify import view_code
 
     session, secret = ctx.session, ctx.secret
-    _, nat_bands = load_bands(session, "ro-drl-age")
+    from .. import pack
+
+    _, nat_bands = load_bands(session, pack.strata_scheme(session))
+    national = pack.active(session).drl_system  # None: European and nomenclator codes only
     ids = list(session.scalars(select(Study.id).where(*window_conds(ctx))
                                .order_by(Study.study_datetime, Study.id)))
     devices = {d.id: d for d in session.scalars(select(Device))}
@@ -227,13 +230,13 @@ def drl_dataset_rows(ctx: Context) -> Iterator[Row]:
             for e in events.get(s.id, []):
                 if s.modality in EXPOSURE_EXAM:
                     ec = event_codes.get(e.id, {})
-                    key = (ec.get(NATIONAL), ec.get(EUROPEAN), ec.get("ro-nom-rx"),
+                    key = (ec.get(national), ec.get(EUROPEAN), ec.get("ro-nom-rx"),
                            view_code(e.view, e.protocol))
                 else:  # a CT series of another region than its study has its own codes
                     c = event_codes.get(e.id) or sc
-                    key = (c.get(NATIONAL), c.get(EUROPEAN),
+                    key = (c.get(national), c.get(EUROPEAN),
                            next((c[k] for k in NOMENCLATORS if k in c), None), None)
-                if key[0] or key[1]:
+                if key[0] or key[1] or (not national and key[2]):
                     groups[key].append(e)
             for (nat, eu, nom, view), evs in groups.items():
                 yield _row(ctx, s, p, _dataset_row(ctx, s, p, devices, physical, secret, fac,

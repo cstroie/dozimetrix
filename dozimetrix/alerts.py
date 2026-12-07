@@ -616,8 +616,11 @@ def _drift_samples(session: Session, lo: dt.datetime, hi: dt.datetime,
                    devices: list[int], mods: list[str] | None) -> list[tuple]:
     """(device, national exam code, age days, time, dose, study id): CT DLP and
     fluoroscopy DAP per study, radiography DAP per projection."""
-    sys_id = session.scalar(select(CodeSystem.id).where(CodeSystem.key == "ro-drl-ms838-2025"))
-    if sys_id is None:
+    from . import pack
+
+    sys_ids = list(session.scalars(select(CodeSystem.id)
+                                   .where(CodeSystem.key.in_(pack.exam_systems(session)))))
+    if not sys_ids:
         return []
     base = [Study.device_id.in_(devices), Study.study_datetime > lo, Study.study_datetime <= hi]
     out = []
@@ -629,7 +632,7 @@ def _drift_samples(session: Session, lo: dt.datetime, hi: dt.datetime,
                    Study.id)
             .join(Classification, (Classification.study_id == Study.id)
                   & Classification.event_id.is_(None))
-            .join(Code, (Code.id == Classification.code_id) & (Code.system_id == sys_id))
+            .join(Code, (Code.id == Classification.code_id) & (Code.system_id.in_(sys_ids)))
             .where(*base, Study.modality.in_(study_mods), dose > 0)).all()
     rx_mods = [m for m in ("DX", "CR") if not mods or m in mods]
     if rx_mods:
@@ -639,7 +642,7 @@ def _drift_samples(session: Session, lo: dt.datetime, hi: dt.datetime,
                    Study.id)
             .join(Event, Event.study_id == Study.id)
             .join(Classification, Classification.event_id == Event.id)
-            .join(Code, (Code.id == Classification.code_id) & (Code.system_id == sys_id))
+            .join(Code, (Code.id == Classification.code_id) & (Code.system_id.in_(sys_ids)))
             .where(*base, Study.modality.in_(rx_mods), Event.dap > 0)).all()
     return out
 
@@ -655,7 +658,9 @@ def _drift(session: Session, rule: AlertRule, now: dt.datetime) -> list[dict]:
     devices = _local_devices(session)
     if not devices:
         return []
-    band = BandLookup(session, "ro-drl-age", "age")
+    from . import pack
+
+    band = BandLookup(session, pack.strata_scheme(session), "age")
     w1, w2, w0 = now - DRIFT_WEEK, now - 2 * DRIFT_WEEK, now - 2 * DRIFT_WEEK - DRIFT_BASE
     groups: dict[tuple, dict[str, list]] = defaultdict(lambda: defaultdict(list))
     for did, code, age, t, v, sid in _drift_samples(session, w0, now, list(devices),
@@ -861,10 +866,11 @@ def _sustained(session: Session, rule: AlertRule, now: dt.datetime) -> list[dict
     the trigger for an optimisation review. The reference set is ``metric`` (default the
     national one; a local set's key works too). Once per room, exam, group and quarter."""
     from . import drl as drl_mod
+    from . import pack
     from .devices import device_names, overrides, physical_ids
     from .query import conditions, parse
 
-    set_key = rule.metric or "ro-ms838-2025"
+    set_key = rule.metric or pack.default_set(session)
     q2 = _prev_quarter(_quarter_start(now))
     q1 = _prev_quarter(q2)
     base = conditions(parse("origin:local"), now, overrides(session))

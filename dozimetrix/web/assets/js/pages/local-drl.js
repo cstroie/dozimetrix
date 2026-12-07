@@ -18,7 +18,7 @@ const TONE = { below: 'ok', above: 'warn', well_above: 'alert' };
 const iso = (d) => d.toISOString().slice(0, 10);
 const today = new Date();
 const yearAgo = new Date(today.getFullYear() - 1, today.getMonth(), today.getDate() + 1);
-const state = { start: iso(yearAgo), end: iso(today), grid: 'national', min_n: 10, p75_n: 30, rule: 'pooled', scope: 'all', q: 'origin:local', estimated: false };
+const state = { start: iso(yearAgo), end: iso(today), grid: P.active.age_scheme ? 'national' : 'icrp', min_n: 10, p75_n: 30, rule: 'pooled', scope: 'all', q: 'origin:local', estimated: false };
 
 function field(label, input) { return h('label', { class: 'row', style: { gap: '6px' } }, h('span', { class: 'muted small' }, label), input); }
 
@@ -51,10 +51,10 @@ async function render() {
         h('option', { value: 'pooled', selected: state.rule === 'pooled' }, 'Pooled: P75 if enough values, else median'),
         h('option', { value: 'rooms', selected: state.rule === 'rooms' }, 'ICRP 135: P75 of the room medians'))),
       field('Exams', h('select', { class: 'input', onchange: (e) => { state.scope = e.target.value; } },
-        h('option', { value: 'all', selected: state.scope === 'all' }, P.active.drl_label ? 'All, including those without a national DRL' : 'All, including nomenclator exams with no DRL group'),
-        h('option', { value: 'national', selected: state.scope === 'national' }, P.active.drl_label ? 'Only those with a national DRL' : 'Only the DRL exam groups'))),
+        h('option', { value: 'all', selected: state.scope === 'all' }, P.active.drl_label ? 'All, including those without a national DRL' : 'All, including nomenclator exams with no RP 185 group'),
+        h('option', { value: 'national', selected: state.scope === 'national' }, P.active.drl_label ? 'Only those with a national DRL' : 'Only the RP 185 exams'))),
       field('Groups', h('select', { class: 'input', onchange: (e) => { state.grid = e.target.value; } },
-        h('option', { value: 'national', selected: state.grid === 'national' }, P.active.drl_label ? `National age groups (${P.active.drl_label})` : 'Age groups 1–4/5–9/10–14/15+'),
+        P.active.age_scheme ? h('option', { value: 'national', selected: state.grid === 'national' }, `National age groups (${P.active.drl_label})`) : null,
         h('option', { value: 'icrp', selected: state.grid === 'icrp' }, 'ICRP 135 / RP 185: head by age, body by weight'))),
       h('label', { class: 'row', title: 'Body groups by weight: include weights estimated from the growth charts (median for age and sex)' },
         h('input', { type: 'checkbox', checked: state.estimated, onchange: (e) => { state.estimated = e.target.checked; } }), 'Include estimated weights')),
