@@ -48,9 +48,17 @@ from .db.models import (
 )
 
 SEEDS = Path(__file__).parent / "seeds"
-NOMENCLATOR = {"rx": "ro-nom-rx", "rf": "ro-nom-rx", "ct": "ro-nom-ct",
-               "xa": "ro-insp-1255-xa", "mg": "ro-insp-1255-rx", "nm": "ro-insp-1255-nm",
-               "nmh": "ro-insp-1255-nm-hybrid"}
+# the core nomenclator: the code list each exam family is classified into; a country pack adds
+# the families it codes (pack.toml [nomenclator]), see nomenclator()
+NOMENCLATOR = {"rx": "ro-nom-rx", "rf": "ro-nom-rx", "ct": "ro-nom-ct"}
+
+
+def nomenclator(pack_key: str | None = None) -> dict[str, str]:
+    """Family -> code list in this installation: the core's and its country pack's."""
+    from . import pack
+
+    p = pack.get(pack_key) if pack_key else pack.current()
+    return {**NOMENCLATOR, **dict(p.nomenclator)}
 FAMILY = {"DX": "rx", "CR": "rx", "PX": "rx", "RF": "rf", "XA": "xa", "CT": "ct",
           "MG": "mg", "NM": "nm", "PT": "nmh"}
 # modalities whose studies a family's human decisions apply to (NM with a CT dose is nmh)
@@ -161,9 +169,19 @@ class Rules:
     contrast: dict[str, re.Pattern]
 
     @classmethod
-    def load(cls, path: Path = SEEDS / "classify_rules.toml") -> Rules:
-        with path.open("rb") as fh:
-            raw = tomllib.load(fh)
+    def load(cls, path: Path | None = None, pack_key: str | None = None) -> Rules:
+        """The rules of ``path``, or the core's then the country pack's (pack.py)."""
+        from . import pack
+
+        paths = [path] if path else pack.seed_files("classify_rules.toml", pack_key)
+        raw: dict = {}
+        for p in paths:
+            with p.open("rb") as fh:
+                for k, v in tomllib.load(fh).items():
+                    if isinstance(v, list):
+                        raw.setdefault(k, []).extend(v)
+                    else:
+                        raw.setdefault(k, {}).update(v)
         fams = {f: [(r["code"], re.compile(r["match"])) for r in raw.get(f, [])]
                 for f in ("rx", "rx_last", "rf", "ct", "xa", "xa_last", "nm", "nmh")}
         con = {k: re.compile(v) for k, v in raw.get("contrast", {}).items()}
@@ -188,14 +206,17 @@ class Rules:
         return "NC" if c and n else "C" if c else "N" if n else None
 
 
-_DEFAULT: Rules | None = None
+_DEFAULT: dict[str, Rules] = {}
 
 
 def default_rules() -> Rules:
-    global _DEFAULT
-    if _DEFAULT is None:
-        _DEFAULT = Rules.load()
-    return _DEFAULT
+    """The rules of the pack in use (resolved by the caller's session, see Classifier)."""
+    from . import pack
+
+    key = pack.current().key
+    if key not in _DEFAULT:
+        _DEFAULT[key] = Rules.load(pack_key=key)
+    return _DEFAULT[key]
 
 
 Row = tuple[int, "int | None", "int | None"]  # code_id, mapping_id, event_id
@@ -223,21 +244,24 @@ class Classifier:
     """Load rules, codes, crosswalk and confirmed mappings once; classify many studies."""
 
     def __init__(self, session: Session, rules: Rules | None = None):
+        from . import pack
+
         self.session = session
+        pack.active(session)  # the rules and the crosswalk are the core's and the pack's
         self.rules = rules or default_rules()
+        self.nom = nomenclator()
         self.code_id: dict[tuple[str, str], int] = {}
         for sys_key, code, cid in session.execute(
                 select(CodeSystem.key, Code.code, Code.id).join(Code.system)):
             self.code_id[(sys_key, code)] = cid
         self.code_key = {v: k for k, v in self.code_id.items()}
         self.crosswalk: dict[int, list[tuple[set[str] | None, int]]] = defaultdict(list)
-        with (SEEDS / "crosswalk.csv").open(encoding="utf-8", newline="") as fh:
-            for r in csv.DictReader(fh):
-                src = self.code_id.get((r["from_system"], r["from_code"]))
-                dst = self.code_id.get((r["to_system"], r["to_code"]))
-                if src and dst:
-                    views = None if r["views"] == "*" else set(r["views"].split("|"))
-                    self.crosswalk[src].append((views, dst))
+        for r in pack.read_csv("crosswalk.csv"):
+            src = self.code_id.get((r["from_system"], r["from_code"]))
+            dst = self.code_id.get((r["to_system"], r["to_code"]))
+            if src and dst:
+                views = None if r["views"] == "*" else set(r["views"].split("|"))
+                self.crosswalk[src].append((views, dst))
         # confirmed human mappings: (family, field, normalised text) -> (code id, mapping id)
         self.overrides: dict[tuple[str, str, str], tuple[int, int]] = {}
         for m in session.scalars(select(CodeMapping).where(
@@ -258,7 +282,7 @@ class Classifier:
         hit = self.overrides.get(key)
         if hit is None:
             code = self.rules.match(family, text)
-            cid = self.code_id.get((NOMENCLATOR[family], code)) if code else None
+            cid = self.code_id.get((self.nom.get(family), code)) if code else None
             hit = (cid, None) if cid else None
         self._memo[key] = hit
         return hit
@@ -275,7 +299,7 @@ class Classifier:
         for _, raw in pairs:
             text = normalise(raw)
             code = self.rules.match(f"{family}_last", text) if text else None
-            cid = self.code_id.get((NOMENCLATOR[family], code)) if code else None
+            cid = self.code_id.get((self.nom.get(family), code)) if code else None
             if cid:
                 return cid, None
         return None
@@ -327,7 +351,7 @@ class Classifier:
         hit = self.first(family, _study_pairs(study))
         if hit is None:  # NM descriptions are vague: the agent and the events say more
             code = self.rules.match(family, nm_text(study, events))
-            cid = self.code_id.get((NOMENCLATOR[family], code)) if code else None
+            cid = self.code_id.get((self.nom.get(family), code)) if code else None
             hit = (cid, None) if cid else None
         return (self._with_drl(*hit) if hit else []), None
 

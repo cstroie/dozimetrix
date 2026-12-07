@@ -45,6 +45,8 @@ class Pack:
     drl_label: str | None
     age_scheme: str | None
     id_schemes: tuple[str, ...]
+    # exam family -> the code list it is classified into, beyond the core nomenclator's
+    nomenclator: tuple[tuple[str, str], ...] = ()
 
     @property
     def folder(self) -> Path:
@@ -63,7 +65,7 @@ class Pack:
                 "country": self.country, "language": self.language,
                 "drl_system": self.drl_system, "drl_set": self.drl_set,
                 "drl_label": self.drl_label, "age_scheme": self.age_scheme,
-                "id_schemes": list(self.id_schemes)}
+                "id_schemes": list(self.id_schemes), "nomenclator": dict(self.nomenclator)}
 
 
 @cache
@@ -77,7 +79,8 @@ def available() -> dict[str, Pack]:
             country=m.get("country", ""), language=m.get("language", "en"),
             drl_system=m.get("drl_system") or None, drl_set=m.get("drl_set") or None,
             drl_label=m.get("drl_label") or None, age_scheme=m.get("age_scheme") or None,
-            id_schemes=tuple(m.get("id_schemes", ())))
+            id_schemes=tuple(m.get("id_schemes", ())),
+            nomenclator=tuple((m.get("nomenclator") or {}).items()))
     return out
 
 
@@ -202,3 +205,48 @@ def prime(maker) -> None:
             active(session)
     except Exception:  # noqa: BLE001 – no database yet (setup, migrate): stay generic
         pass
+
+
+# ------------------------------------------------------------------------------ seed data
+
+CORE_SEEDS = Path(__file__).resolve().parent / "seeds"
+
+
+def seed_roots(key: str | None = None) -> list[Path]:
+    """The folders of seed data an install uses: the core's, then its pack's (``seeds/``)."""
+    p = get(key) if key else current()
+    extra = p.folder / "seeds"
+    return [CORE_SEEDS] + ([extra] if extra.is_dir() else [])
+
+
+def seed_files(name: str, key: str | None = None) -> list[Path]:
+    """Every existing ``name`` (e.g. ``crosswalk.csv``, ``codes/x.csv``) in the seed roots."""
+    return [r / name for r in seed_roots(key) if (r / name).is_file()]
+
+
+def seed_file(name: str, key: str | None = None) -> Path:
+    """The one file ``name`` (a code list, a DRL table): the pack's, else the core's."""
+    found = seed_files(name, key)
+    if not found:
+        raise FileNotFoundError(f"seed file {name} is in no seed folder")
+    return found[-1]
+
+
+def read_csv(name: str, key: str | None = None) -> list[dict]:
+    """The rows of ``name`` from every seed root, core first."""
+    import csv
+
+    rows: list[dict] = []
+    for f in seed_files(name, key):
+        with f.open(encoding="utf-8", newline="") as fh:
+            rows += list(csv.DictReader(fh))
+    return rows
+
+
+def read_toml_lists(name: str, table: str, key: str | None = None) -> list[dict]:
+    """The ``[[table]]`` entries of ``name`` from every seed root, core first."""
+    out: list[dict] = []
+    for f in seed_files(name, key):
+        with f.open("rb") as fh:
+            out += tomllib.load(fh).get(table, [])
+    return out

@@ -1,0 +1,215 @@
+# Classification rules into the Romanian national codes (packs/ro): interventional (xa) and
+# nuclear medicine (nm, nmh) studies go straight to the OMS 1255/2016 codes, which have no
+# nomenclator of their own. Same format as seeds/classify_rules.toml.
+
+[[xa]]
+code = "CAp1"
+match = 'coronar\w* .*(ptca|pci|stent|angioplast)'
+[[xa]]
+code = "Ap1"
+match = '\bptca\b|\bpci\b|angioplast\w* coronar'
+[[xa]]
+code = "C1"
+match = 'coronar'
+[[xa]]
+code = "DS"
+match = '\basd\b|\bvsd\b|septal|amplatz|occlud|ocluder|ocluzor'
+[[xa]]
+code = "CA"
+match = 'coarct'
+[[xa]]
+code = "AB"
+match = 'ablat'
+[[xa]]
+code = "BEM"
+match = 'biops\w* endomioc|endomyocard'
+[[xa]]
+code = "IS"
+match = 'pacemaker|stimulator|defibril|\bicd\b'
+[[xa]]
+code = "EC"
+match = 'emboli[sz]\w* (cerebr|neuro)|neuro\w* emboli[sz]|emboli[sz]\w* (de )?mav\b|\bmav\b\w* emboli[sz]'
+[[xa]]
+code = "EP"
+match = 'emboli[sz]'
+[[xa]]
+code = "Vp"
+match = 'vertebropl|cifopl|kyphopl'
+[[xa]]
+code = "O"
+match = 'metallentfernung'
+[[xa]]
+code = "F"
+match = 'flebogr|phlebogr|venogr'
+[[xa]]
+code = "A1"
+match = 'dsa neuro|angiogr\w* cerebr|cerebral angio| cerebral \d+ fps '
+[[xa]]
+code = "A5"
+match = 'dsa extremit| (upper|lower) legs \d+ fps '
+[[xa]]
+code = "A2"
+match = 'carotid'
+[[xa]]
+code = "A3"
+match = 'dsa body|aortogr|angiogr\w* (abdom|renal|mezenter)'
+[[xa]]
+code = "A7"
+match = 'spinal'
+[[xa]]
+code = "ALTRI"
+match = 'cardiac intervention|interventi\w* cardi|valvulopl|ductus|\bpda\b|canal arterial'
+
+# ---------------------------------------------------------------- CT
+
+[[nm]]
+code = "SDM"
+match = 'meckel'
+[[nm]]
+code = "SNE"
+match = 'tektrotyd|hynic|octreo|somatostat|neuroendocr'
+[[nm]]
+code = "SL1"
+match = 'limfo|lympho|santinel|sentinel|nanocol|nanoscan'
+[[nm]]
+code = "SPT1"
+match = '(?=.*paratir|.*parathyr)(?=.*tetrofosmin)'
+[[nm]]
+code = "SPT2"
+match = '(?=.*paratir|.*parathyr)(?=.*pertechnet|.*tco4)(?=.*mibi)'
+[[nm]]
+code = "SPT3"
+match = '(?=.*paratir|.*parathyr)(?=.*mibi)'
+[[nm]]
+code = "SV6"
+match = '(?=.*mibg)(?=.*\b(i ?131|131 ?i|iod ?131)\b)'
+[[nm]]
+code = "SV7"
+match = '(?=.*mibg)(?=.*\b(i ?123|123 ?i|iod ?123)\b)'
+[[nm]]
+code = "ST3"
+match = '(?=.*tiroid|.*thyr)(?=.*captare|.*functi|.*uptake)(?=.*\b(i ?131|131 ?i|iod ?131|nai)\b)'
+[[nm]]
+code = "ST4"
+match = '(?=.*tiroid|.*thyr)(?=.*captare|.*functi|.*uptake)(?=.*pertechnet|.*tco4|.*\btc ?99m|.*99m ?tc)'
+[[nm]]
+code = "ST2"
+match = '(?=.*tiroid|.*thyr)(?=.*\b(i ?131|131 ?i|iod ?131|nai)\b)'
+[[nm]]
+code = "ST1"
+match = '(?=.*tiroid|.*thyr)(?=.*pertechnet|.*tco4|.*\btc ?99m|.*99m ?tc)'
+[[nm]]
+code = "SV3"
+match = 'sestamibi|\bmibi\b'
+[[nm]]
+code = "SV4"
+match = 'tetrofosmin|myoview'
+[[nm]]
+code = "SV2"
+match = '(?=.*\brbc\b|.*eritrocit|.*hemati|.*\bmuga\b|.*ventriculogra)'
+[[nm]]
+code = "SV5"
+match = '(?=.*\bpyp\b|.*pirofosfat|.*pyrophosph)(?=.*cardi|.*amiloid|.*amyloid)'
+[[nm]]
+code = "SV1"
+match = '(?=.*cardi|.*miocard|.*myocard)(?=.*pertechnet|.*tco4)'
+[[nm]]
+code = "SH2"
+match = '\bhida\b|\bdipa\b|disida|mebrofenin|biliar|colescint|hepatobil'
+[[nm]]
+code = "SH1"
+match = '(?=.*hepat|.*splen|.*ficat)(?=.*pertechnet|.*tco4|.*coloid|.*colloid)'
+[[nm]]
+code = "SR5"
+match = '\bmag ?3\b|mertiat'
+[[nm]]
+code = "SR4"
+match = '\bdmsa\b|succimer'
+[[nm]]
+code = "SR2"
+match = '\bdtpa\b|pentetat'
+[[nm]]
+code = "SR3"
+match = 'glucoheptonat'
+[[nm]]
+code = "SR1"
+match = '(?=.*renal|.*rinich|.*kidney|.*nefro)(?=.*pertechnet|.*tco4)'
+[[nm]]
+code = "SO3"
+match = '\bhdp\b|\bhmdp\b|oxidronat'
+[[nm]]
+code = "SO2"
+match = '\bmdp\b|\bmdt\b|medronat'
+[[nm]]
+code = "SO4"
+match = '(?=.*\bpyp\b|.*pirofosfat|.*pyrophosph)(?=.*\bos|.*bone|.*schelet)'
+[[nm]]
+code = "SO1"
+match = '(?=.*\bosoas|.*\bbone\b|.*schelet)(?=.*pertechnet|.*tco4)'
+[[nm]]
+code = "SP3"
+match = 'ventila|technegas|aerosol'
+[[nm]]
+code = "SP1"
+match = '\bmaa\b|macroagreg|macroaggreg'
+[[nm]]
+code = "SP2"
+match = '(?=.*pulmon|.*\blung)(?=.*\btc ?99m|.*99m ?tc|.*pertechnet)'
+[[nm]]
+code = "SG1"
+match = '(?=.*gastr|.*esofag|.*oesoph|.*reflux|.*golire|.*digestiv|.*intestin)(?=.*pertechnet|.*tco4|.*\btc ?99m|.*99m ?tc)'
+
+# PET (always reported as hybrid) and SPECT/CT
+[[nmh]]
+code = "PCT3"
+match = '(?=.*psma)(?=.*\bga ?68\b|.*68 ?ga\b|.*gallium)'
+[[nmh]]
+code = "PCT2"
+match = '(?=.*psma)(?=.*\bf ?18\b|.*18 ?f\b|.*1007|.*dcfpyl|.*fluor)'
+[[nmh]]
+code = "PCT5"
+match = '(?=.*\bf 18\b)(?=.*cardi|.*miocard|.*myocard)'
+[[nmh]]
+code = "PCT4"
+match = '(?=.*\bf 18\b)(?=.*\bfdg\b|.*fluorodeox)(?=.*hepat|.*ficat|.*\bliver\b)'
+[[nmh]]
+code = "PCT1"
+match = '\bfdg\b|fluorodeox'
+[[nmh]]
+code = "SCTL"
+match = 'limfo|lympho|santinel|sentinel|nanocol|nanoscan'
+[[nmh]]
+code = "SCTN"
+match = 'tektrotyd|hynic|octreo|somatostat|neuroendocr'
+[[nmh]]
+code = "SCTP"
+match = '(?=.*paratir|.*parathyr)(?=.*mibi)'
+[[nmh]]
+code = "SCTC"
+match = '(?=.*cardi|.*miocard|.*myocard|.*perfuzi)(?=.*mibi)'
+[[nmh]]
+code = "SCTA"
+match = 'amiloid|amyloid'
+[[nmh]]
+code = "SCTT"
+match = '(?=.*tiroid|.*thyr)(?=.*pertechnet|.*tco4|.*\btc ?99m|.*99m ?tc)'
+[[nmh]]
+code = "SCTR1"
+match = '\bdtpa\b|pentetat'
+[[nmh]]
+code = "SCTR2"
+match = '\bdmsa\b|succimer'
+[[nmh]]
+code = "SCTO"
+match = '\bhdp\b|\bhmdp\b|oxidronat|\bmdp\b|medronat|\bosoas|\bbone\b|schelet|trifazic|trei faze'
+
+# Last resort, tried only when no rule above matched any of the exposure's texts (protocol,
+# anatomy, study description ...): a vague name must not hide a specific one. The Discovery
+# sends "COLOANA" / "SPINE" for every spine exposure and sometimes even for knees: the study
+# description then names the region and wins.
+[[xa_last]]
+code = "A1"
+match = '^ (head|neuro) $'
+[[xa_last]]
+code = "O"
+match = '^ extremities $'

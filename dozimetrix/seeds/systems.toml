@@ -42,47 +42,6 @@ source = "Referral indications for dose reporting; main source: SRIM imaging ref
 licence = "MIT (contributed by the author)"
 
 [[system]]
-key = "ro-insp-1255-rx"
-name = "Coduri proceduri naționale — radiologie (raportare trimestrială OMS 1255/2016)"
-source = "INSP quarterly centralised reporting form, sheet 'Radiologie'"
-
-[[system]]
-key = "ro-insp-1255-ct"
-name = "Coduri proceduri naționale — CT (raportare trimestrială OMS 1255/2016)"
-source = "INSP quarterly centralised reporting form, sheet 'CT'; suffix SC = contrast"
-
-[[system]]
-key = "ro-insp-1255-xa"
-name = "Coduri proceduri naționale — radiologie intervențională (OMS 1255/2016)"
-source = "INSP quarterly centralised reporting form, sheet 'Interventionala RX'"
-
-[[system]]
-key = "ro-insp-1255-ct-int"
-name = "Coduri proceduri naționale — proceduri intervenționale CT (OMS 1255/2016)"
-source = "INSP quarterly centralised reporting form, sheet 'Interventionala CT'"
-
-[[system]]
-key = "ro-insp-1255-dental"
-name = "Coduri proceduri naționale — dentare (OMS 1255/2016)"
-source = "INSP quarterly centralised reporting form, sheet 'Dentare'"
-
-[[system]]
-key = "ro-insp-1255-nm"
-name = "Coduri proceduri naționale — medicină nucleară diagnostic (OMS 1255/2016)"
-source = "INSP quarterly centralised reporting form, sheet 'MN diagnostic'"
-
-[[system]]
-key = "ro-insp-1255-nm-hybrid"
-name = "Coduri proceduri naționale — proceduri hibride (OMS 1255/2016)"
-source = "INSP quarterly centralised reporting form, sheet 'MN Hibride'"
-
-[[system]]
-key = "ro-drl-ms838-2025"
-name = "Examinări cu niveluri de referință în diagnostic — OMS 838/2025"
-version = "2025"
-source = "Order MS 838/2025 amending Order MS 1245/2021, Annex 2 (published by INSP)"
-
-[[system]]
 key = "ec-rp185"
 name = "European paediatric DRL examinations (RP 185)"
 version = "2018"

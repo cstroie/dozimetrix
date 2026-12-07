@@ -41,8 +41,10 @@ def config() -> dict:
 
 
 def crosswalk() -> list[dict]:
-    with open(SEEDS / "crosswalk.csv", encoding="utf-8") as fh:
-        return list(csv.DictReader(fh))
+    """The core's and the country pack's crosswalk rows."""
+    from . import pack
+
+    return pack.read_csv("crosswalk.csv")
 
 
 class Grid:

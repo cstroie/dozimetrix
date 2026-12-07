@@ -212,9 +212,9 @@ def _coded(systems):
 
 
 def _exam_systems() -> list[str]:
-    from .classify import NOMENCLATOR
+    from .classify import nomenclator
 
-    return sorted(set(NOMENCLATOR.values()))
+    return sorted(set(nomenclator().values()))
 
 
 def _flagged(v: str) -> ColumnElement:

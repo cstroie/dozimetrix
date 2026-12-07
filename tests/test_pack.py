@@ -55,6 +55,7 @@ def test_generic_compares_with_no_national_drl(session, no_fallback):
     assert [s for s, _, _ in reference.sources(session)] == ["ec-rp185"]
     assert pack.default_set(session) == "ec-rp185-2018"
     _choose(session, "ro")
+    load_all(session)  # the wizard loads the chosen pack's seeds
     assert quality.national_drl(session)
     assert [s for s, _, _ in reference.sources(session)] == ["ro-drl-ms838-2025", "ec-rp185"]
 

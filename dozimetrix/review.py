@@ -89,14 +89,28 @@ def unclassified(session: Session, family: str, limit: int = 100) -> list[dict]:
     return items
 
 
-@lru_cache(maxsize=1)
+def _system(family: str) -> str:
+    system = classify.nomenclator().get(family)
+    if system is None:
+        raise ReviewError(f"this installation has no code list for {family!r} exams")
+    return system
+
+
 def _leads_to() -> dict[tuple[str, str], list[str]]:
+    from . import pack
+
+    return _leads_to_of(pack.current().key)
+
+
+@lru_cache(maxsize=4)
+def _leads_to_of(pack_key: str) -> dict[tuple[str, str], list[str]]:
     """(system, code) -> the crosswalk targets, as "system: code (views)"."""
+    from . import pack
+
     out: dict[tuple[str, str], list[str]] = defaultdict(list)
-    with (Path(classify.__file__).parent / "seeds" / "crosswalk.csv").open(encoding="utf-8") as fh:
-        for r in csv.DictReader(fh):
-            views = "" if r["views"] in ("", "*") else f" ({r['views'].replace('|', '/')})"
-            out[(r["from_system"], r["from_code"])].append(f"{r['to_system']}: {r['to_code']}{views}")
+    for r in pack.read_csv("crosswalk.csv", pack_key):
+        views = "" if r["views"] in ("", "*") else f" ({r['views'].replace('|', '/')})"
+        out[(r["from_system"], r["from_code"])].append(f"{r['to_system']}: {r['to_code']}{views}")
     return out
 
 
@@ -112,7 +126,7 @@ def audit(session: Session, family: str, limit: int = 500) -> list[dict]:
     if family not in FAMILIES:
         raise ReviewError(f"unknown family {family!r}")
     mods = FAMILIES[family]
-    system = classify.NOMENCLATOR[family]
+    system = _system(family)
     meta = {cid: (c, m) for cid, c, m in session.execute(
         select(Code.id, Code.code, Code.meaning).join(CodeSystem, CodeSystem.id == Code.system_id)
         .where(CodeSystem.key == system))}
@@ -282,7 +296,7 @@ def decide(session: Session, family: str, field: str, text: str, code: str | Non
         raise ReviewError("empty text")
     target = None
     if code:
-        system = classify.NOMENCLATOR[family]
+        system = _system(family)
         target = session.scalar(select(Code).join(Code.system)
                                 .where(CodeSystem.key == system, Code.code == code))
         if target is None:

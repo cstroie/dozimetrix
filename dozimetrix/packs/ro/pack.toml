@@ -12,4 +12,13 @@ drl_label = "OMS 838/2025"
 age_scheme = "ro-drl-age"
 # national ID parsers (nationalid.py), tried in order
 id_schemes = ["ro_cnp"]
+# seed data: packs/ro/seeds (the OMS 838 and OMS 1255 code lists, the national DRLs and age
+# groups, the crosswalk to them, the classification rules into the OMS 1255 codes)
 # report specs: packs/ro/specs/*.toml; regulations: packs/ro/regulations.toml
+
+# exam families with no nomenclator of their own: classified straight into the OMS 1255 codes
+[nomenclator]
+xa = "ro-insp-1255-xa"
+mg = "ro-insp-1255-rx"
+nm = "ro-insp-1255-nm"
+nmh = "ro-insp-1255-nm-hybrid"

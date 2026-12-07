@@ -23,6 +23,19 @@ def _toml(name: str) -> dict:
         return tomllib.load(fh)
 
 
+def _lists(name: str, table: str) -> dict[str, dict]:
+    """key -> entry of the ``[[table]]`` lists of ``name``: the core's and the country pack's."""
+    from . import pack
+
+    return {e["key"]: e for e in pack.read_toml_lists(name, table)}
+
+
+def _seed(name: str) -> Path:
+    from . import pack
+
+    return pack.seed_file(name)
+
+
 def _csv(path: Path) -> list[dict]:
     with path.open(encoding="utf-8", newline="") as fh:
         return list(csv.DictReader(fh))
@@ -40,7 +53,7 @@ def _table_model(spec) -> dict:
            "rules": [{"name": n, "value": v, **spec.rules_meta.get(n, {})}
                      for n, v in spec.rules.items()]}
     if spec.kind == "table":
-        schemes = {s["key"]: s for s in _toml("group_schemes.toml")["scheme"]}
+        schemes = _lists("group_schemes.toml", "scheme")
 
         def bands(key):
             return [_band_label(b) for b in schemes.get(key, {}).get("bands", [])]
@@ -75,11 +88,10 @@ def _classification(systems: dict) -> list[dict]:
     return [{"family": fam, "label": FAMILY_LABEL.get(fam, fam),
              "modalities": classify.FAMILY_MODALITIES.get(fam, []),
              "system": key, "name": systems[key]["name"] if key in systems else key,
-             "codes": len(_csv(SEEDS / "codes" / f"{key}.csv"))}
-            for fam, key in classify.NOMENCLATOR.items()]
+             "codes": len(_csv(_seed(f"codes/{key}.csv")))}
+            for fam, key in classify.nomenclator().items() if key in systems]
 
 
-@lru_cache(maxsize=1)
 def documents(pack_key: str | None = None) -> list[dict]:
     """The core documents (EU, ICRP), then the active country pack's."""
     from . import pack
@@ -91,9 +103,9 @@ def documents(pack_key: str | None = None) -> list[dict]:
         with (p.folder / "regulations.toml").open("rb") as fh:
             docs = tomllib.load(fh).get("document", []) + docs
 
-    systems = {s["key"]: s for s in _toml("systems.toml")["system"]}
-    schemes = {s["key"]: s for s in _toml("group_schemes.toml")["scheme"]}
-    sets = {s["key"]: s for s in _toml("reference_sets.toml")["set"]}
+    systems = _lists("systems.toml", "system")
+    schemes = _lists("group_schemes.toml", "scheme")
+    sets = _lists("reference_sets.toml", "set")
     specs = loader.discover(None, p.key).specs
     out = []
     for d in docs:
@@ -102,14 +114,14 @@ def documents(pack_key: str | None = None) -> list[dict]:
                             "classification")}
         doc["obligations"] = d.get("obligation", [])
         doc["systems"] = [{"key": k, "name": systems[k]["name"], "source": systems[k].get("source"),
-                           "codes": len(_csv(SEEDS / "codes" / f"{k}.csv"))}
+                           "codes": len(_csv(_seed(f"codes/{k}.csv")))}
                           for k in d.get("systems", []) if k in systems]
         doc["schemes"] = [{"key": k, "name": schemes[k]["name"], "parameter": schemes[k].get("parameter"),
                            "source": schemes[k].get("source"),
                            "bands": [_band_label(b) for b in schemes[k].get("bands", [])]}
                           for k in d.get("schemes", []) if k in schemes]
         doc["reference_sets"] = [{"key": k, "name": sets[k]["name"], "notes": sets[k].get("notes"),
-                                  "values": len(_csv(SEEDS / "drl" / f"{k}.csv"))}
+                                  "values": len(_csv(_seed(f"drl/{k}.csv")))}
                                  for k in d.get("reference_sets", []) if k in sets]
         doc["tables"] = [_table_model(specs[k]) for k in d.get("specs", []) if k in specs]
         if d.get("classification"):
@@ -118,15 +130,23 @@ def documents(pack_key: str | None = None) -> list[dict]:
     return out
 
 
-@lru_cache(maxsize=32)
 def codes(system: str) -> list[dict] | None:
+    from . import pack
+
+    return _codes(system, pack.current().key)
+
+
+@lru_cache(maxsize=32)
+def _codes(system: str, _pack_key: str) -> list[dict] | None:
     """One code list, each code with the codes (and projections) that lead to it in the crosswalk
     ("from") and those it leads to ("to", as "system: code")."""
-    if system not in {s["key"] for s in _toml("systems.toml")["system"]}:
+    if system not in set(_lists("systems.toml", "system")):
         return None
     sources: dict[str, list[str]] = defaultdict(list)
     targets: dict[str, list[str]] = defaultdict(list)
-    for r in _csv(SEEDS / "crosswalk.csv"):
+    from . import pack
+
+    for r in pack.read_csv("crosswalk.csv"):
         views = "" if r["views"] in ("", "*") else f" ({r['views'].replace('|', '/')})"
         if r["to_system"] == system:
             sources[r["to_code"]].append(r["from_code"] + views)
@@ -135,4 +155,4 @@ def codes(system: str) -> list[dict] | None:
     return [{"code": r["code"], "meaning": r["meaning"], "chapter": r["chapter"] or None,
              "modality": r["modality"] or None, "from": sources.get(r["code"], []),
              "to": targets.get(r["code"], [])}
-            for r in _csv(SEEDS / "codes" / f"{system}.csv")]
+            for r in _csv(_seed(f"codes/{system}.csv"))]

@@ -75,6 +75,12 @@ def _no_explicit_config():
     refcache.clear()  # the cached tables belong to this test's database
 
 
+# also for fixtures wider than a test (a module's database), set up before _romanian_pack runs
+from dozimetrix import pack as _pack  # noqa: E402
+
+_pack.fallback = "ro"
+
+
 @pytest.fixture(autouse=True)
 def _romanian_pack(monkeypatch):
     """The suite was written for the Romanian pack: a database with no pack chosen resolves to

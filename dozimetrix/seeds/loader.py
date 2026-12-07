@@ -1,4 +1,7 @@
-"""Load bundled seed data (idempotent: re-running updates in place, never duplicates)."""
+"""Load bundled seed data (idempotent: re-running updates in place, never duplicates).
+
+The core's seeds (this folder) and the installation's country pack's (``packs/<key>/seeds/``,
+see pack.py): the same file names, read core first."""
 
 from __future__ import annotations
 
@@ -42,15 +45,24 @@ def _get_or_new(session: Session, model, **key):
     return obj
 
 
+def _key(session: Session) -> str:
+    from .. import pack
+
+    return pack.active(session).key
+
+
 def load_code_systems(session: Session) -> list[str]:
+    from .. import pack
+
     report = []
-    for meta in _toml("systems.toml")["system"]:
+    key = _key(session)
+    for meta in pack.read_toml_lists("systems.toml", "system", key):
         cs = _get_or_new(session, CodeSystem, key=meta["key"])
         for f in ("name", "version", "source", "author", "licence"):
             setattr(cs, f, meta.get(f))
         session.flush()
         existing = {c.code: c for c in session.scalars(select(Code).filter_by(system_id=cs.id))}
-        rows = _csv(SEEDS / "codes" / f"{meta['key']}.csv")
+        rows = _csv(pack.seed_file(f"codes/{meta['key']}.csv", key))
         for i, r in enumerate(rows):
             c = existing.get(r["code"]) or Code(system_id=cs.id, code=r["code"])
             c.meaning = r["meaning"]
@@ -65,8 +77,10 @@ def load_code_systems(session: Session) -> list[str]:
 
 
 def load_group_schemes(session: Session) -> list[str]:
+    from .. import pack
+
     report = []
-    for meta in _toml("group_schemes.toml")["scheme"]:
+    for meta in pack.read_toml_lists("group_schemes.toml", "scheme", _key(session)):
         gs = _get_or_new(session, GroupScheme, key=meta["key"])
         gs.name, gs.parameter, gs.source = meta["name"], meta["parameter"], meta.get("source")
         session.flush()
@@ -85,13 +99,16 @@ def load_group_schemes(session: Session) -> list[str]:
 
 
 def load_reference_sets(session: Session) -> list[str]:
+    from .. import pack
+
     report = []
+    key = _key(session)
     bands = {
         (s.key, b.key): b
         for s in session.scalars(select(GroupScheme))
         for b in s.bands
     }
-    for meta in _toml("reference_sets.toml")["set"]:
+    for meta in pack.read_toml_lists("reference_sets.toml", "set", key):
         system = session.scalar(select(CodeSystem).filter_by(key=meta["exam_system"]))
         if system is None:
             raise ValueError(f"reference set {meta['key']}: unknown system {meta['exam_system']}")
@@ -100,7 +117,7 @@ def load_reference_sets(session: Session) -> list[str]:
         rs.name, rs.source, rs.notes = meta["name"], meta.get("source"), meta.get("notes")
         rs.values.clear()  # values are fully owned by the seed file
         session.flush()
-        rows = _csv(SEEDS / "drl" / f"{meta['key']}.csv")
+        rows = _csv(pack.seed_file(f"drl/{meta['key']}.csv", key))
         for r in rows:
             if r["exam"] not in codes:
                 raise ValueError(f"{meta['key']}: unknown exam code {r['exam']}")

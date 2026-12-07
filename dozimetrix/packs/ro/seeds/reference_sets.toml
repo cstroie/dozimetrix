@@ -1,0 +1,9 @@
+# Romanian national DRLs (packs/ro). Values in drl/<key>.csv, as in seeds/reference_sets.toml.
+
+[[set]]
+key = "ro-ms838-2025"
+name = "România — niveluri de referință în diagnostic (OMS 838/2025)"
+exam_system = "ro-drl-ms838-2025"
+source = "Order MS 838/2025 amending Order MS 1245/2021, Annex 2; values transcribed from the INSP publication and verified against the rendered tables"
+notes = "CT DLP per scan sequence. Interventional values are for adult patients. No CTDIvol and no groups below 1 year."
+
