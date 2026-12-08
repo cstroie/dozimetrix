@@ -24,7 +24,8 @@ export function applyFlagColors(colors) {
   }
 }
 
-/** One bar per category present, in a fixed order; an alert in the category fills it. */
+/** One filled bar per category present, in a fixed order, the category's colour. The alert/warning
+ *  level is in the tooltip; an alert also frames the row (studies.js, `hot`). */
 export function flagBars(flags) {
   if (!flags?.length) return '';
   const by = new Map();
@@ -40,9 +41,9 @@ export function flagBars(flags) {
   }));
 }
 
-/** A sample of the four categories, both severities (Settings). */
+/** A sample of the four categories (Settings). */
 export function flagLegend() {
   return h('span', { class: 'row', style: { gap: 'var(--sp-3)', 'flex-wrap': 'wrap' } }, CATEGORIES.map((c) =>
     h('span', { class: 'small' }, h('span', { class: 'flagbars' },
-      h('span', { class: `flagbar alert cat-${c.key}` }), h('span', { class: `flagbar warn cat-${c.key}` })), ` ${c.label}`)));
+      h('span', { class: `flagbar cat-${c.key}` })), ` ${c.label}`)));
 }

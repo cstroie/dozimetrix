@@ -65,7 +65,9 @@ dx-data-grid[data-density="comfortable"] .grid td { padding: 9px 8px; }
 .grid tbody tr:hover td { background: var(--panel-2); }
 .grid tbody tr[aria-selected="true"] td { background: var(--accent-soft); }
 .grid tbody tr:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.grid tr.hot td:first-child { box-shadow: inset 3px 0 0 var(--alert); }
+.grid tr.hot td { box-shadow: inset 0 1px 0 var(--alert), inset 0 -1px 0 var(--alert); }  /* an alert: a thin frame round the row */
+.grid tr.hot td:first-child { box-shadow: inset 0 1px 0 var(--alert), inset 0 -1px 0 var(--alert), inset 1px 0 0 var(--alert); }
+.grid tr.hot td:last-child { box-shadow: inset 0 1px 0 var(--alert), inset 0 -1px 0 var(--alert), inset -1px 0 0 var(--alert); }
 .grid tr.group-start td { border-top: 1px solid var(--line, var(--border, #ccc)); }
 .grid tbody tr.group-start:first-child td { border-top: 0; }
 .grid-status { padding: 0 12px; }
@@ -75,13 +77,12 @@ dx-data-grid[data-density="comfortable"] .grid td { padding: 9px 8px; }
 /* alert flags (core/flags.js): colour = category, filled = alert, outlined = warning */
 .flagbars { display: inline-flex; gap: 3px; vertical-align: -2px; }
 .flagbar { --c: var(--warn); display: inline-block; width: 7px; height: 14px; border-radius: 1px; box-sizing: border-box; }
-.flagbar.alert { background: var(--c); }
-.flagbar.warn { background: transparent; box-shadow: inset 0 0 0 1.5px var(--c); }
+.flagbar { background: var(--c); }  /* always filled: the category is the colour; an alert also frames its row (.grid tr.hot) */
 .flagbar.cat-dose { --c: var(--flag-dose); }
 .flagbar.cat-recurrence { --c: var(--flag-recurrence); }
 .flagbar.cat-patient { --c: var(--flag-patient); }
 .flagbar.cat-device { --c: var(--flag-device); }
-@media print { .flagbar.alert { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
+@media print { .flagbar, .grid tr.hot td { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
 
 .menu-wrap { position: relative; }
 .menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 200px; padding: 6px; background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r-lg); box-shadow: var(--shadow-pop); display: flex; flex-direction: column; }
