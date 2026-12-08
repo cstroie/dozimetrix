@@ -782,19 +782,24 @@ async function init() {
   h('optgroup', { label: shared.length ? 'Mine' : 'My workspaces' }, wsNames().map((n) => h('option', { value: n, selected: ws.sharedId == null && n === ws.name }, n))),
   h('option', { value: '__new' }, '+ New workspace…'));
 
-  // a shared workspace: admins change it for everyone; anyone else can keep a copy of their changes
-  const saveMine = async () => {
-    const name = ((await promptDialog('Your copy keeps this query and these panels.', { title: 'Name of your copy', label: 'Keep a copy', value: `${ws.name} (mine)` })) || '').trim();
+  // keep what is on the page (its panels and the query in use) as a workspace of your own: from a
+  // modality tab, a link's query, a shared workspace (admins change it for everyone; anyone else
+  // keeps a copy of their changes) or one of your own
+  const saveMine = async (suggest = `${ws.name} (mine)`, text = 'Your copy keeps this query and these panels.') => {
+    const name = ((await promptDialog(text, { title: 'Save as a workspace', label: 'Save', value: suggest })) || '').trim();
     if (!name) return;
     if (wsNames().includes(name)) { toast(`A workspace named “${name}” exists already.`); return; }
-    prefs.set(wsKey(name), { name, q: curQ(), panels: ws.panels });
+    prefs.set(wsKey(name), { name, q: curQ(), panels: structuredClone(ws.panels) });
     prefs.set('workspaces', [...wsNames(), name]);
     prefs.set('workspace.current', name);
     reloadPage();
   };
+  const saveAs = () => saveMine(
+    isMod(ws.key) ? `${GROUPS[modOf(ws.key)]?.label || modOf(ws.key)} · ${new Date().toISOString().slice(0, 10)}` : `${ws.name} (copy)`,
+    'The new workspace keeps these panels and the query in use. This one stays as it is.');
   dirtyEl = h('span', { class: 'row', hidden: true, style: { gap: '6px' } },
     h('span', { class: 'tag warn' }, 'Changes not saved'),
-    h('button', { class: 'btn primary', type: 'button', onclick: saveMine }, 'Save as my workspace'));
+    h('button', { class: 'btn primary', type: 'button', onclick: () => saveMine() }, 'Save as my workspace'));
   const shareWs = async () => {
     try {
       const v = await createView('workspace', ws.name, { q: ws.q, panels: ws.panels });
@@ -854,7 +859,9 @@ async function init() {
         toast(isMod(ws.key) || ws.sharedId != null ? 'Link to this workspace and query copied.'
           : `Link copied. “${ws.name}” is your own workspace: others get the query on their own charts.`);
       } }, 'Copy link'),
-      isShared && !isAdmin ? h('button', { class: 'btn', type: 'button', onclick: saveMine }, 'Copy to mine')
+      isShared && !isAdmin ? h('button', { class: 'btn', type: 'button', onclick: () => saveMine() }, 'Copy to mine')
+        : h('button', { class: 'btn', type: 'button', title: 'Keep these panels and this query as a new workspace', onclick: saveAs }, 'Save as…'),
+      isShared && !isAdmin ? null
         : h('button', { class: 'btn', type: 'button', onclick: async () => { if (await confirmDialog(isShared ? 'Reset this shared workspace to the default panels, for everyone?' : 'Reset this workspace to the default panels?', { title: 'Reset workspace', label: 'Reset', danger: true })) { Object.assign(ws, defaultsOf(ws.name)); saveWs(); reloadPage(); } } }, t('charts.reset')),
       isAdmin && !isShared && !isMod(ws.name) ? h('button', { class: 'btn', type: 'button', title: 'Publish this workspace for every user', onclick: shareWs }, 'Share with everyone') : null,
       isShared && isAdmin ? h('button', { class: 'btn danger', type: 'button', onclick: async () => {
