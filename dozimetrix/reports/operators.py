@@ -16,7 +16,7 @@ from typing import IO
 from ..specs import loader, writers
 from ..specs.context import Context
 from ..specs.kinds import outliers as _outliers
-from ..specs.kinds.outliers import operator  # noqa: F401
+from ..specs.kinds.outliers import operator, operator_aliases  # noqa: F401
 
 SPEC_ID = "dozimetrix-operator-doses"
 

@@ -44,7 +44,7 @@ def test_repeats_are_compared_with_the_department(session):
     assert got["Bad"]["rate_pct"] == 20.0 and got["Bad"]["flagged"] and rep["flagged"] == 1
     assert rep["rooms"][0]["device"] == "Bad"  # the flagged first
     assert rep["true_rejects"].startswith("not available")
-    assert [o["operator"] for o in rep["operators"]][0] == "OP^TWO"
+    assert [o["operator"] for o in rep["operators"]][0] == "OP TWO"
     assert "operators" not in repeats.build(session, [])  # staff names only on request
 
 

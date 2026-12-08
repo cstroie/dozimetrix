@@ -45,12 +45,46 @@ COLUMNS = {"study.total_dlp": Study.total_dlp, "study.total_dap": Study.total_da
            "event.dlp": Event.dlp, "event.ctdivol": Event.ctdivol}
 
 
+_TITLE = re.compile(r"^(ASIST(?:ENT)?|AS|DR|DOCTOR)\b\s*")
+_TITLES = {"ASIST": "AS", "ASISTENT": "AS", "AS": "AS", "DR": "DR", "DOCTOR": "DR"}
+
+
+def _one_operator(name: str) -> str:
+    s = re.sub(r"[\s^.]+", " ", name).strip().upper()  # carets and dots are separators
+    m = _TITLE.match(s)
+    if m and s[m.end():]:  # "AS.NITA", "AS NITA", "ASIST. NITA" -> "AS NITA"; a bare "AS" stays
+        s = f"{_TITLES[m.group(1)]} {s[m.end():]}"
+    return s
+
+
 def operator(name: str | None) -> str | None:
-    """One spelling per person: DICOM PN carets to spaces, blanks collapsed, upper case."""
+    """One spelling per person: DICOM PN carets and dots to spaces, blanks collapsed, upper case,
+    the title (AS / ASIST / ASISTENT, DR) one way, and a value a device repeated ("X\\X",
+    "X | X") once. A surname alone and a full name stay two operators: only the spelling is
+    unified, nobody is guessed to be the same person."""
     if not name:
         return None
-    s = re.sub(r"\s+", " ", name.replace("^", " ")).strip().upper()
-    return s or None
+    seen: list[str] = []
+    for part in re.split(r"\s*(?:\\|\|)\s*", name):
+        one = _one_operator(part)
+        if one and one not in seen:
+            seen.append(one)
+    return " / ".join(seen) or None
+
+
+def operator_aliases(names) -> dict[str, str]:
+    """Surname alone -> full name, over the (normalised) names of one report.
+
+    "AS CRAIU" is "AS CRAIU CRISTINA" when that is the only full name with the same title and the
+    surname first; with two ("AS BUCUR A", "AS BUCUR B") nobody is guessed and the surname stays
+    an operator of its own. Names without a title are never merged."""
+    names = {n for n in names if n}
+    full: dict[str, set[str]] = defaultdict(set)  # "AS CRAIU" -> {"AS CRAIU CRISTINA"}
+    for n in names:
+        parts = n.split(" ")
+        if parts[0] in ("AS", "DR") and len(parts) > 2 and "/" not in parts:
+            full[" ".join(parts[:2])].add(n)
+    return {short: next(iter(f)) for short, f in full.items() if short in names and len(f) == 1}
 
 
 def quantile(xs: list[float], p: float) -> float:
@@ -116,6 +150,8 @@ def build_report(ctx: Context) -> dict:
             continue
         groups[(code, b)].append(v)
         rows.append((sid, did, operator(op), code, b, v))
+    alias = operator_aliases(r[2] for r in rows)
+    rows = [(sid, did, alias.get(op, op), code, b, v) for sid, did, op, code, b, v in rows]
     ref = {g: (quantile(vs, 0.5), quantile(vs, 0.95))
            for g, vs in groups.items() if len(vs) >= min_group}
 

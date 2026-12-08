@@ -16,6 +16,26 @@ def test_operator_name_spellings():
     assert operators.operator("  ") is None and operators.operator(None) is None
 
 
+def test_operator_title_and_punctuation_variants():
+    op = operators.operator
+    assert {op(v) for v in ("AS NITA", "AS.NITA", "AS. NITA", "As Nita", "ASIST. NITA",
+                            "AS.^NITA")} == {"AS NITA"}
+    assert op("DR.DIACONU") == op("DR. DIACONU") == op("DR DIACONU") == "DR DIACONU"
+    assert op("EMA\\\\EMA") == op("EMA | EMA") == "EMA"
+    assert op("ALINA L.") == "ALINA L"
+    # not guessed: another title, a surname alone vs the full name, a name starting with the letters
+    assert op("DR. NITA") != op("AS. NITA") and op("AS. CRAIU") != op("AS. CRAIU CRISTINA")
+    assert op("DRAGULESCU") == "DRAGULESCU" and op("ASIMOV") == "ASIMOV" and op("AS") == "AS"
+
+
+def test_surname_merged_into_the_only_full_name():
+    op, al = operators.operator, operators.operator_aliases
+    names = [op(n) for n in ("AS. CRAIU", "AS.CRAIU CRISTINA", "AS BUCUR", "AS BUCUR A", "AS BUCUR B",
+                             "DR. NITA", "AS NITA", "AS NITA IOANA", "DRAGULESCU")]
+    a = al(names)
+    assert a == {"AS CRAIU": "AS CRAIU CRISTINA", "AS NITA": "AS NITA IOANA"}  # two Bucurs: none
+
+
 def test_operators_against_the_department(session):
     load_all(session)
     ct = Device(display_name="CT room", identity_key="op-1", is_local=True)

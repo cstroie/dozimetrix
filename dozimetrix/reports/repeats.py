@@ -32,6 +32,7 @@ from sqlalchemy.orm import Session
 
 from ..classify import normalise, view_code
 from ..db.models import Classification, Code, CodeSystem, Event, Study
+from ..specs.kinds.outliers import operator as operator_name, operator_aliases
 
 GAP_MIN = 10.0
 MIN_N = 50
@@ -66,7 +67,11 @@ def build(session: Session, conds: list, *, gap_min: float = GAP_MIN, min_n: int
         if _STITCHED.search(text):
             continue
         studies[sid].append((code, view_code(view, protocol), lat, text, when, eid, device_id,
-                             operator))
+                             operator_name(operator)))
+    if by_operator:
+        alias = operator_aliases(x[7] for ex in studies.values() for x in ex)
+        for ex in studies.values():
+            ex[:] = [(*x[:7], alias.get(x[7], x[7])) for x in ex]
 
     cell: dict[tuple, list[int]] = defaultdict(lambda: [0, 0])  # (room, exam) -> n, repeats
     dept: dict[str, list[int]] = defaultdict(lambda: [0, 0])  # exam -> n, repeats
