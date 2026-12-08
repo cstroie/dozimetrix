@@ -134,6 +134,31 @@ def _national_drl(session: Session) -> dict[tuple[str, str | None, str], float]:
     return out
 
 
+ADULT_SYSTEM, ADULT_SET, ADULT_LABEL = "ec-rp180", "ec-rp180-2014", "RP 180"
+ADULT_FROM_DAYS = 18 * 365.25
+
+
+def _adult_drl(session: Session) -> dict[tuple[str, str], float]:
+    """(RP 180 exam code, quantity) -> reference value in local units (mGy.cm, Gy.cm2)."""
+    out: dict[tuple[str, str], float] = {}
+    rs = session.scalar(select(ReferenceSet).filter_by(key=ADULT_SET))
+    if rs is None:
+        return out
+    for rv, code in session.execute(
+            select(ReferenceValue, Code.code).join(Code, Code.id == ReferenceValue.exam_code_id)
+            .where(ReferenceValue.set_id == rs.id)):
+        if rv.quantity == "dlp" and rv.unit == "mGy.cm":
+            out[(code, "dlp")] = rv.value
+        elif rv.quantity == "dap" and rv.unit in ("Gy.cm2", "mGy.cm2"):
+            out[(code, "dap")] = rv.value / (1000 if rv.unit == "mGy.cm2" else 1)
+    return out
+
+
+def adult_drl(session: Session) -> dict[tuple[str, str], float]:
+    """The European adult DRL table, shared between callers while unchanged (refcache.py)."""
+    return refcache.cached(session, "adult-drl", _adult_drl)
+
+
 def national_drl(session: Session) -> dict[tuple[str, str | None, str], float]:
     """The national DRL table, shared between callers while unchanged (refcache.py)."""
     from . import pack
@@ -149,6 +174,17 @@ class Checker:
         self.band = refcache.band_lookup(session, pack.strata_scheme(session), "age")
         # (national exam code, band key) -> reference value in local units
         self.drl = national_drl(session)
+        self.adult = adult_drl(session)  # (RP 180 exam code, quantity) -> value
+
+    def adult_ref(self, s: Study, codes: ExamCodes, eid: int | None,
+                  quantity: str) -> tuple[str, float] | None:
+        """(RP 180 exam code, reference) of an adult patient's exam: used where there is no
+        national DRL for the exam."""
+        if s.age_days is None or s.age_days < ADULT_FROM_DAYS:
+            return None
+        code = getattr(codes, "adult", {}).get(eid) or getattr(codes, "adult", {}).get(None)
+        ref = self.adult.get((code, quantity)) if code else None
+        return (code, ref) if ref else None
 
     def study(self, s: Study, p: Patient | None, events: list[Event],
               national: dict[int | None, str]) -> list[Finding]:
@@ -178,6 +214,7 @@ class Checker:
         band = self.band(s.age_days)
         rx = s.modality in ("DX", "CR", "MG")
         per_code: dict[str, float] = defaultdict(float)
+        per_adult: dict[str, tuple[float, float]] = defaultdict(lambda: (0.0, 0.0))
         for e in events:
             if e.is_localizer:
                 continue
@@ -197,11 +234,16 @@ class Checker:
                 if e.dlp and e.dlp > ABSURD["dlp"]:
                     out.append(Finding("dose_absurd", f"DLP {e.dlp:g} mGy·cm"))
                 code = national.get(e.id) or national.get(None)
-                if code and e.dlp:
-                    ref = self.drl.get((code, band, "dlp"))
-                    if ref and e.dlp > 3 * ref:
+                ref = self.drl.get((code, band, "dlp")) if code and e.dlp else None
+                if ref and e.dlp > 3 * ref:
+                    out.append(Finding("dose_far_above_drl",
+                                       f"{code} series DLP {e.dlp:.0f} > 3 × {ref:g}"))
+                elif e.dlp and not ref:
+                    adult = self.adult_ref(s, national, e.id, "dlp")
+                    if adult and e.dlp > 3 * adult[1]:
                         out.append(Finding("dose_far_above_drl",
-                                           f"{code} series DLP {e.dlp:.0f} > 3 × {ref:g}"))
+                                           f"{adult[0]} series DLP {e.dlp:.0f} > 3 × "
+                                           f"{adult[1]:g} ({ADULT_LABEL})"))
             else:
                 limit = ABSURD["dap_rx"] if rx else ABSURD["dap"]
                 if e.dap and e.dap > limit:
@@ -211,6 +253,10 @@ class Checker:
                 code = national.get(e.id) if rx else national.get(None)
                 if code and e.dap:
                     per_code[code] += e.dap
+                if e.dap and not (code and self.drl.get((code, band, "dap"))):
+                    key = e.id if rx else None
+                    if (adult := self.adult_ref(s, national, key, "dap")):
+                        per_adult[adult[0]] = (per_adult[adult[0]][0] + e.dap, adult[1])
         if s.modality in ("DX", "CR", "RF", "XA") and events \
                 and all(e.dap is None for e in events if not e.is_localizer):
             zero = sum(1 for e in events
@@ -221,17 +267,31 @@ class Checker:
             ref = self.drl.get((code, band, "dap"))
             if ref and dap > 3 * ref:
                 out.append(Finding("dose_far_above_drl", f"{code} DAP {dap:.3g} > 3 × {ref:g}"))
+        for code, (dap, ref) in per_adult.items():
+            if dap > 3 * ref:
+                out.append(Finding("dose_far_above_drl",
+                                   f"{code} DAP {dap:.3g} > 3 × {ref:g} ({ADULT_LABEL})"))
         return out
 
 
-def _national_codes(session: Session, ids: list[int]) -> dict[int, dict[int | None, str]]:
-    out: dict[int, dict[int | None, str]] = defaultdict(dict)
-    for sid, eid, code in session.execute(
-            select(Classification.study_id, Classification.event_id, Code.code)
+class ExamCodes(dict):
+    """Event id (None = the study) -> exam code; ``adult``: the same in the European adult
+    exams (RP 180), the reference of last resort for patients of 18 years or more."""
+
+    def __init__(self):
+        super().__init__()
+        self.adult: dict[int | None, str] = {}
+
+
+def _national_codes(session: Session, ids: list[int]) -> dict[int, ExamCodes]:
+    out: dict[int, ExamCodes] = defaultdict(ExamCodes)
+    systems = pack.exam_systems(session)  # national, else nomenclator
+    for sid, eid, system, code in session.execute(
+            select(Classification.study_id, Classification.event_id, CodeSystem.key, Code.code)
             .join(Code, Code.id == Classification.code_id).join(CodeSystem)
-            .where(CodeSystem.key.in_(pack.exam_systems(session)),  # national, else nomenclator
+            .where(CodeSystem.key.in_([*systems, ADULT_SYSTEM]),
                    Classification.study_id.in_(ids))):
-        out[sid][eid] = code
+        (out[sid].adult if system == ADULT_SYSTEM else out[sid])[eid] = code
     return out
 
 

@@ -34,6 +34,31 @@ page = "drl.html"
 page_label = "Reference levels"
 
 [[document]]
+key = "ec-rp180-2014"
+short = "EC RP 180 (2014)"
+title = "Medical Radiation Exposure of the European Population, Part 2: Diagnostic Reference Levels in Thirty-six European Countries (Radiation Protection No 180)"
+issuer = "European Commission"
+published = "Radiation Protection No 180, Part 2/2, 2014 (DDM2 project)"
+status = "Survey"
+role = "Reference levels (European, adult)"
+scope = """A survey of the national adult and paediatric DRLs of 36 European countries (2007-2010). It recommends \
+no values; its comparative tables give, per exam, the value most common among the national DRLs."""
+summary = [
+  "Adult DRLs only are seeded: radiography DAP, fluoroscopy and interventional DAP, CT DLP and CTDIvol.",
+  "Each value is the most common one among the countries that set a DRL (the lowest of competing options), for a 70 +/- 15 kg patient.",
+  "National DRLs follow the 75th percentile principle (RP 109, ICRP 73).",
+  "In dozimetrix: the European adult reference, used for patients of 18 years or more when no national DRL applies. Older than RP 185; newer national DRLs take precedence.",
+]
+systems = ["ec-rp180"]
+reference_sets = ["ec-rp180-2014"]
+
+[[document.obligation]]
+article = "Tables 2.4, 2.6, 2.9, 2.10, 2.11"
+what = "Compare local medians with the European adult DRLs where there is no national DRL"
+page = "drl.html"
+page_label = "Reference levels"
+
+[[document]]
 key = "icrp-135-2017"
 short = "ICRP 135 (2017)"
 title = "Diagnostic Reference Levels in Medical Imaging (ICRP Publication 135)"

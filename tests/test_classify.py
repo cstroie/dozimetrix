@@ -115,15 +115,16 @@ def test_run_dx_per_exposure_ct_per_study_and_override(session):
     ap, lat, spine = dx.events
     assert _codes(session, dx.id, ap.id) == {
         "nom-rx:XR-CHEST", "ro-drl-ms838-2025:RX-TORACE-PA-AP", "ec-rp185:RX-THORAX-AP-PA",
-        "ro-insp-1255-rx:T1"}
+        "ec-rp180:RX-CHEST-PA", "ro-insp-1255-rx:T1"}
     assert _codes(session, dx.id, lat.id) == {"nom-rx:XR-CHEST",
                                                "ro-drl-ms838-2025:RX-TORACE-LAT",
+                                               "ec-rp180:RX-CHEST-LAT",
                                                "ro-insp-1255-rx:T2"}
     # which part of the spine is unknown: the last-resort rule gives the unspecified-segment code
     assert _codes(session, dx.id, spine.id) == {"nom-rx:XR-SP"}
     assert _codes(session, dx.id, None) == {"nom-rx:XR-CHEST", "nom-rx:XR-SP"}
     assert _codes(session, ct.id) == {"nom-ct:CT-HEAD", "ro-drl-ms838-2025:CT-CAP",
-                                      "ec-rp185:CT-HEAD", "ro-insp-1255-ct:C"}
+                                      "ec-rp185:CT-HEAD", "ec-rp180:CT-HEAD", "ro-insp-1255-ct:C"}
     session.refresh(ct)
     assert ct.contrast_mode == "N"
 

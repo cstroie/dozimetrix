@@ -31,7 +31,7 @@ from .xlsx import XlsxWriter
 
 BATCH = 2000
 NOMENCLATORS = ("nom-ct", "nom-rx")
-DRL_SYSTEMS = ("ro-drl-ms838-2025", "ec-rp185")
+DRL_SYSTEMS = ("ro-drl-ms838-2025", "ec-rp185", "ec-rp180")
 
 
 def _f(x, nd=6):

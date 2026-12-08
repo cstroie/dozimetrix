@@ -97,5 +97,9 @@ Set in **Admin → Settings** (`app_setting` key `population`):
   summary, and the national paediatric survey). Age grouping has a single adult group above
   18 years. A spec marks itself children-only with `paediatric = true` in its `[spec]` table.
 
-There are no adult diagnostic DRLs yet. The European adult values (RP 180) still have to be
-transcribed from the publication into a reference set.
+Adult diagnostic DRLs: the European set is `ec-rp180-2014` (RP 180 part 2: the most common
+national DRL per exam, from a survey of 36 countries; radiography DAP, fluoroscopy and
+interventional DAP, CT DLP and CTDIvol). It is a last resort for patients of 18 years or more:
+a national DRL, then RP 185, take precedence (`reference.py` for CT series; `quality.py`, `alerts.py` and the study page's exposure table for the 3 × DRL check, the `drl-2x`/`drl-5x` alerts and radiography DAP). The ESD and mammography values of
+the publication are not seeded. Studies classified before this set existed need re-classifying
+to reach it.

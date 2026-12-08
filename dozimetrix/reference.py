@@ -3,7 +3,8 @@
 * DLP: the national DRL of the active country pack (e.g. OMS 838/2025, per series) for the exam and age group; otherwise
   the European paediatric DRL (RP 185) for the exam and the patient's age (head) or weight
   (body) group.
-* CTDIvol: only RP 185 defines it (head by age, body by weight).
+* CTDIvol: RP 185 (head by age, body by weight); for adults, RP 180.
+* Adults (18 years or more) with no national DRL: the European adult DRL (RP 180, most common national value).
 
 A body exam without a weight, or an exam or age without a DRL, has no reference: it is
 left out of "% of DRL" charts rather than compared with something that does not apply.
@@ -30,14 +31,17 @@ from .db.models import (
 from .stats import BandLookup
 
 EUROPEAN, EUROPEAN_SET, EUROPEAN_LABEL = "ec-rp185", "ec-rp185-2018", "RP 185"
+# European adult DRLs (RP 180, most common national values): last resort, adults only
+ADULT, ADULT_SET, ADULT_LABEL = "ec-rp180", "ec-rp180-2014", "RP 180"
+ADULT_FROM_DAYS = 18 * 365.25
 
 
 def sources(session: Session) -> list[tuple[str, str, str]]:
     """(code system, DRL set, label) in the order they apply: the pack's national set, if it
-    has one, then the European paediatric one."""
+    has one, then the European paediatric one, then the European adult one (RP 180)."""
     p = packs.active(session)
     out = [(p.drl_system, p.drl_set, p.drl_label or p.drl_set)] if p.has_national_drl else []
-    return out + [(EUROPEAN, EUROPEAN_SET, EUROPEAN_LABEL)]
+    return out + [(EUROPEAN, EUROPEAN_SET, EUROPEAN_LABEL), (ADULT, ADULT_SET, ADULT_LABEL)]
 
 
 def _load(session: Session) -> tuple[dict[tuple, list], dict[str, BandLookup]]:
@@ -115,6 +119,8 @@ class CTReference:
                 code = codes.get(system)
                 if not code:
                     continue
+                if system == ADULT and (age_days is None or age_days < ADULT_FROM_DAYS):
+                    continue  # RP 180 values are for adults: never compared with a child's
                 v = self._lookup(system, code, quantity, age_days, weight_kg)
                 if v is not None:
                     out[quantity] = v

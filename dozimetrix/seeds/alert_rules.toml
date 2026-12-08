@@ -2,7 +2,7 @@
 # thresholds edited by an administrator are kept. Units: Gy, Gy.cm2, mGy, mGy.cm, s.
 #
 # kind = threshold  : study metric >= threshold
-# kind = drl_ratio  : exam dose >= threshold x national DRL (exam and age group)
+# kind = drl_ratio  : exam dose >= threshold x national DRL (exam and age group; adults: else RP 180)
 # kind = cumulative : patient's sum of metric over window_days >= threshold
 # kind = count      : patient's number of studies (modality) over window_days >= threshold
 # kind = repeat_exam : patient's studies with the same national exam code over window_days >= threshold
@@ -96,7 +96,7 @@ kind = "drl_ratio"
 threshold = 2.0
 severity = "warn"
 notify = false
-note = "The national DRLs (else RP 185) by exam and age group: CT per series, radiography per projection, fluoroscopy per study."
+note = "The national DRLs (else RP 185; for adults with none, the European adult DRLs of RP 180) by exam and age group: CT per series, radiography per projection, fluoroscopy per study."
 
 [[rule]]
 key = "drl-5x"

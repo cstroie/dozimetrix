@@ -9,3 +9,10 @@ name = "European paediatric DRLs (RP 185)"
 exam_system = "ec-rp185"
 source = "European Commission, Radiation Protection No 185 (2018), Tables 10.2a and 10.2b"
 notes = "CT: one complete scan series; head 16 cm phantom, body 32 cm. To be used as preliminary values until NDRLs exist."
+
+[[set]]
+key = "ec-rp180-2014"
+name = "European adult DRLs, most common national values (RP 180)"
+exam_system = "ec-rp180"
+source = "European Commission, Radiation Protection No 180 (2014), Part 2, Tables 2.4, 2.6, 2.9, 2.10, 2.11 (DDM2 survey, 36 countries, 2007-2010)"
+notes = "Adults only (normal-size patient, 70 +/- 15 kg). Not a recommendation: for each exam, the value most common among the national DRLs (the lowest of competing options). Radiography DAP in mGy.cm2; fluoroscopy and interventional DAP in Gy.cm2. ESD and mammography values are not seeded. Scan range and series/study basis are not specified."

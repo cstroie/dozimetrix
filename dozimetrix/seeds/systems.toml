@@ -46,3 +46,9 @@ key = "ec-rp185"
 name = "European paediatric DRL examinations (RP 185)"
 version = "2018"
 source = "European Commission, Radiation Protection No 185 (2018), Tables 10.2a/b"
+
+[[system]]
+key = "ec-rp180"
+name = "European adult DRL examinations (RP 180)"
+version = "2014"
+source = "European Commission, Radiation Protection No 180 (2014), Part 2, Tables 2.4, 2.6, 2.9, 2.10, 2.11"

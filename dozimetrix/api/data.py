@@ -534,10 +534,11 @@ def _with_references(session: Session, s: Study, events: list, rows: list[dict])
         return rows
     if s.modality in ("DX", "CR", "MG"):
         from .. import pack
-        from ..quality import national_drl
+        from ..quality import ADULT_FROM_DAYS, ADULT_LABEL, ADULT_SYSTEM, adult_drl, national_drl
         from ..refcache import band_lookup
 
         drl = national_drl(session)
+        adult = adult_drl(session)
         label = pack.active(session).drl_label or ""
         band = band_lookup(session, pack.strata_scheme(session), "age")(s.age_days)
         from ..classify import FRONTAL_BY_DEFAULT, view_code
@@ -549,8 +550,14 @@ def _with_references(session: Session, s: Study, events: list, rows: list[dict])
                 "AP" if r["exam"] in FRONTAL_BY_DEFAULT else None)
             nat = codes.get(pack.active(session).drl_system or "")
             value = drl.get((nat, band, "dap")) if nat else None
-            r["drl"] = {"dap": value, "source": {"dap": f"{label} {nat}"} if value else {},
-                        "code": nat}
+            src = f"{label} {nat}"
+            if value is None and s.age_days is not None and s.age_days >= ADULT_FROM_DAYS:
+                # adults, no national DRL: the European adult one (RP 180)
+                a_code = codes.get(ADULT_SYSTEM)
+                value = adult.get((a_code, "dap")) if a_code else None
+                if value:
+                    nat, src = a_code, f"{ADULT_LABEL} {a_code}"
+            r["drl"] = {"dap": value, "source": {"dap": src} if value else {}, "code": nat}
         _stand_in_di(session, s, events, rows)
     return rows
 

@@ -65,7 +65,7 @@ FAMILY_MODALITIES = {"rx": ["DX", "CR", "PX"], "rf": ["RF"], "xa": ["XA"], "ct":
                      "mg": ["MG"], "nm": ["NM"], "nmh": ["PT", "NM"]}
 STUDY_FIELDS = ("study_description", "procedure_name", "requested_procedure")
 # the DRL exam code systems a nomenclator code leads to (crosswalk): national (Romania) and RP 185
-DRL_SYSTEMS = ("ro-drl-ms838-2025", "ec-rp185")
+DRL_SYSTEMS = ("ro-drl-ms838-2025", "ec-rp185", "ec-rp180")
 HEAD_CT = {"CT-HEAD", "CT-HEADLD", "CT-ORB", "CT-TEMP", "CT-FACE", "CT-PERF", "CT-SIN", "CT-SINLD",
            "CT-SINCOR", "CT-TRHEAD", "CTA-HEAD"}
 EVENT_FIELDS = ("protocol", "anatomy")

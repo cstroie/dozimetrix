@@ -136,22 +136,26 @@ class Evaluator:
         best = None
         drl = self.checker.drl
 
-        def consider(value, code, quantity, unit):
+        def consider(value, code, quantity, unit, eid=None):
             nonlocal best
             ref = drl.get((code, band, quantity))
             if ref is None and quantity == "mgd":  # mammography DRLs have no age band
                 ref = drl.get((code, None, quantity))
+            if ref is None and quantity in ("dlp", "dap"):  # adults: the European DRL (RP 180)
+                adult = self.checker.adult_ref(s, national, eid, quantity)
+                if adult:
+                    code, ref = adult
             if ref and value:
                 cand = (value / ref, value, ref, unit, code)
                 best = max(best, cand) if best else cand
 
-        sums: dict[str, float] = defaultdict(float)
+        sums: dict[tuple[str, int | None], float] = defaultdict(float)
         mgd: dict[tuple, float] = defaultdict(float)  # (code, breast or None) -> MGD
         for e in events:
             if e.is_localizer:
                 continue
             if s.modality == "CT" or (e.dlp and s.modality in hybrid.NM_MODALITIES):
-                consider(e.dlp, national.get(e.id) or national.get(None), "dlp", "mGy.cm")
+                consider(e.dlp, national.get(e.id) or national.get(None), "dlp", "mGy.cm", e.id)
             elif s.modality == "MG":
                 code = national.get(e.id)
                 if code and e.agd:
@@ -159,12 +163,15 @@ class Evaluator:
 
                     mgd[(code, e.laterality if code in PER_BREAST else None)] += e.agd
             elif e.dap:
-                code = national.get(e.id) if s.modality in ("DX", "CR", "MG") \
-                    else national.get(None)
+                rx = s.modality in ("DX", "CR", "MG")
+                code = national.get(e.id) if rx else national.get(None)
+                eid = e.id if rx else None
+                code = code or (getattr(national, "adult", {}).get(eid)
+                                or getattr(national, "adult", {}).get(None))
                 if code:
-                    sums[code] += e.dap * self.factors.at(s.device_id, s.study_datetime)
-        for code, dap in sums.items():
-            consider(dap, code, "dap", "Gy.cm2")
+                    sums[code, eid] += e.dap * self.factors.at(s.device_id, s.study_datetime)
+        for (code, eid), dap in sums.items():
+            consider(dap, code, "dap", "Gy.cm2", eid)
         for (code, _side), v in mgd.items():
             consider(v, code, "mgd", "mGy")
         if s.modality in hybrid.NM_MODALITIES:

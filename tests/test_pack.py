@@ -54,12 +54,12 @@ def test_generic_compares_with_no_national_drl(session, no_fallback):
     _choose(session, "generic")
     assert localdrl.references(session, "national") == {}
     assert quality.national_drl(session) == {}
-    assert [s for s, _, _ in reference.sources(session)] == ["ec-rp185"]
+    assert [s for s, _, _ in reference.sources(session)] == ["ec-rp185", "ec-rp180"]
     assert pack.default_set(session) == "ec-rp185-2018"
     _choose(session, "ro")
     load_all(session)  # the wizard loads the chosen pack's seeds
     assert quality.national_drl(session)
-    assert [s for s, _, _ in reference.sources(session)] == ["ro-drl-ms838-2025", "ec-rp185"]
+    assert [s for s, _, _ in reference.sources(session)] == ["ro-drl-ms838-2025", "ec-rp185", "ec-rp180"]
 
 
 def test_national_id_follows_the_pack(session, no_fallback):
@@ -169,3 +169,45 @@ def test_install_older_than_the_wizard_is_romanian(session, no_fallback):
     assert pack.active(session).key == "ro"
     with pytest.raises(pack.PackError):
         pack.set_active(session, "generic")
+
+
+def test_adult_falls_back_to_rp180_in_generic_pack(session, no_fallback):
+    """No national DRL: an adult's exam is checked against RP 180, a child's is not."""
+    import datetime as dt
+
+    from dozimetrix import alerts, classify
+    from dozimetrix.db.models import Device, Event, Patient, Study
+
+    load_all(session)
+    _choose(session, "generic")
+    dev = Device(display_name="CT G", identity_key="g-1", is_local=True)
+    adult, child = Patient(pseudo_id="P-G1", sex="M"), Patient(pseudo_id="P-G2", sex="M")
+    session.add_all([dev, adult, child])
+    session.flush()
+    when = dt.datetime(2026, 9, 1, 10)
+
+    def head_ct(uid, patient, age_days, dlp):
+        s = Study(study_uid=uid, modality="CT", device_id=dev.id, patient_id=patient.id,
+                  study_datetime=when, age_days=age_days, source_kind="test",
+                  study_description="CT cap nativ")
+        s.events = [Event(protocol="Head", dlp=dlp, ctdivol=60.0, scan_length_mm=dlp / 6)]
+        session.add(s)
+        return s
+
+    a, c = head_ct("g.1", adult, 40 * 366, 6200.0), head_ct("g.2", child, 3000, 6200.0)
+    session.flush()
+    classify.run(session)
+
+    def far(s):
+        return [f for f in quality.study_findings(session, s.id)
+                if f["rule"] == "dose_far_above_drl"]
+
+    assert len(far(a)) == 1 and "RP 180" in far(a)[0]["detail"]  # 6200 > 3 × 1000
+    assert far(c) == []
+    alerts.evaluate(session, [a.id, c.id])
+    from sqlalchemy import select
+
+    from dozimetrix.db.models import Alert, AlertRule
+    got = {(al.study_id, r.key) for al, r in session.execute(
+        select(Alert, AlertRule).join(AlertRule))}
+    assert (a.id, "drl-5x") in got and (c.id, "drl-5x") not in got

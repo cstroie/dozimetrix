@@ -14,7 +14,7 @@ def test_seed_is_idempotent(session):
     first = _counts(session)
     load_all(session)
     assert _counts(session) == first
-    assert first[0] > 600 and first[1] == 142 + 53
+    assert first[0] > 600 and first[1] == 142 + 53 + 32  # + RP 180 adult set
 
 
 def _value(session, set_key, exam, band, quantity):
@@ -48,3 +48,23 @@ def test_national_codes_are_per_section(session):
     c1_xa = session.scalar(select(Code).filter_by(system_id=xa.id, code="C1"))
     assert c1_rx.meaning.startswith("Craniu")
     assert c1_xa.meaning.startswith("Coronarografie")
+
+
+def test_rp180_adult_reference_values(session):
+    """RP 180 part 2, Tables 2.4, 2.6, 2.10, 2.11: most common national adult DRLs."""
+    load_all(session)
+    assert _value(session, "ec-rp180-2014", "CT-HEAD", None, "dlp") == (1000, "mGy.cm", "study")
+    assert _value(session, "ec-rp180-2014", "CT-ABDOMEN", None, "ctdivol")[0] == 25
+    assert _value(session, "ec-rp180-2014", "RX-CHEST-PA", None, "dap") == (160, "mGy.cm2", "study")
+    assert _value(session, "ec-rp180-2014", "RF-BARIUM-MEAL", None, "dap") == (18, "Gy.cm2", "study")
+
+
+def test_rp180_values_are_for_adults_only(session):
+    from dozimetrix import reference
+    load_all(session)
+    ref = reference.CTReference(session)
+    codes = {"ec-rp180": "CT-HEAD"}
+    year = 365.25
+    assert ref.for_series(codes, 30 * year, 70)["dlp"] == 1000
+    assert ref.for_series(codes, 10 * year, 35)["dlp"] is None
+    assert ref.for_series(codes, None, None)["dlp"] is None
