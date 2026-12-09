@@ -196,6 +196,18 @@ def test_a_broken_his_session_stops_the_batch(session, stub, his):
     assert all(lk.status == "pending" for lk in states)  # the 5 are retried later
 
 
+def test_a_dead_his_session_is_logged_in_again_not_paused(session, stub, his):
+    """The gateway can keep an expired Hipocrate session: the canary check asks it to drop
+    the session and carries on when the patient is found again."""
+    stub.patients[GIRL] = his_stub.patient("77", GIRL, weight="22")
+    _ingest(session, "1.9.90")
+    _run(session)
+    stub.broken_session, stub.logout_heals = True, True
+    later = [_ingest(session, f"1.9.9{i}", pid=GIRL) for i in range(1, 8)]
+    _run(session)  # no HisError: the session was reset after the first five "not found"
+    assert stub.logouts == 1
+
+
 def test_whoami_404_alone_does_not_stop_the_worker(session, stub, his):
     stub.patients[GIRL] = his_stub.patient("77", GIRL, weight="22")
     st = _ingest(session, "1.9.89")

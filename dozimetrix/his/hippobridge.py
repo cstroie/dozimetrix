@@ -252,6 +252,18 @@ class Client:
     def metadata(self) -> dict:
         return self._get("/fhir/Metadata") or {}
 
+    def reset_session(self) -> None:
+        """Ask the gateway to drop our Hipocrate session, so that the next request logs in
+        again (an expired session is not always noticed by the gateway itself). Best effort."""
+        req = urllib.request.Request(self.base + "/api/logout", data=b"", method="POST",
+                                     headers=self.headers)
+        self.calls += 1
+        try:
+            with self._open(req, timeout=self.timeout):  # noqa: S310 – configured URL
+                pass
+        except (urllib.error.URLError, TimeoutError, OSError):
+            pass
+
     def find_patient(self, query: str) -> HisPatient | None:
         """The one patient matching `query` (a national ID or patient code), else None
         (none, or several that the ID cannot tell apart)."""

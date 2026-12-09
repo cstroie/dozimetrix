@@ -64,6 +64,8 @@ class Stub:
         self.agents: list[str | None] = []
         self.fail_with: int | None = None
         self.broken_session = False  # login accepted, but whoami 404 and searches empty
+        self.logout_heals = False  # POST /api/logout drops the dead session (as the gateway does)
+        self.logouts = 0
         stub = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -77,6 +79,14 @@ class Stub:
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
+
+            def do_POST(self):  # noqa: N802
+                if self.path.split("?")[0] == "/api/logout":
+                    stub.logouts += 1
+                    if stub.logout_heals:
+                        stub.broken_session = False
+                    return self._send(200, {"status": "success"})
+                return self._send(404, {})
 
             def do_GET(self):  # noqa: N802
                 u = urllib.parse.urlsplit(self.path)

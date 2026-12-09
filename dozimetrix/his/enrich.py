@@ -418,6 +418,14 @@ def _check_canary(client, ctx: Context) -> None:
     """After a run of "not found": is a known patient still found? If not, the HIS (or the
     login) is broken, and the run stops before more studies are marked "not found"."""
     if ctx.canary and client.find_patient(ctx.canary) is None:
+        # an expired Hipocrate session the gateway did not notice: log in afresh, ask again
+        reset = getattr(client, "reset_session", None)
+        if reset:
+            reset()
+            if client.find_patient(ctx.canary) is not None:
+                log.warning("HIS session was dead; logged in again")
+                ctx.not_found_streak = 0
+                return
         raise HisError("retry", "a patient found before is now 'not found': HIS session "
                                 "broken or login rejected")
     ctx.not_found_streak = 0
