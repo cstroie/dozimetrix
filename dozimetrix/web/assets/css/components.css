@@ -277,10 +277,24 @@ table.grid.svc-table { width: 100%; min-width: 0; table-layout: auto; }
 /* ---------- print (A4): study detail stacks into one column ---------- */
 @media print {
   .detail { display: block; }
-  .detail .side { max-width: none; flex-direction: row; flex-wrap: wrap; margin-bottom: 12px; }
-  .detail .side > * { flex: 1 1 45%; }
+  /* two columns that fill from the top: a short panel (patient) sits above the next one
+     instead of being stretched to the height of a tall neighbour */
+  .detail .side { display: block; max-width: none; columns: 2; column-gap: 12px; margin-bottom: 12px; }
+  .detail .side > * { break-inside: avoid; margin: 0 0 12px; }
+  /* a block, not a flex column: a table inside a flex container does not repeat its header */
+  .detail .main { display: block; }
+  .detail .main > * { margin: 0 0 12px; }
   .study-events table.grid { min-width: 0; font-size: 9pt; }
   .study-events .grid td, .study-events .grid th { padding: 2px 4px; }
+  /* the series table stays in one piece (if it fits a page); when it must split, rows are not
+     cut and the header repeats on the next page */
+  dx-data-grid.study-events { break-inside: avoid; }
+  .study-events .grid thead { display: table-header-group; }
+  .study-events .grid tr { break-inside: avoid; }
+  .study-events .grid th { position: static; white-space: normal; vertical-align: bottom; }
+  /* the sort buttons in the header cells stop Chrome repeating the header: print them as text */
+  .study-events .grid th button { display: contents; }
+  .study-events .grid-scroll { overflow: visible; }
   .grid-foot, .skin { display: none; }
 }
 

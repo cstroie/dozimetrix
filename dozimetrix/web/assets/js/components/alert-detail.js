@@ -38,9 +38,20 @@ function investigateButton(a) {
   return btn;
 }
 
+// A collapsed "Why this rule" would print as a bare "▶ Why this rule": open them for the page.
+let printOpening = false;
+function openForPrint() {
+  if (printOpening) return;
+  printOpening = true;
+  const closed = [...document.querySelectorAll('.alert-detail details:not([open])')];
+  for (const d of closed) d.open = true;
+  window.addEventListener('afterprint', () => { for (const d of closed) d.open = false; printOpening = false; }, { once: true });
+}
+
 /** The Alerts panel: one block per alert, more than the one-line message. */
 export function alertsPanel(alerts) {
   if (!alerts?.length) return null;
+  window.addEventListener('beforeprint', openForPrint);
   return h('section', { class: 'panel', 'aria-labelledby': 'h-al' }, panelHead('Alerts', { id: 'h-al' }),
     alerts.map((a) => h('div', { class: 'readout alert-detail' },
       h('span', { class: 'l' }, bar(a), ' ', h('span', { class: `tag ${a.level}` }, a.level === 'alert' ? 'alert' : 'warning'), ' ', a.name),
