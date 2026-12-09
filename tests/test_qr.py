@@ -51,6 +51,7 @@ class FakePACS:
         self.gets: list[str] = []
         self.finds: list[tuple] = []
         self.cap, self.move_to = cap, move_to  # move_to: {aet: (host, port)}
+        self.counted = False  # give NumberOfStudyRelatedInstances
         self.ae = AE(ae_title="FAKEPACS")
         self.ae.add_supported_context(FIND)
         self.ae.add_supported_context(GET)
@@ -78,6 +79,7 @@ class FakePACS:
                 if o.StudyDate != q.StudyDate or not (lo <= o.StudyTime <= hi):
                     continue
                 studies.setdefault(o.StudyInstanceUID, set()).add(o.Modality)
+            counts = {u: sum(o.StudyInstanceUID == u for o in self.objects) for u in studies}
             if want:
                 studies = {u: m for u, m in studies.items() if want in m}
             for n, (uid, mods) in enumerate(studies.items()):
@@ -87,6 +89,8 @@ class FakePACS:
                 r.QueryRetrieveLevel = "STUDY"
                 r.StudyInstanceUID = uid
                 r.ModalitiesInStudy = sorted(mods)
+                if self.counted:
+                    r.NumberOfStudyRelatedInstances = counts[uid]
                 yield 0xFF00, r
         elif q.QueryRetrieveLevel == "IMAGE":
             for o in self.objects:
@@ -695,3 +699,114 @@ def test_samples_end_on_the_last_numbered_image(monkeypatch):
     qr.one_per_series(None, "s", [{"uid": "se", "instances": 11}], None, qr.QRStats(), "k",
                       with_counts=True)
     assert seen["picks"][-1] == "i9" and "z" in seen["ends"]["se"]
+
+
+# ------------------------------------------------------------- a study still arriving
+
+T0 = dt.datetime.combine(DAY, dt.time(12, 0))
+
+
+def _ct_images(study, series, n, ctdivol=10.0):
+    out = []
+    for i in range(n):
+        o = f.ct_series_image(study_uid=study, sop_uid=f"{series}.{i}", series_uid=series,
+                              ctdivol=ctdivol, count=None, spacing=5.0)
+        o.InstanceNumber = i + 1
+        o.ImagePositionPatient = [0, 0, -5.0 * i]
+        out.append(_date(o))
+    return out
+
+
+def _run(node, env, when, settle=None):
+    maker, spool, worker, drain = env
+    stats = qr.QRStats()
+    qr.run_day(node, DAY, spool, drain, maker, stats, pause=0, progress=lambda _m: None,
+               settle=settle, now=when)
+    return stats
+
+
+def test_a_ct_is_read_only_once_it_stops_arriving_and_again_when_its_report_comes(env):
+    """The scanner sends its series over minutes and the dose report last: a study read on
+    first sight would keep the dose of its first series only (accession 1805966)."""
+    maker = env[0]
+    pacs = FakePACS(_ct_images("9.1", "9.1.s1", 3))
+    pacs.counted = True
+    try:
+        node = qr.Node("127.0.0.1", pacs.port, "FAKEPACS", "DOZIMETRIX", timeout=10)
+        st = _run(node, env, T0)  # first sight: may still be arriving
+        assert st.counts["deferred"] == 1 and not pacs.gets and not st.incomplete
+        pacs.objects += [_with_meta(o) for o in _ct_images("9.1", "9.1.s2", 2, 4.0)]
+        st = _run(node, env, T0 + dt.timedelta(minutes=12))  # it grew: still arriving
+        assert st.counts["deferred"] == 1 and not pacs.gets
+        st = _run(node, env, T0 + dt.timedelta(minutes=35))  # still for 23 min: read it
+        assert st.counts["studies_done"] == 1 and st.counts["ct_header_images"] == 2
+        with maker() as s:
+            study = s.scalar(select(Study).filter_by(study_uid="9.1"))
+            assert study.source_kind == "ct_header" and study.n_events == 2
+        # settled without a dose report: asked for one once (none yet), then a week's rest
+        st = _run(node, env, T0 + dt.timedelta(minutes=50))
+        assert st.counts["no_sr_series"] == 1 and not st.counts["studies_grown"]
+        # the dose report arrives after we read the headers: read again, the report wins
+        pacs.objects.append(_with_meta(_date(f.ct_rdsr(study_uid="9.1", sop_uid="9.1.50"))))
+        st = _run(node, env, T0 + dt.timedelta(minutes=62))
+        assert st.counts["studies_grown"] == 1 and st.counts["sr_objects"] == 1
+        with maker() as s:
+            study = s.scalar(select(Study).filter_by(study_uid="9.1"))
+            assert study.source_kind == "ct_rdsr" and study.total_dlp == pytest.approx(822.5)
+        st = _run(node, env, T0 + dt.timedelta(minutes=75))
+        assert st.counts["skipped_known"] == 1 and not st.counts["studies_grown"]
+    finally:
+        pacs.stop()
+
+
+def test_a_dose_report_ends_the_wait(env):
+    pacs = FakePACS([*_ct_images("9.2", "9.2.s1", 2),
+                     _date(f.ct_rdsr(study_uid="9.2", sop_uid="9.2.50"))])
+    pacs.counted = True
+    try:
+        node = qr.Node("127.0.0.1", pacs.port, "FAKEPACS", "DOZIMETRIX", timeout=10)
+        st = _run(node, env, T0)
+        assert not st.counts["deferred"] and st.counts["studies_by_dose_report"] == 1
+    finally:
+        pacs.stop()
+
+
+def test_a_study_that_keeps_growing_is_read_after_max_hours(env):
+    pacs = FakePACS(_ct_images("9.3", "9.3.s1", 1))
+    pacs.counted = True
+    settle = qr.Settle(minutes=20, max_hours=1)
+    try:
+        node = qr.Node("127.0.0.1", pacs.port, "FAKEPACS", "DOZIMETRIX", timeout=10)
+        for k in range(5):  # a new image every 12 min
+            st = _run(node, env, T0 + dt.timedelta(minutes=12 * k), settle)
+            assert st.counts["deferred"] == 1
+            pacs.objects += [_with_meta(o) for o in _ct_images("9.3", f"9.3.s{k + 2}", 1)]
+        st = _run(node, env, T0 + dt.timedelta(minutes=61), settle)
+        assert st.counts["studies_done"] == 1 and not st.counts["deferred"]
+    finally:
+        pacs.stop()
+
+
+def test_older_days_are_read_at_once(env):
+    pacs = FakePACS(_ct_images("9.4", "9.4.s1", 1))
+    pacs.counted = True
+    try:
+        node = qr.Node("127.0.0.1", pacs.port, "FAKEPACS", "DOZIMETRIX", timeout=10)
+        st = _run(node, env, T0 + dt.timedelta(days=3))
+        assert st.counts["studies_done"] == 1 and not st.counts["deferred"]
+    finally:
+        pacs.stop()
+
+
+def test_a_day_with_studies_still_arriving_is_not_done(tmp_path, monkeypatch):
+    from dozimetrix import cli
+
+    monkeypatch.setattr(qr, "run_day", lambda *a, **k: a[5].add("deferred"))  # stats
+    url = f"sqlite:///{tmp_path / 'd.sqlite3'}"
+    upgrade(url)
+    cfg = tmp_path / "dozimetrix.toml"
+    cfg.write_text(f'[security]\nsecret_file = "{tmp_path / "secret"}"\n')
+    assert cli.main(["--config", str(cfg), "qr", "--url", url, "--host", "h", "--aec", "P",
+                     "--from", "2025-11-06", "--to", "2025-11-06"]) == 0  # not a failure
+    with make_sessionmaker(make_engine(url))() as s:
+        assert qr.done_days(s) == set()

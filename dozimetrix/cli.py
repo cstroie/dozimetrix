@@ -1486,9 +1486,10 @@ def _qr_reporter(maker, node, start, end, dry_run: bool):
 
 
 def _qr_day(day, args, node, worker, drain, maker, report, backfill, mods, configured,
-            done, today):
+            done, today, settle=None):
     """One day of Q/R (or of a backfill). Returns its stats, or None for a day skipped as done.
-    A full run (no modality subset) with nothing failed or undelivered marks the day done."""
+    A full run (no modality subset) with nothing failed or undelivered, and no study left
+    for later because it was still arriving at the PACS, marks the day done."""
     import datetime as dt
 
     from .net import qr
@@ -1503,12 +1504,14 @@ def _qr_day(day, args, node, worker, drain, maker, report, backfill, mods, confi
             backfill(node, day, worker.spool, drain, maker, stats, args.pause, progress=report)
     else:
         qr.run_day(node, day, worker.spool, drain, maker, stats, mods or configured,
-                   args.dry_run, args.pause, progress=report, workers=args.workers)
+                   args.dry_run, args.pause, progress=report, workers=args.workers,
+                   settle=settle)
     if (nf := worker.stats.get("failed", 0) - failed_before) > 0:
         stats.add("import_failed", nf)
     if backfill is None or stats.counts or backfill is qr.staff_backfill:
         report(f"{day}: {dict(stats.counts)}; imported {worker.stats}", force=True)
-    if backfill is None and not args.dry_run and mods is None and not stats.incomplete:
+    if backfill is None and not args.dry_run and mods is None and not stats.incomplete \
+            and not stats.counts.get("deferred"):
         with maker() as session:
             qr.mark_day_done(session, day)
     return stats
@@ -1560,7 +1563,8 @@ def _cmd_qr(args: argparse.Namespace) -> int:
     try:
         while day >= start:  # newest first
             stats = _qr_day(day, args, node, worker, drain, maker, report, backfill, mods,
-                            configured, done, today)
+                            configured, done, today,
+                            qr.Settle(s.qr_settle_minutes, s.qr_settle_max_hours))
             if stats is not None and not args.dry_run and stats.incomplete:
                 incomplete.append(day)
             day -= dt.timedelta(days=1)

@@ -250,9 +250,13 @@ async function render() {
     ? h('div', { class: 'panel panel-body', role: 'note' }, h('span', { class: 'tag info' }, 'Sample'),
       ` Only ${s.accession} has full detail in sample mode, so it is shown instead of ${acc}.`)
     : null;
+  const provisionalNote = s.provisional
+    ? h('div', { class: 'panel panel-body', role: 'note' }, h('span', { class: 'tag warn' }, 'Provisional'),
+      " Estimated from image headers: the scanner's dose report has not arrived yet. It replaces these values when it comes; alerts are not sent until then.")
+    : null;
 
   page.replaceChildren(
-    sampleNote || '',
+    sampleNote || '', provisionalNote || '',
     pageHead(s.description, {}, s.alerts.filter((a) => a.status === 'open').length ? h('span', { class: 'tag alert' }, `${s.alerts.filter((a) => a.status === 'open').length} alerts`) : null,
       h('span', { class: 'spacer' }), unitSeg, studyNav(s.id), studyActions(s), h('button', { class: 'btn no-print', type: 'button', onclick: () => print() }, t('study.print'))),
     h('div', { class: 'detail' },

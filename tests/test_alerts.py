@@ -906,3 +906,42 @@ def test_copies_of_each_other_count_once(session, world):
     classify.run(session)
     alerts.evaluate(session, [c.id])
     assert _alerts(session, c)["rx-same-exam-3x-1d"].value == 3
+
+
+def test_alerts_of_a_ct_awaiting_its_dose_report_are_held(session, world):
+    """A CT read from its image headers while its scanner's dose report is on the way: the
+    report replaces the estimate, so its alerts wait for it (at most PROVISIONAL_HOURS)."""
+    from dozimetrix import devices
+    from dozimetrix.db.models import IngestedObject
+
+    dev, kid = world
+    before = Study(study_uid="al.rdsr", device_id=dev.id, modality="CT",
+                   source_kind="ct_rdsr", study_datetime=NOW - dt.timedelta(days=1))
+    session.add(before)  # this scanner sends dose reports
+    s = _paed_ct(session, dev, kid, 4200.0)
+    s.source_kind = "ct_header"
+    session.add(IngestedObject(sop_instance_uid="al.h.1", study_id=s.id, source="scp",
+                               status="imported", received_at=NOW - dt.timedelta(minutes=30)))
+    session.flush()
+    alerts.evaluate(session, [s.id])
+    session.scalar(select(AlertRule).filter_by(key="drl-5x")).notify = True
+    session.flush()
+    assert devices.awaiting_dose_report(session, [s.id], NOW) == {s.id}
+    sent = []
+    cfg = notify.NotifySettings(ntfy_url="http://x/t")
+    stats = notify.dispatch(session, cfg, NOW, {"ntfy": lambda c, m: sent.append(m)})
+    assert stats["held_provisional"] >= 1 and not sent
+    # the report arrived: sent
+    s.source_kind = "ct_rdsr"
+    session.flush()
+    notify.dispatch(session, cfg, NOW, {"ntfy": lambda c, m: sent.append(m)})
+    assert sent
+    # no report came within the hold: sent with the estimate
+    s.source_kind = "ct_header"
+    session.flush()
+    later = NOW + dt.timedelta(hours=devices.PROVISIONAL_HOURS)
+    assert devices.awaiting_dose_report(session, [s.id], later) == set()
+    # a scanner that never sent a dose report: nothing to wait for
+    before.source_kind = "ct_header"
+    session.flush()
+    assert devices.awaiting_dose_report(session, [s.id], NOW) == set()

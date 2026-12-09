@@ -4,7 +4,9 @@ by device goes through here, so a room reads the same in charts, lists, reports 
 
 from __future__ import annotations
 
-from sqlalchemy import select
+import datetime as dt
+
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .db.models import Device
@@ -149,3 +151,40 @@ def merge_empty_duplicates(session: Session) -> dict:
     session.flush()
     return {"merged": len(merged), "ambiguous": len(ambiguous), "merged_ids": merged,
             "ambiguous_ids": ambiguous}
+
+
+# ------------------------------------------------------------------- provisional studies
+
+PROVISIONAL_HOURS = 3.0  # as long as query/retrieve waits for a study to settle (Settle)
+
+
+def awaiting_dose_report(session: Session, study_ids, now: dt.datetime,
+                         hours: float = PROVISIONAL_HOURS) -> set[int]:
+    """The CT studies among ``study_ids`` whose dose is still provisional: known only from
+    image headers although their scanner sends dose reports (it has sent one before), and
+    first received less than ``hours`` ago. Their dose report is likely still on its way and
+    will replace the header estimate, so their alerts are held back (notify.dispatch) and the
+    study page says so."""
+    from .db.models import IngestedObject, Study
+
+    ids = list(set(study_ids))
+    if not ids:
+        return set()
+    rows = session.execute(select(Study.id, Study.device_id, Study.created_at).where(
+        Study.id.in_(ids), Study.modality == "CT", Study.source_kind == "ct_header",
+        Study.device_id.is_not(None))).all()
+    if not rows:
+        return set()
+    devices = {r.device_id for r in rows}
+    sending = set(session.scalars(select(Study.device_id).where(
+        Study.device_id.in_(devices), Study.source_kind == "ct_rdsr").distinct()))
+    rows = [r for r in rows if r.device_id in sending]
+    if not rows:
+        return set()
+    first = dict(session.execute(
+        select(IngestedObject.study_id, func.min(IngestedObject.received_at))
+        .where(IngestedObject.study_id.in_([r.id for r in rows]))
+        .group_by(IngestedObject.study_id)).all())
+    horizon = now - dt.timedelta(hours=hours)
+    return {r.id for r in rows
+            if (first.get(r.id) or r.created_at or now) > horizon}

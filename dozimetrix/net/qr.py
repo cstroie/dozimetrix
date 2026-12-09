@@ -12,6 +12,15 @@ Selection per study (OpenREM's proven order, adapted):
 5. CT: one image of the smallest series, only for its header – the operator and the
    performing physician, which most CT dose reports leave out. Other CT images never.
 
+A study is read only once it has stopped arriving: the scanner sends its series over
+minutes, the dose report last, and a study read half-way would be stored with half its dose
+(the image headers of the first series, no dose report yet). The PACS's object count
+(NumberOfStudyRelatedInstances) is kept per study on our own clock – the scanner's may be
+off by an hour – and a study of today or yesterday is left for a later run until the count
+has been still for ``Settle.minutes``; a dose report (an SR series) ends the wait, and
+``Settle.max_hours`` after it was first listed it is read whatever its count. A study that
+grows after it was read is read again: the dose report then replaces the header estimate.
+
 Queries go one day and one modality at a time: some PACS cap the number of studies a
 C-FIND returns. When a query hits the configured cap (max_results), the day is split into
 time windows and queried again.
@@ -55,11 +64,12 @@ from pynetdicom.sop_class import (
 from pynetdicom.sop_class import (
     StudyRootQueryRetrieveInformationModelMove as MOVE,
 )
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import settings_keys
-from ..db.models import AppSetting, Device, Event, IngestedObject, Study
+from ..db.models import AppSetting, Device, Event, IngestedObject, QRStudySeen, Study
 from ..ingest.parse import mark_series_instances, mark_series_last
 from .spool import Spool
 
@@ -111,6 +121,14 @@ class StudyHit:
     modalities: set[str]
     description: str = ""
     instances: int | None = None
+
+
+@dataclass
+class Settle:
+    """When a study still arriving at the PACS is read (see the module docstring)."""
+    minutes: float = 20  # the object count unchanged this long: the study is complete
+    max_hours: float = 3  # read anyway this long after it was first listed
+    keep_days: int = 7  # what was seen is forgotten after this
 
 
 @dataclass
@@ -494,6 +512,93 @@ def get_series(node: Node, study_uid: str, series_uids: list[str], spool: Spool,
     return {"delivered": delivered, "claimed": claimed, "failed": failed, "warnings": warnings}
 
 
+# ------------------------------------------------------------------- settling
+
+
+@dataclass
+class Seen:
+    """A study's ``qr_study_seen`` row, detached from its session."""
+    first_seen_at: dt.datetime
+    instances: int | None
+    changed_at: dt.datetime
+    retrieved_instances: int | None
+
+
+def observe(session_factory, hits: list[StudyHit], now: dt.datetime) -> dict[str, Seen]:
+    """Record the PACS's object count of each study (those with one) and when it changed;
+    returns what is known of each. Both QR runners share it through the database."""
+    counted = [h for h in hits if h.instances is not None]
+    if not counted:
+        return {}
+    for attempt in (1, 2):  # a concurrent runner may insert the same study first
+        with session_factory() as session:
+            rows: dict[str, QRStudySeen] = {}
+            uids = [h.uid for h in counted]
+            for i in range(0, len(uids), 500):
+                rows.update((r.study_uid, r) for r in session.scalars(
+                    select(QRStudySeen).where(QRStudySeen.study_uid.in_(uids[i:i + 500]))))
+            for h in counted:
+                r = rows.get(h.uid)
+                if r is None:
+                    r = rows[h.uid] = QRStudySeen(study_uid=h.uid, first_seen_at=now,
+                                                  instances=h.instances, changed_at=now)
+                    session.add(r)
+                elif r.instances != h.instances:
+                    r.instances, r.changed_at = h.instances, now
+            out = {u: Seen(r.first_seen_at, r.instances, r.changed_at, r.retrieved_instances)
+                   for u, r in rows.items()}
+            try:
+                session.commit()
+            except IntegrityError:
+                session.rollback()
+                if attempt == 2:
+                    raise
+                continue
+            return out
+    return {}
+
+
+def settled(hit: StudyHit, seen: Seen | None, now: dt.datetime, settle: Settle) -> bool:
+    """The study has stopped arriving at the PACS (or cannot be told to be arriving)."""
+    if hit.instances is None or seen is None:
+        return True  # a PACS that gives no count: read as before
+    if "SR" in hit.modalities:
+        return True  # the dose report is sent last: it holds the whole exam
+    return (now - seen.changed_at >= dt.timedelta(minutes=settle.minutes)
+            or now - seen.first_seen_at >= dt.timedelta(hours=settle.max_hours))
+
+
+def grew(session: Session, hit: StudyHit, seen: Seen | None) -> bool:
+    """A study we have whose PACS count is above the one we read it at: objects (perhaps
+    its dose report) arrived after. One read before the count was kept is read again if it
+    is a CT known only from its image headers."""
+    if hit.instances is None or seen is None:
+        return False
+    if seen.retrieved_instances is not None:
+        return hit.instances > seen.retrieved_instances
+    return session.scalar(select(Study.id).where(
+        Study.study_uid == hit.uid, Study.modality == "CT",
+        Study.source_kind == "ct_header").limit(1)) is not None
+
+
+def mark_retrieved(session_factory, hit: StudyHit, now: dt.datetime) -> None:
+    """Note the count the study was read at: it is read again only if it grows."""
+    if hit.instances is None:
+        return
+    with session_factory() as session:
+        r = session.get(QRStudySeen, hit.uid)
+        if r is not None:
+            r.retrieved_instances, r.retrieved_at = hit.instances, now
+            session.commit()
+
+
+def forget_seen(session_factory, now: dt.datetime, settle: Settle) -> None:
+    with session_factory() as session:
+        session.execute(delete(QRStudySeen).where(
+            QRStudySeen.first_seen_at < now - dt.timedelta(days=settle.keep_days)))
+        session.commit()
+
+
 # ------------------------------------------------------------------------- workflow
 
 
@@ -763,7 +868,10 @@ def retrieve_study(node: Node, hit: StudyHit, spool: Spool, drain: Callable[[], 
 def run_day(node: Node, day: dt.date, spool: Spool, drain: Callable[[], int],
             session_factory, stats: QRStats, modalities: set[str] | None = None,
             dry_run: bool = False, pause: float = 0.2,
-            progress: Callable[[str], None] = print, workers: int = 1) -> None:
+            progress: Callable[[str], None] = print, workers: int = 1,
+            settle: Settle | None = None, now: dt.datetime | None = None) -> None:
+    settle = settle or Settle()
+    now = now or dt.datetime.now()
     wanted = set(modalities) if modalities else set(DEFAULT_MODALITIES)
     by_uid: dict[str, StudyHit] = {}
     for mod in sorted(wanted):  # one modality at a time: the PACS caps result sizes
@@ -773,7 +881,20 @@ def run_day(node: Node, day: dt.date, spool: Spool, drain: Callable[[], int],
             else:
                 by_uid[h.uid] = h
     hits = list(by_uid.values())
+    # only today's and yesterday's studies may still be arriving; older ones are read at once
+    recent = day >= now.date() - dt.timedelta(days=1)
+    seen = {} if dry_run else observe(session_factory, hits, now)
+    if not dry_run:
+        forget_seen(session_factory, now, settle)
+
+    def ready(h: StudyHit) -> bool:
+        if not recent or settled(h, seen.get(h.uid), now, settle):
+            return True
+        stats.add("deferred")  # still arriving: a later run reads it
+        return False
+
     todo, ct_dose = [], []
+    regrown = 0
     with session_factory() as session:
         for h in hits:
             mods = h.modalities - {"SR", "PR", "KO", "OT", "DOC"}
@@ -782,17 +903,28 @@ def run_day(node: Node, day: dt.date, spool: Spool, drain: Callable[[], int],
                 stats.add("skipped_not_xray")
                 continue
             if in_database(session, h.uid):
-                if h.modalities & NM_IMAGES and needs_activity(session, h.uid):
-                    todo.append(h)
+                if grew(session, h, seen.get(h.uid)):
+                    if ready(h):  # objects came after we read it: read it again
+                        todo.append(h)
+                        regrown += 1
+                        stats.add("studies_grown")
+                elif h.modalities & NM_IMAGES and needs_activity(session, h.uid):
+                    if ready(h):
+                        todo.append(h)
                 elif h.modalities & {"SR", "CT"} and (needs_ct_dose(session, h.uid)
                                                       or needs_ct_sr(session, h.uid)):
-                    ct_dose.append(h)
+                    if ready(h):  # not while it is arriving: an early miss waits a week
+                        ct_dose.append(h)
                 else:
                     stats.add("skipped_known")
                 continue
-            todo.append(h)
-    progress(f"{day}: {len(hits)} studies, {len(todo)} to retrieve"
-             + (f", {len(ct_dose)} PET/CT for the CT dose report" if ct_dose else ""))
+            if ready(h):
+                todo.append(h)
+    deferred = stats.counts.get("deferred", 0)
+    progress(f"{day}: {len(hits)} studies, {len(todo) - regrown} to retrieve"
+             + (f", {regrown + len(ct_dose)} known ones to look at again"
+                if regrown or ct_dose else "")
+             + (f", {deferred} still arriving" if deferred else ""))
     if dry_run:
         stats.add("would_retrieve", len(todo) + len(ct_dose))
         return
@@ -800,6 +932,7 @@ def run_day(node: Node, day: dt.date, spool: Spool, drain: Callable[[], int],
         try:
             fetch_sr(node, h.uid, spool, drain, stats)
             mark_ct_dose_checked(session_factory, h.uid)
+            mark_retrieved(session_factory, h, now)
             stats.add("ct_dose_studies")
         except Exception as e:  # keep going
             stats.add("study_errors")
@@ -814,6 +947,7 @@ def run_day(node: Node, day: dt.date, spool: Spool, drain: Callable[[], int],
     def one(h: StudyHit) -> None:
         try:
             retrieve_study(node, h, spool, locked_drain, session_factory, stats)
+            mark_retrieved(session_factory, h, now)
             stats.add("studies_done")
         except Exception as e:  # keep going; the day is retried next run
             stats.add("study_errors")

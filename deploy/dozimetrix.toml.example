@@ -46,6 +46,11 @@ modalities = ["CT", "DX", "CR", "RF", "XA", "MG", "SR"]   # queried one at a tim
 # the dozimetrix-qr daemon (qr --loop); --days and --interval on the command line override these
 # days = 2                                   # studies of the last N days, re-queried on every run
 # interval = 720                             # seconds between the start of two runs (12 min)
+# a study still arriving at the PACS is left for a later run: read once its object count has
+# not changed for settle_minutes (at once if it holds a dose report), at the latest
+# settle_max_hours after it was first listed. A study that grows after it was read is read again.
+# settle_minutes = 20
+# settle_max_hours = 3
 
 [notify]
 # Alert notifications (rules with "notify" on, studies from the last 48 h). Messages carry

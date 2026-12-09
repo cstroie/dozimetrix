@@ -56,6 +56,11 @@ class Settings:
     # qr --loop daemon: studies of the last qr_days days, one run every qr_interval seconds
     qr_days: int = 2
     qr_interval: int = 720
+    # a study still arriving at the PACS is not read until its object count has been still
+    # for qr_settle_minutes (a dose report present ends the wait), or qr_settle_max_hours
+    # after it was first listed
+    qr_settle_minutes: float = 20
+    qr_settle_max_hours: float = 3
     # report specs (dozimetrix/specs): the folder a dropped spec file is picked up from, and the
     # folder of trusted Python plugins that register fields / transforms / kinds
     specs_dir: Path = field(default_factory=lambda: _config_dir() / "specs")
@@ -153,6 +158,9 @@ def load_settings() -> Settings:
             qr = raw.get("qr", {})
             s.qr_days = max(1, int(qr.get("days", s.qr_days)))
             s.qr_interval = max(1, int(qr.get("interval", s.qr_interval)))
+            s.qr_settle_minutes = max(0.0, float(qr.get("settle_minutes", s.qr_settle_minutes)))
+            s.qr_settle_max_hours = max(0.0, float(qr.get("settle_max_hours",
+                                                          s.qr_settle_max_hours)))
             sec = raw.get("security", {})
             if "secret_file" in sec:
                 s.secret_file = Path(sec["secret_file"]).expanduser()

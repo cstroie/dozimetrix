@@ -11,7 +11,14 @@ from sqlalchemy.orm import Session
 from .. import modality_profiles, refcache
 from ..alerts import fluoro_thresholds
 from ..db.models import Device, Event, Patient, SizeSource, Study
-from ..devices import device_name, device_names, overrides, physical_id, physical_ids
+from ..devices import (
+    awaiting_dose_report,
+    device_name,
+    device_names,
+    overrides,
+    physical_id,
+    physical_ids,
+)
 from ..devices import label as device_label
 from ..hybrid import label as modality_label
 from ..patient_age import format_age
@@ -378,6 +385,8 @@ def study(session: Session, study_id: int) -> dict | None:
         "id": s.id, "accession": accession_display(s), "accession_hashed": s.accession_is_hashed,
         "modality": s.modality, "modality_label": modality_label(s.modality, s.total_dlp),
         "description": s.study_description or "", "contrast": s.contrast_mode,
+        # read from image headers, the scanner's dose report still expected (devices.py)
+        "provisional": s.id in awaiting_dose_report(session, [s.id], dt.datetime.now()),
         "start": iso_min(min(times) if times else s.study_datetime),
         "end": iso_min(max(times) if times else s.study_datetime),
         "device": {"id": physical_id(d) if d else None,

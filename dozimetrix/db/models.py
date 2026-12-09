@@ -371,6 +371,21 @@ class IngestedObject(Base):
     received_at: Mapped[dt.datetime] = mapped_column(DateTime, server_default=func.now())
 
 
+class QRStudySeen(Base):
+    """A study as the PACS listed it to query/retrieve, on our clock (the scanner's may be
+    off): how many objects it held and since when, and how many it held when we last
+    retrieved it. A study still growing is not read yet; one that grew after we read it is
+    read again (net/qr.py). Kept a week."""
+
+    __tablename__ = "qr_study_seen"
+    study_uid: Mapped[str] = mapped_column(AsciiId(64), primary_key=True)
+    first_seen_at: Mapped[dt.datetime] = mapped_column(DateTime, index=True)
+    instances: Mapped[int | None] = mapped_column(Integer)
+    changed_at: Mapped[dt.datetime] = mapped_column(DateTime)
+    retrieved_instances: Mapped[int | None] = mapped_column(Integer)
+    retrieved_at: Mapped[dt.datetime | None] = mapped_column(DateTime)
+
+
 # ------------------------------------------------------------------ classification
 
 

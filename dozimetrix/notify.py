@@ -42,7 +42,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import settings_keys
+from . import devices, settings_keys
 from .alerts import DEVICE_KINDS
 from .db.models import Alert, AlertRule, Device, Study
 
@@ -239,7 +239,14 @@ def dispatch(session: Session, cfg: NotifySettings, now: dt.datetime | None = No
     names = {d.id: d.display_name or d.station_name for d in session.scalars(select(Device))}
     channels = cfg.channels
     horizon = now - dt.timedelta(hours=cfg.max_age_hours)
+    # a CT read from its image headers while its dose report is still on the way: the
+    # report replaces the estimate (and the alert value with it), so wait for it
+    waiting = devices.awaiting_dose_report(
+        session, [s.id for a, rule, s in rows if rule.kind not in DEVICE_KINDS], now)
     for a, rule, s in rows:
+        if s.id in waiting and rule.kind not in DEVICE_KINDS:
+            stats["held_provisional"] += 1
+            continue
         # a device alert is dated when its condition was seen, a study alert by its study
         when = a.study_datetime if rule.kind in DEVICE_KINDS else s.study_datetime
         if not when or when < horizon:
