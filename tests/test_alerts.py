@@ -87,6 +87,81 @@ def test_paediatric_ct_and_drl_ratio(session, world):
     assert "ct-ctdivol-paed-50" not in _alerts(session, adult)  # adult: paediatric rule off
 
 
+def _paed_ct(session, dev, kid, dlp, uid="al.ladder"):
+    s = _study(session, dev, kid, uid, NOW, modality="CT", ctdivol_max=20.0,
+               age_days=900, study_description="Head^CEREBRAL_SPIRAL_NATIV (Child)")
+    s.events = [Event(protocol="Head", ctdivol=20.0, dlp=dlp)]  # CT-CAP 1-4 y: DRL 800
+    session.flush()
+    classify.run(session)
+    return s
+
+
+def test_a_study_keeps_only_the_highest_rung_of_a_ladder(session, world):
+    dev, kid = world
+    s = _paed_ct(session, dev, kid, 4200.0)  # 5.25 x DRL: past both 2x and 5x
+    alerts.evaluate(session, [s.id])
+    got = _alerts(session, s)
+    assert "drl-5x" in got and "drl-2x" not in got
+    assert got["drl-5x"].message.startswith("CT-CAP: 4200 mGy·cm = 5.2 × DRL")
+
+
+def test_escalation_supersedes_the_open_lower_alert_but_not_an_acknowledged_one(session, world):
+    dev, kid = world
+    s = _paed_ct(session, dev, kid, 1700.0)  # 2.1 x: only the 2x rung
+    alerts.evaluate(session, [s.id])
+    assert set(_alerts(session, s)) == {"drl-2x"} and _alerts(session, s)["drl-2x"].status == "open"
+    s.events[0].dlp = 4200.0  # a later dose report: now 5.25 x
+    session.flush()
+    stats = alerts.evaluate(session, [s.id])
+    got = _alerts(session, s)
+    assert stats["new"] == 1 and stats["superseded"] == 1
+    assert got["drl-5x"].status == "open" and got["drl-2x"].status == "superseded"
+    assert alerts.open_count(session) == 1  # the superseded one is not an open alert
+    assert [a["rule"] for a in alerts.listing(session, "open", 10)] == ["drl-5x"]
+    top = alerts.listing(session, "open", 10)[0]
+    assert top["also"] == ["Exam dose ≥ 2 × national DRL"]
+    assert alerts.listing(session, "superseded", 10)[0]["rule"] == "drl-2x"
+    assert not any(a["rule"] == "drl-2x" for a in alerts.listing(session, "all", 10))
+    # evaluating again changes nothing
+    assert alerts.evaluate(session, [s.id])["superseded"] == 0
+    from dozimetrix.api import data
+    panel = data._alerts(session, s.id)  # the study page: the top alert, with what it replaced
+    assert [(p["rule"], p["also"]) for p in panel] == [
+        ("drl-5x", ["Exam dose ≥ 2 × national DRL"])]
+
+    # an acknowledged lower alert keeps its acknowledgement when a higher rung is added
+    s2 = _paed_ct(session, dev, kid, 1700.0, uid="al.ladder2")
+    alerts.evaluate(session, [s2.id])
+    _alerts(session, s2)["drl-2x"].status = "acknowledged"
+    s2.events[0].dlp = 4200.0
+    session.flush()
+    alerts.evaluate(session, [s2.id])
+    got = _alerts(session, s2)
+    assert got["drl-2x"].status == "acknowledged" and got["drl-5x"].status == "open"
+
+
+def test_superseded_alerts_are_not_notified_and_not_flagged(session, world):
+    from dozimetrix.api import data
+
+    dev, kid = world
+    s = _paed_ct(session, dev, kid, 1700.0)
+    alerts.evaluate(session, [s.id])
+    s.events[0].dlp = 4200.0
+    session.flush()
+    alerts.evaluate(session, [s.id])
+    assert _alerts(session, s)["drl-2x"].status == "superseded"
+    flags = data.study_flags(session, [s.id])[s.id]
+    assert [f["text"] for f in flags if f["kind"] == "drl"] == ["Exam dose ≥ 5 × national DRL"]
+    session.scalar(select(AlertRule).filter_by(key="drl-2x")).notify = True
+    session.scalar(select(AlertRule).filter_by(key="drl-5x")).notify = True
+    session.flush()
+    sent = []
+    cfg = notify.NotifySettings(ntfy_url="http://x/t")
+    notify.dispatch(session, cfg, NOW, {"ntfy": lambda c, m: sent.append(m)})
+    assert sent  # the highest rung is sent ...
+    assert not any("2 ×" in m.title for m in sent)  # ... the superseded 2x alert is not
+
+
 def test_listing_and_notifications_without_identifiers(session, world):
     dev, kid = world
     old = _study(session, dev, kid, "al.5", NOW - dt.timedelta(days=10), modality="XA",

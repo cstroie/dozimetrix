@@ -114,6 +114,44 @@ def _metric_value(metric: str | None, s: Study, events: list[Event], dap_factor:
     return best[0], f" ({best[1].protocol})" if best[1].protocol else ""
 
 
+# Rules of one ladder measure the same thing over the same scope at different levels (the 2x
+# and the 5x DRL; a 25 and a 50 mGy CTDIvol limit). A study raises only the highest rung it
+# reached: the lower ones are not raised, and open lower ones already there are "superseded".
+LADDER_KINDS = ("threshold", "drl_ratio", "cumulative", "count", "repeat_exam")
+
+
+def _ladder(rule: AlertRule) -> tuple | None:
+    if rule.kind not in LADDER_KINDS:
+        return None
+    return (rule.kind, rule.metric, rule.modality, rule.unit, rule.window_days,
+            rule.max_age_days)
+
+
+def supersede(session: Session, study_ids: Iterable[int]) -> int:
+    """Per study and ladder, mark the open alerts below the highest rung as superseded.
+    Acknowledged ones keep their acknowledgement; superseded ones are not counted as open
+    and not notified. Returns how many were superseded."""
+    ids = sorted(set(study_ids))
+    n = 0
+    for i in range(0, len(ids), BATCH):
+        top: dict[tuple, float] = {}
+        rows = session.execute(
+            select(Alert, AlertRule).join(AlertRule, AlertRule.id == Alert.rule_id)
+            .where(Alert.study_id.in_(ids[i:i + BATCH]), Alert.status != "superseded")).all()
+        for a, r in rows:
+            key = _ladder(r)
+            if key is not None:
+                k = (a.study_id, key)
+                top[k] = max(top.get(k, r.threshold), r.threshold)
+        for a, r in rows:
+            key = _ladder(r)
+            if key is not None and a.status == "open" and r.threshold < top[(a.study_id, key)]:
+                a.status = "superseded"
+                n += 1
+    session.flush()
+    return n
+
+
 class Evaluator:
     def __init__(self, session: Session):
         from .quality import Checker
@@ -330,6 +368,7 @@ class Evaluator:
 
     def check(self, s: Study, events: list[Event], national: dict) -> list[dict]:
         out = []
+        top: dict[tuple, float] = {}  # ladder -> its highest rung that fired
         for rule in self.rules:
             if not _applies(rule, s):
                 continue
@@ -377,11 +416,16 @@ class Evaluator:
                            f"{n} studies in {rule.window_days} days")
             if hit:
                 v, limit, unit, msg = hit
-                out.append({"rule_id": rule.id, "study_id": s.id,
-                            "study_datetime": s.study_datetime, "severity": rule.severity,
-                            "value": v, "limit_value": limit, "unit": unit,
-                            "message": msg[:512], "status": "open"})
-        return out
+                out.append((rule, {"rule_id": rule.id, "study_id": s.id,
+                                   "study_datetime": s.study_datetime,
+                                   "severity": rule.severity, "value": v,
+                                   "limit_value": limit, "unit": unit,
+                                   "message": msg[:512], "status": "open"}))
+                key = _ladder(rule)
+                if key is not None:
+                    top[key] = max(top.get(key, rule.threshold), rule.threshold)
+        return [a for rule, a in out
+                if (key := _ladder(rule)) is None or rule.threshold >= top[key]]
 
 
 def evaluate(session: Session, study_ids: Iterable[int],
@@ -428,6 +472,7 @@ def evaluate(session: Session, study_ids: Iterable[int],
                 stats[f"new_{a['severity']}"] += 1
                 ev.note_alert(a["rule_id"], s, a["study_datetime"])
         session.flush()
+        stats["superseded"] += supersede(session, [s.id for s in studies])
         ev.prefetch([])  # drop the chunk's cache
     return stats
 
@@ -524,8 +569,10 @@ def _value_limit(a: Alert, r: AlertRule) -> tuple[str, str]:
 
 
 def _filtered(q, status=None, rule=None, level=None, since=None, until=None, modality=None):
-    if status:
+    if status and status != "all":
         q = q.where(Alert.status == status)
+    elif not status or status == "all":  # superseded ones only when asked for
+        q = q.where(Alert.status != "superseded")
     if rule:
         q = q.where(AlertRule.key == rule)
     if level:
@@ -570,7 +617,14 @@ def listing(session: Session, status: str | None = "open", limit: int = 50,
              "drl_sustained": "> DRL ×2Q", "protocol_band": "BAND", "device_di": "DI",
              "protocol_drift": "PROTOCOL", "qa_due": "QA"}
     out = []
-    for a, r, s in session.execute(q):
+    rows = session.execute(q).all()
+    swallowed: dict[int, list[str]] = {}  # study -> the lower alerts its alert superseded
+    for sid, name in session.execute(
+            select(Alert.study_id, AlertRule.name).join(AlertRule, AlertRule.id == Alert.rule_id)
+            .where(Alert.study_id.in_({s.id for _a, _r, s in rows}),
+                   Alert.status == "superseded").order_by(Alert.id)):
+        swallowed.setdefault(sid, []).append(name)
+    for a, r, s in rows:
         kind = kinds.get(r.kind) or {"kar_total": "KA,R", "dap_total": "DAP",
                                      "fluoro_time": "FLUORO", "ctdivol_max": "CTDI",
                                      "dlp_total": "DLP", "psd": "PSD", "ssde": "SSDE",
@@ -591,6 +645,7 @@ def listing(session: Session, status: str | None = "open", limit: int = 50,
             "message": a.message, "status": a.status, "ack_by": a.ack_by,
             "ack_at": a.ack_at.isoformat(timespec="minutes") if a.ack_at else None,
             "ack_note": a.ack_note, "modality": s.modality, "severity": a.severity,
+            "also": swallowed.get(s.id, []) if r.kind in LADDER_KINDS else [],
         })
     return out
 

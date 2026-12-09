@@ -105,11 +105,13 @@ function draw(sum, rows) {
     h('td', { class: 'mono small' }, (a.time || '').replace('T', ' ')),
     h('td', {}, h('span', { class: `tag ${a.level}` }, a.kind)),
     h('td', {}, h('a', { href: studyHref({ id: a.study_id }) }, a.title), h('div', { class: 'muted small' }, a.rule_name),
+      a.also?.length ? h('div', { class: 'muted small', title: 'Lower alerts of the same exam this one replaces' }, `also past: ${a.also.join(' · ')}`) : null,
       a.kind === 'REPEAT' || a.kind === 'CUMUL.' || a.kind === 'SAME EXAM' ? h('button', { class: 'btn ghost xs', type: 'button', onclick: (e) => toggleStudies(e.target.closest('tr'), a) }, 'All exposures ▾') : null,
       a.status === 'open' ? h('button', { class: 'btn ghost xs', type: 'button', title: 'Open an incident record for this alert (admin)', onclick: () => investigate(a) }, 'Investigate') : null),
     h('td', { class: 'mono' }, a.modality || ''),
     h('td', { class: 'r' }, h('span', { class: 'mono' }, a.value), h('div', { class: 'muted small' }, a.limit)),
     h('td', {}, a.status === 'open' ? h('span', { class: 'tag warn' }, 'open')
+      : a.status === 'superseded' ? h('span', { class: 'tag', title: 'A higher level of the same alert was reached' }, 'superseded')
       : h('span', { title: a.ack_note || '' }, h('span', { class: 'tag ok' }, 'ack'), ` ${a.ack_by || ''} ${a.ack_at ? a.ack_at.slice(0, 10) : ''}`,
         a.ack_note ? h('div', { class: 'muted small' }, a.ack_note) : null)))));
   if (!rows.length) body.append(h('tr', {}, h('td', { colspan: 7, class: 'empty' }, 'No alert matches these filters.')));
@@ -130,7 +132,7 @@ function draw(sum, rows) {
       h('div', { class: 'kpi' }, h('span', { class: 'code' }, 'Warnings'), h('span', { class: 'v' }, num(sum.by_level.warn || 0)), h('span', { class: 'm' }, 'severity “warn”')),
       sum.by_rule.slice(0, 3).map((r) => h('div', { class: 'kpi', title: r.name }, h('span', { class: 'code' }, r.rule), h('span', { class: 'v' }, num(r.n)), h('span', { class: 'm' }, r.name)))),
     h('div', { class: 'toolbar' },
-      select('Status', 'status', [['open', 'open'], ['acknowledged', 'acknowledged'], ['all', 'all']]),
+      select('Status', 'status', [['open', 'open'], ['acknowledged', 'acknowledged'], ['superseded', 'superseded'], ['all', 'all']]),
       select('Rule', 'rule', rules),
       select('Level', 'level', [['', 'all'], ['alert', 'alert'], ['warn', 'warning']]),
       select('Modality', 'modality', [['', 'all'], ...groups.map((p) => [p.code, p.label])]),

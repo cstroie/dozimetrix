@@ -252,7 +252,8 @@ def study_flags(session: Session, ids: list[int]) -> dict[int, list[dict]]:
         return out
     q = (select(Alert.study_id, AlertRule.kind, Alert.severity, AlertRule.name)
          .join(AlertRule, AlertRule.id == Alert.rule_id)
-         .where(Alert.study_id.in_(ids)).order_by(Alert.study_id, Alert.id))
+         .where(Alert.study_id.in_(ids), Alert.status != "superseded")  # the highest rung only
+         .order_by(Alert.study_id, Alert.id))
     for sid, kind, level, name in session.execute(q):
         out[sid].append({"kind": "drl" if kind in DRL_ALERT_KINDS else kind, "level": level,
                          "text": name})
@@ -444,20 +445,27 @@ def his_summary(session: Session, study_id: int) -> dict | None:
 
 
 def _alerts(session: Session, study_id: int) -> list[dict]:
-    from ..alerts import WINDOW_KINDS, _value_limit
+    from ..alerts import WINDOW_KINDS, _ladder, _value_limit
     from ..db.models import Alert, AlertRule
 
     rows = session.execute(select(Alert, AlertRule).join(AlertRule, AlertRule.id == Alert.rule_id)
-                           .where(Alert.study_id == study_id).order_by(Alert.id))
+                           .where(Alert.study_id == study_id).order_by(Alert.id)).all()
+    swallowed: dict[tuple, list[str]] = {}  # ladder -> the lower rungs the top alert superseded
+    for a, r in rows:
+        if a.status == "superseded":
+            swallowed.setdefault(_ladder(r), []).append(r.name)
     out = []
     for a, r in rows:
+        if a.status == "superseded":
+            continue  # shown under the alert that superseded it
         value, limit = _value_limit(a, r)
         out.append({"id": a.id, "level": a.severity, "kind": r.kind, "rule": r.key,
                     "name": r.name, "text": a.message, "status": a.status, "ack_by": a.ack_by,
                     "ack_at": a.ack_at.isoformat(timespec="minutes") if a.ack_at else None,
                     "ack_note": a.ack_note, "value": value, "limit": limit,
                     "note": r.note,  # the rule's rationale: why it alerts, what to check
-                    "window_days": r.window_days, "per_patient": r.kind in WINDOW_KINDS})
+                    "window_days": r.window_days, "per_patient": r.kind in WINDOW_KINDS,
+                    "also": swallowed.get(_ladder(r), []) if _ladder(r) else []})
     return out
 
 

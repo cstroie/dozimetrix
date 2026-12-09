@@ -231,7 +231,8 @@ def dispatch(session: Session, cfg: NotifySettings, now: dt.datetime | None = No
     rows = session.execute(
         select(Alert, AlertRule, Study).join(AlertRule, AlertRule.id == Alert.rule_id)
         .join(Study, Study.id == Alert.study_id)
-        .where(Alert.notified_at.is_(None), AlertRule.notify.is_(True))
+        .where(Alert.notified_at.is_(None), AlertRule.notify.is_(True),
+               Alert.status != "superseded")
         .order_by(Alert.id).limit(200)).all()
     if not rows:
         return stats

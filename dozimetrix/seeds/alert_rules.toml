@@ -105,7 +105,7 @@ kind = "drl_ratio"
 threshold = 5.0
 severity = "alert"
 notify = false
-note = "Far above the reference level: a wrong protocol, a retake at a much higher technique, a fault, or a wrong dose value from the unit (check the DAP against the mAs: a reading far above what the technique can give is a meter or export error). Same comparison as drl-2x, which also raises a warning for these. 2025–2026: 643 studies (641 radiography, 266 of them ≥ 10 × DRL, many from implausible header DAP values)."
+note = "Far above the reference level: a wrong protocol, a retake at a much higher technique, a fault, or a wrong dose value from the unit (check the DAP against the mAs: a reading far above what the technique can give is a meter or export error). Same comparison as drl-2x, which is not raised once this one fires (a study keeps only the highest rung). 2025–2026: 643 studies (641 radiography, 266 of them ≥ 10 × DRL, many from implausible header DAP values)."
 
 [[rule]]
 key = "ct-count-paed-12m"
