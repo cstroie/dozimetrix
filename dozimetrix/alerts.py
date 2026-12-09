@@ -114,17 +114,18 @@ def _metric_value(metric: str | None, s: Study, events: list[Event], dap_factor:
     return best[0], f" ({best[1].protocol})" if best[1].protocol else ""
 
 
-# Rules of one ladder measure the same thing over the same scope at different levels (the 2x
-# and the 5x DRL; a 25 and a 50 mGy CTDIvol limit). A study raises only the highest rung it
-# reached: the lower ones are not raised, and open lower ones already there are "superseded".
+# Rules of one ladder measure the same thing (same kind, metric, modalities, unit, window) at
+# different levels: the 2x and the 5x DRL; the CTDIvol limits of 50 (under 6 y), 60 (under 18 y)
+# and 80 mGy. A study raises only the highest rung it reached: the lower ones are not raised,
+# and open lower ones already there are "superseded". The age range is not part of the key:
+# every rule that fired applies to this study, so a child under 6 above 60 mGy keeps the 60.
 LADDER_KINDS = ("threshold", "drl_ratio", "cumulative", "count", "repeat_exam")
 
 
 def _ladder(rule: AlertRule) -> tuple | None:
     if rule.kind not in LADDER_KINDS:
         return None
-    return (rule.kind, rule.metric, rule.modality, rule.unit, rule.window_days,
-            rule.max_age_days)
+    return (rule.kind, rule.metric, rule.modality, rule.unit, rule.window_days)
 
 
 def supersede(session: Session, study_ids: Iterable[int]) -> int:

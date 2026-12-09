@@ -140,6 +140,29 @@ def test_escalation_supersedes_the_open_lower_alert_but_not_an_acknowledged_one(
     assert got["drl-2x"].status == "acknowledged" and got["drl-5x"].status == "open"
 
 
+def test_age_ranges_do_not_split_a_ladder(session, world):
+    """A child under 6 above 60 mGy used to raise both the under-6 (50) and the under-18 (60)
+    rule: the 60 now swallows the 50; a younger child below 60 keeps the 50 alone."""
+    dev, kid = world
+    hot = _study(session, dev, kid, "al.age1", NOW, modality="CT", ctdivol_max=64.0, age_days=900,
+                 study_description="Abdomen^Abdomen (Child)")
+    other = Patient(pseudo_id="P-AL3", sex="F")
+    session.add(other)
+    session.flush()
+    warm = _study(session, dev, other, "al.age2", NOW, modality="CT", ctdivol_max=55.0,
+                  age_days=900, study_description="Abdomen^Abdomen (Child)")
+    teen = Patient(pseudo_id="P-AL4", sex="F")
+    session.add(teen)
+    session.flush()
+    big = _study(session, dev, teen, "al.age3", NOW, modality="CT", ctdivol_max=85.0,
+                 age_days=16 * 366, study_description="Abdomen^Abdomen (Child)")
+    alerts.evaluate(session, [hot.id, warm.id, big.id])
+    ctdi = lambda st: {k for k in _alerts(session, st) if k.startswith("ct-ctdivol")}  # noqa: E731
+    assert ctdi(hot) == {"ct-ctdivol-paed-60"}
+    assert ctdi(warm) == {"ct-ctdivol-paed-50"}
+    assert ctdi(big) == {"ct-ctdivol-80"}
+
+
 def test_superseded_alerts_are_not_notified_and_not_flagged(session, world):
     from dozimetrix.api import data
 
