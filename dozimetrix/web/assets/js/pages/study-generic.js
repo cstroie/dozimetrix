@@ -58,10 +58,24 @@ function topRatio(ev, value, ref) {  // the event furthest above (or nearest to)
   }
   return best;
 }
+// A CT series over its DLP DRL while its CTDIvol is within the DRL: the excess is the scan
+// range, not the dose rate. The DRL's own range is DLP / CTDIvol (a rough figure: the two
+// DRLs are medians taken separately), so only a range well past it is called.
+const LENGTH_FACTOR = 1.25;
+function lengthExcess(e) {
+  const d = e?.drl;
+  if (!d?.dlp || !d?.ctdivol || !e.dlp || !e.ctdivol || !e.scan_length_mm) return null;
+  const expected = d.dlp / d.ctdivol;  // cm
+  const cm = e.scan_length_mm / 10;
+  if (e.dlp / d.dlp <= LENGTH_FACTOR || e.ctdivol / d.ctdivol > 1 || cm / expected <= LENGTH_FACTOR) return null;
+  return { cm, expected };
+}
 function drlReadout(best, what, under = 0) {
   if (!best) return readout(`${what} / DRL`, '—', '', 'no DRL for this exam');
   const pct = Math.round(best.q * 100);
-  const note = under && best.q <= 1 ? ` · ${under} underexposed (DI < −3): low dose, not optimisation` : '';
+  const lx = what === 'DLP' ? lengthExcess(best.e) : null;
+  const note = (under && best.q <= 1 ? ` · ${under} underexposed (DI < −3): low dose, not optimisation` : '')
+    + (lx ? ` · the range, not the dose rate: ${num(lx.cm, 1)} cm scanned, ≈${num(lx.expected, 1)} cm in the DRL (CTDIvol within it)` : '');
   return readout(`${what} / DRL`, `${pct}%`, '', `highest: ${best.e.protocol || best.e.projection || best.e.view || `#${best.e.no ?? ''}`}${best.e.drl?.code ? ` · ${best.e.drl.code}` : ''}${note}`, { hot: best.q > 1 });
 }
 
@@ -253,7 +267,11 @@ function drlPanel(kind, events, grid, unitOf) {
     if (withRef) series.push({ type: 'scatter', name: 'DRL', silent: true, symbol: 'rect', symbolSize: [2.5, 22], z: 5,
       itemStyle: { color: th.text }, tooltip: { show: false },
       data: rows.map((r, i) => (r.ref ? [scale(r, r.ref), i] : null)) });
-    const maxX = Math.max(...rows.map((r) => Math.max(scale(r, total(r)), r.ref ? scale(r, r.ref) : 0))) * 1.08;
+    // the axis ends on a round tick (not on the raw 1.08 × maximum, which printed as "578.988")
+    const rawX = Math.max(...rows.map((r) => Math.max(scale(r, total(r)), r.ref ? scale(r, r.ref) : 0))) * 1.08;
+    const mag = 10 ** Math.floor(Math.log10(rawX / 6 || 1));
+    const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((x) => x >= rawX / 6) || mag * 10;
+    const maxX = Math.ceil(rawX / step) * step;
     return {
       ...base,
       legend: { show: false },
@@ -266,7 +284,7 @@ function drlPanel(kind, events, grid, unitOf) {
           + (r.extra ? `<br>${esc(r.extra)}` : '');
       } },
       grid: { left: labelW + 10, right: 30, top: 16, bottom: 30 },
-      xAxis: { type: 'value', min: 0, max: (v) => Math.max(v.max, maxX), ...base._axis,
+      xAxis: { type: 'value', min: 0, max: (v) => Math.max(v.max, maxX), interval: step, ...base._axis,
         name: `${isDap ? dapUnit() : rows[0].unit}${withRef ? ' · ▮ = DRL' : ''}`, nameLocation: 'middle', nameGap: 22 },
       yAxis: { type: 'category', data: cats, inverse: true, ...base._axis, axisLabel: { ...base._axis.axisLabel, width: labelW, overflow: 'truncate' } },
       series,
