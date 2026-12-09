@@ -55,7 +55,14 @@ systemctl enable --now dozimetrix-his   # only with a HIS server (see below)
 systemctl enable --now dozimetrix-maintain.timer dozimetrix-backup.timer dozimetrix-backup-check.timer
 ```
 Logs go to the journal: `journalctl -u dozimetrix-qr -f`. Change the user or paths with
-`systemctl edit dozimetrix-<name>`.
+`systemctl edit dozimetrix-<name>`. The daemon units use `Restart=always` and no start limit: a
+daemon that exits for any reason (a lock timeout, a database that is down for a minute) comes
+back by itself. The HIS worker, the receiver and `qr --loop` also catch database errors inside
+their loops, log them and carry on.
+
+Without root (a staging host running from a checkout): `deploy/systemd/user/install.sh --start`
+installs the same four daemons as `systemd --user` units (needs `loginctl enable-linger`).
+Without systemd: cron `deploy/dozimetrix-ctl ensure all` every 5 minutes (see `deploy/cron/dozimetrix`).
 
 ### OpenRC
 One init script, one symlink per daemon; output goes to `/var/log/dozimetrix/<daemon>.log`

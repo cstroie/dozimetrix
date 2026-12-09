@@ -51,6 +51,7 @@ log = logging.getLogger(__name__)
 RETRY_AFTER = (dt.timedelta(minutes=15), dt.timedelta(hours=2), dt.timedelta(hours=24))
 # History studies get one more try a day later: "not found" can also be a passing HIS fault.
 RECENT = dt.timedelta(days=3)  # newer studies are retried and never wait for backfill hours
+PEAK_COOLDOWN_S = 60  # history in peak hours (outside the backfill hours): one study, then rest
 NOT_FOUND_RECHECK = 5  # consecutive "patient not found" answers before re-verifying the login
 CHILD_DAYS = 6575  # 18 years: history lookups do children first
 
@@ -351,17 +352,22 @@ def _in_hours(spec: str | None, now: dt.datetime) -> bool:
 
 
 def due(session: Session, server: HisServer, now: dt.datetime, limit: int) -> list[HisLookup]:
-    """Pending lookups to do now: recent studies first, history only in backfill hours."""
+    """Pending lookups to do now: recent studies first. History runs freely in the backfill
+    hours (off peak); in peak hours it trickles: one study per call, so the worker's
+    cool-down keeps the HIS free for the current work."""
     base = (select(HisLookup).join(Study, Study.id == HisLookup.study_id)
             .where(HisLookup.status == "pending",
                    (HisLookup.next_try_at.is_(None)) | (HisLookup.next_try_at <= now)))
     rows = list(session.scalars(base.where(Study.study_datetime >= now - RECENT)
                                 .order_by(Study.study_datetime.desc()).limit(limit)))
-    if len(rows) < limit and _in_hours(server.backfill_hours, now):
+    room = limit - len(rows)
+    if not _in_hours(server.backfill_hours, now):
+        room = min(room, 1)  # peak hours
+    if room > 0:
         child = case((Study.age_days < CHILD_DAYS, 0), else_=1)  # children first
         rows += list(session.scalars(
             base.where((Study.study_datetime < now - RECENT) | Study.study_datetime.is_(None))
-            .order_by(child, Study.study_datetime.desc()).limit(limit - len(rows))))
+            .order_by(child, Study.study_datetime.desc()).limit(room)))
     return rows
 
 
@@ -433,6 +439,7 @@ def run_batch(session: Session, secret: bytes, *, limit: int = 20, dry_run: bool
     rows = due(session, server, now, limit)
     if not rows:
         return stats
+    peak = not _in_hours(server.backfill_hours, now)
     client = client or servers.client(server, secret)
     ctx = Context(canary=_canary(session))
     helpers = Helpers(session)
@@ -466,6 +473,9 @@ def run_batch(session: Session, secret: bytes, *, limit: int = 20, dry_run: bool
             session.commit()
         if ctx.not_found_streak >= NOT_FOUND_RECHECK:
             _check_canary(client, ctx)
-        sleep(server.min_interval_s * max(1, client.calls - calls))
+        pause = server.min_interval_s * max(1, client.calls - calls)
+        if peak and not (study_when and study_when >= now - RECENT):
+            pause = max(pause, PEAK_COOLDOWN_S)  # history in peak hours: a long rest
+        sleep(pause)
     stats["calls"] = client.calls
     return stats

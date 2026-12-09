@@ -2,6 +2,9 @@
 Description=Dozimetrix PACS query/retrieve loop (last two days, every 12 minutes)
 After=network-online.target mariadb.service
 Wants=network-online.target
+# never give up restarting (the default stops after 5 failures in 10 s: a database that is
+# down for a minute would leave the daemon dead until someone noticed)
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -11,7 +14,7 @@ WorkingDirectory=/opt/dozimetrix
 ExecStart=/opt/dozimetrix/.venv/bin/dozimetrix --config /etc/dozimetrix/dozimetrix.toml qr --loop
 # SIGTERM lets the current run finish
 TimeoutStopSec=300
-Restart=on-failure
+Restart=always
 RestartSec=30
 NoNewPrivileges=yes
 PrivateTmp=yes

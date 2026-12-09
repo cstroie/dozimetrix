@@ -10,3 +10,6 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 30 2  *   *   *   root        /opt/dozimetrix/deploy/backup/dozimetrix-backup /etc/dozimetrix/backup.conf >>/var/log/dozimetrix/backup.log 2>&1
 30 3  *   *   *   dozimetrix  /opt/dozimetrix/.venv/bin/dozimetrix --config /etc/dozimetrix/dozimetrix.toml --log-file /var/log/dozimetrix/maintain.log maintain
 0  6  *   *   0   root        /opt/dozimetrix/deploy/backup/dozimetrix-restore --check >>/var/log/dozimetrix/backup-check.log 2>&1
+
+# Watchdog for hosts without a supervisor (no systemd Restart=): start any daemon that died.
+*/5 *  *   *   *  dozimetrix  cd /opt/dozimetrix && LOGDIR=/var/log/dozimetrix RUNDIR=/var/run/dozimetrix DOZIMETRIX_CONFIG=/etc/dozimetrix/dozimetrix.toml deploy/dozimetrix-ctl ensure all >>/var/log/dozimetrix/watchdog.log 2>&1

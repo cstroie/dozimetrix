@@ -1,0 +1,17 @@
+[Unit]
+Description=Dozimetrix web UI and API (user service)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+# Staging: runs from the checkout at ~/work/dozimetrix as the invoking user. The settings come
+# from ~/.config/dozimetrix/dozimetrix.toml. Install with deploy/systemd/user/install.sh.
+WorkingDirectory=%h/work/dozimetrix
+ExecStart=%h/work/dozimetrix/.venv/bin/dozimetrix --log-file var/log/web.log serve
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

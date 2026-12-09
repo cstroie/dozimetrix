@@ -168,7 +168,7 @@ function waitingNote(wt) {
   const parts = [];
   if (wt.due) parts.push(`${num(wt.due)} due now`);
   if (wt.retry) parts.push(`${num(wt.retry)} retry later${wt.next_retry ? ` (next at ${wt.next_retry.slice(11)})` : ''}`);
-  if (wt.history) parts.push(`${num(wt.history)} history, waiting for backfill hours (${wt.backfill_hours})`);
+  if (wt.history) parts.push(`${num(wt.history)} history, one a minute until the backfill hours (${wt.backfill_hours})`);
   return parts.length ? h('span', { style: { display: 'block' } }, `Waiting: ${parts.join(' · ')}`) : '';
 }
 

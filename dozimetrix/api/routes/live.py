@@ -64,7 +64,7 @@ def register(app, h) -> dict:
 
     def his_waiting(session) -> dict:
         """Why pending HIS lookups wait: due now, a retry later (forms come late) or history
-        held for the server's backfill hours (the same rules as the worker's queue)."""
+        trickling in peak hours (one study a minute; full speed in the backfill hours)."""
         from ...db.models import HisLookup, Study
         from ...his import enrich, servers
 
@@ -205,7 +205,8 @@ def register(app, h) -> dict:
                        else "")})
         qr = nodes.read_status(session, nodes.QR_KEY, stale_after=nodes.QR_STALE_S)
         out.append({"key": "qr", "name": "PACS sync",
-                    "state": "ok" if qr and qr["running"] else "idle",
+                    "state": "warn" if qr and qr.get("error") else
+                    "ok" if qr and qr["running"] else "idle",
                     "at": qr and qr["at"], "age_s": qr and qr["age_s"],
                     "detail": _qr_detail(qr)})
         if servers.active(session):

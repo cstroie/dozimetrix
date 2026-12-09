@@ -266,7 +266,7 @@ def test_backfill_queues_history_children_first(session, stub, his):
     first = enrich.due(session, his, later, 1)[0]
     assert first.study_id == old_child.id
     his.backfill_hours = f"{(later.hour + 2) % 24}-{(later.hour + 3) % 24}"
-    assert enrich.due(session, his, later, 5) == []  # history waits for its hours
+    assert len(enrich.due(session, his, later, 5)) == 1  # peak hours: a trickle, not a flood
 
 
 def test_enqueue_adds_missing_resets_on_request_and_repeats_are_harmless(session):
@@ -331,3 +331,99 @@ def test_matched_request_id_is_saved_as_the_missing_accession(session, stub, his
     _run(session)
     assert st.accession == "R1" and not st.accession_is_hashed
     assert session.get(HisLookup, st.id).detail["accession_saved"] == "R1"
+
+
+def test_worker_survives_a_database_lock_timeout(monkeypatch, capsys):
+    """The nightly maintain holds study rows; a lock wait timeout in the worker's batch must
+    not end the process (nothing restarts it): it waits and carries on."""
+    import argparse
+    from sqlalchemy.exc import OperationalError
+
+    from dozimetrix import cli
+    from dozimetrix.his import enrich, servers
+
+    class Stop(BaseException):
+        pass
+
+    calls = []
+
+    def run_batch(session, secret, **kw):
+        calls.append(1)
+        if len(calls) == 1:
+            raise OperationalError("UPDATE study", {}, Exception(1205, "Lock wait timeout"))
+        if len(calls) > 2:
+            raise Stop
+        return {"done": 1}
+
+    class Session:
+        rolled = 0
+        def rollback(self): Session.rolled += 1
+        def commit(self): pass
+
+    sleeps = []
+
+    def fake_sleep(s):
+        sleeps.append(s)
+
+    monkeypatch.setattr(enrich, "run_batch", run_batch)
+    monkeypatch.setattr(servers, "write_status", lambda *a, **k: None)
+    monkeypatch.setattr("time.sleep", fake_sleep)
+    args = argparse.Namespace(limit=10, dry_run=False, once=False, verbose=False)
+    try:
+        cli._his_run(Session(), None, args)
+    except Stop:
+        pass
+    assert len(calls) >= 2 and Session.rolled == 1 and sleeps[0] == 60
+    assert "database busy" in capsys.readouterr().out
+
+
+def test_worker_logs_an_unexpected_error_marks_it_and_resumes(monkeypatch, capsys):
+    """A bug in a batch must not end the worker: the traceback goes to the log, the status
+    says so (alert), and the loop waits and tries again."""
+    import argparse
+
+    from dozimetrix import cli
+
+    calls, marks, sleeps = [], [], []
+
+    class Stop(BaseException):
+        pass
+
+    def run_batch(session, secret, **kw):
+        calls.append(1)
+        if len(calls) == 1:
+            raise KeyError("boom")
+        raise Stop
+
+    class Session:
+        rolled = 0
+        def rollback(self): Session.rolled += 1
+        def commit(self): pass
+
+    monkeypatch.setattr(enrich, "run_batch", run_batch)
+    monkeypatch.setattr(servers, "write_status", lambda s, v: marks.append(v))
+    monkeypatch.setattr("time.sleep", sleeps.append)
+    args = argparse.Namespace(limit=10, dry_run=False, once=False, verbose=False)
+    with pytest.raises(Stop):
+        cli._his_run(Session(), None, args)
+    assert len(calls) == 2 and Session.rolled == 1 and sleeps == [300]
+    assert marks[0]["error"] and "KeyError" in capsys.readouterr().err
+
+
+def test_peak_hours_history_trickles_one_study_with_a_long_rest(session, stub, his):
+    """Outside the backfill hours history is not held back any more: one study per batch,
+    and at least a minute of rest after it."""
+    for i in range(3):
+        _ingest(session, f"1.9.7{i}", pid=GIRL)
+    session.query(HisLookup).delete()
+    ids, _ = enrich.backfill_candidates(session, None, None)
+    enrich.enqueue(session, ids)
+    later = NOW + dt.timedelta(days=30)  # the exams are history by then
+    his.backfill_hours = f"{(later.hour + 2) % 24}-{(later.hour + 3) % 24}"  # closed now
+    rests = []
+    enrich.run_batch(session, SECRET, now=later, sleep=rests.append, limit=10)
+    assert len(rests) == 1 and rests[0] >= enrich.PEAK_COOLDOWN_S  # one study, then a rest
+    his.backfill_hours = f"{later.hour}-{(later.hour + 1) % 24}"  # open: the whole batch
+    rests.clear()
+    enrich.run_batch(session, SECRET, now=later, sleep=rests.append, limit=10)
+    assert len(rests) >= 2 and max(rests) < enrich.PEAK_COOLDOWN_S  # off peak: no long rest

@@ -15,6 +15,7 @@
 #   deploy/dozimetrix-ctl stop {web|receive|his|qr|all}
 #   deploy/dozimetrix-ctl restart {web|receive|his|qr|all} [extra args]
 #   deploy/dozimetrix-ctl status [daemon|all]
+#   deploy/dozimetrix-ctl ensure [daemon|all]   start the ones that died (cron watchdog)
 #
 # Environment:
 #   RUNDIR=var/run  LOGDIR=  STOP_TIMEOUT=15  DOZIMETRIX_CONFIG=  LOG_LEVEL=
@@ -136,7 +137,7 @@ cmd="${1:-}"; target="${2:-}"
 [[ $# -gt 0 ]] && shift
 [[ $# -gt 0 ]] && shift
 
-if [[ "$target" == all || ( -z "$target" && "$cmd" == status ) ]]; then
+if [[ "$target" == all || ( -z "$target" && ( "$cmd" == status || "$cmd" == ensure ) ) ]]; then
     targets=("${DAEMONS[@]}")
 else
     targets=("$target")
@@ -158,13 +159,21 @@ case "$cmd" in
         [[ -n "$target" ]] || { echo "error: name a daemon or 'all'" >&2; exit 2; }
         for d in "${targets[@]}"; do daemon_cmd "$d"; do_stop "$d"; done
         ;;
+    ensure)  # watchdog (cron, every few minutes): start what is not running, leave the rest
+        for d in "${targets[@]}"; do
+            if ! check_pid "$d"; then
+                echo "$(date '+%F %T') ensure: $d was not running, starting it"
+                start_bg "$d"
+            fi
+        done
+        ;;
     status)
         rc=0
         for d in "${targets[@]}"; do daemon_cmd "$d"; do_status "$d" || rc=3; done
         exit $rc
         ;;
     *)
-        echo "Usage: $0 {start|stop|restart|status} {web|receive|his|qr|all} [extra args]" >&2
+        echo "Usage: $0 {start|stop|restart|status|ensure} {web|receive|his|qr|all} [extra args]" >&2
         exit 2
         ;;
 esac

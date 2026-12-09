@@ -634,7 +634,10 @@ def _his_backfill(session, args) -> int:
 
 def _his_run(session, secret, args) -> int:
     """The lookup worker: a batch every few seconds while there is work; heartbeat."""
+    import datetime as dt
     import time
+
+    from sqlalchemy.exc import OperationalError
 
     from .his import enrich, servers
     from .his.hippobridge import HisError
@@ -674,6 +677,24 @@ def _his_run(session, secret, args) -> int:
             session.rollback()
             msg = f"{'paused' if e.kind == 'retry' else 'stopped'}: {e} (next try in 5 min)"
             error, stats = str(e), {}
+        except OperationalError as e:
+            # a lock wait or a dropped connection (the nightly maintain holds study rows):
+            # not the worker's fault and over soon. Without this the process died and
+            # nothing restarted it.
+            session.rollback()
+            print(f"{dt.datetime.now():%Y-%m-%d %H:%M:%S} database busy, retrying in 60 s: "
+                  f"{str(e.orig or e).splitlines()[0]}", flush=True)
+            if args.once or args.dry_run:
+                return 1
+            time.sleep(60)
+            continue
+        except Exception:  # a bug must show (alert + log), not stop the worker for good
+            import traceback
+
+            session.rollback()
+            traceback.print_exc()
+            msg = error = "unexpected error, see the service log (next try in 5 min)"
+            stats = {}
         if not args.dry_run:
             servers.write_status(session, {"message": msg, "totals": totals, "error": error})
             session.commit()
@@ -1279,6 +1300,9 @@ def _cmd_receive(args: argparse.Namespace) -> int:
     import logging
     import signal
     import threading
+    import time
+
+    from sqlalchemy.exc import OperationalError
 
     from .db.session import make_engine, make_sessionmaker
     from .net.scp import Receiver
@@ -1293,11 +1317,18 @@ def _cmd_receive(args: argparse.Namespace) -> int:
                          retention_days=s.spool_retention_days)
     from .net import nodes
 
-    with maker() as session:
-        nodes.import_config(session, s)
-        allowed = nodes.allowed_senders(session, s.dicom_allowed_aets)
-        before = (nodes.read_status(session, nodes.RECEIVER_KEY, 0) or {}).get("by_aet")
-        session.commit()
+    while True:  # a database that is down at start (reboot, maintenance) is waited for
+        try:
+            with maker() as session:
+                nodes.import_config(session, s)
+                allowed = nodes.allowed_senders(session, s.dicom_allowed_aets)
+                before = (nodes.read_status(session, nodes.RECEIVER_KEY, 0) or {}).get("by_aet")
+                session.commit()
+            break
+        except OperationalError as e:
+            logging.getLogger("dozimetrix.receive").error(
+                "database not available, retrying in 30 s: %s", str(e.orig or e).splitlines()[0])
+            time.sleep(30)
     rx = Receiver(spool, args.aet or s.dicom_aet, args.port or s.dicom_port,
                   args.bind or s.dicom_bind, allowed, max_object_mb=s.dicom_max_object_mb,
                   min_free_mb=s.spool_min_free_mb)
@@ -1980,6 +2011,24 @@ def _setup_process(args: argparse.Namespace) -> None:
             signal.signal(signal.SIGTERM, _term)
 
 
+def _mark_failed(message: str) -> None:
+    """Leave a failed run on the status page (state warn, message) – best effort: the
+    database may be the very thing that failed."""
+    try:
+        from .db.session import make_engine, make_sessionmaker
+        from .net.nodes import QR_KEY, write_status
+
+        engine = make_engine(load_settings().database_url)
+        try:
+            with make_sessionmaker(engine)() as session:
+                write_status(session, QR_KEY, {"message": message, "error": message})
+                session.commit()
+        finally:
+            engine.dispose()
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _qr_loop(args: argparse.Namespace) -> int:
     """qr --loop: one run every --interval seconds; SIGTERM ends it after the current run."""
     import signal
@@ -2003,7 +2052,11 @@ def _qr_loop(args: argparse.Namespace) -> int:
             import logging
 
             logging.getLogger("dozimetrix.qr").exception("qr run failed: %s", e)
-        interval = args.interval or load_settings().qr_interval  # [qr] re-read: no restart
+            _mark_failed(f"failed: {e}"[:200])
+        try:
+            interval = args.interval or load_settings().qr_interval  # [qr] re-read: no restart
+        except Exception:  # noqa: BLE001 – a config being edited: keep the last good pace
+            interval = args.interval or 900
         stop.wait(max(0.0, interval - (time.monotonic() - started)))
     return 0
 
