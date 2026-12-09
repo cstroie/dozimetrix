@@ -60,6 +60,11 @@ class DtChart extends HTMLElement {
     this._onPrint = () => { this.redraw(); this.instance?.resize(); };
     window.addEventListener('beforeprint', this._onPrint);
     window.addEventListener('afterprint', this._onPrint);
+    // beforeprint fires while the page still has its screen layout, so the box is still as
+    // narrow as on screen: the print media query switching on is when the print width is known
+    this._mq = window.matchMedia?.('print');
+    this._onPrintMedia = () => { this.instance?.resize(); this.redraw(); };
+    this._mq?.addEventListener?.('change', this._onPrintMedia);
     this._ro = new ResizeObserver(() => this.instance?.resize());
     this._ro.observe(this.box);
   }
@@ -68,6 +73,7 @@ class DtChart extends HTMLElement {
     document.removeEventListener('dx-theme-change', this._onTheme);
     window.removeEventListener('beforeprint', this._onPrint);
     window.removeEventListener('afterprint', this._onPrint);
+    this._mq?.removeEventListener?.('change', this._onPrintMedia);
     this._ro?.disconnect();
     this.instance?.dispose();
     this.instance = null;

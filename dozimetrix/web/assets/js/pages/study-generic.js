@@ -231,6 +231,9 @@ function drlPanel(kind, events, grid, unitOf) {
     // a tick at its DRL, and the tooltip gives the percentage
     const scale = (r, v) => v * (isDap ? f : 1);
     const cats = rows.map((r) => r.label);
+    // the label column fits the longest label (11 px mono ≈ 6.8 px a character), at most 40 %
+    // of the chart: a full-width print shows whole names, a narrow column still truncates
+    const labelW = Math.round(Math.min(Math.max(140, Math.max(...cats.map((c) => c.length)) * 6.8 + 6), (chart.box?.clientWidth || 700) * 0.4));
     const series = [];
     for (let k = 0; k < maxParts; k += 1) {
       series.push({ type: 'bar', stack: 'v', barMaxWidth: 18, name: k ? `retake ${k}` : 'dose',
@@ -262,10 +265,10 @@ function drlPanel(kind, events, grid, unitOf) {
           + `${r.parts.length > 1 ? 'total ' : ''}${v(total(r))}${r.ref ? ` · DRL ${v(r.ref)} (${Math.round((total(r) / r.ref) * 100)}%)${r.code ? ` · ${esc(r.code)}` : ''}` : ' · no DRL'}`
           + (r.extra ? `<br>${esc(r.extra)}` : '');
       } },
-      grid: { left: 150, right: 30, top: 16, bottom: 30 },
+      grid: { left: labelW + 10, right: 30, top: 16, bottom: 30 },
       xAxis: { type: 'value', min: 0, max: (v) => Math.max(v.max, maxX), ...base._axis,
         name: `${isDap ? dapUnit() : rows[0].unit}${withRef ? ' · ▮ = DRL' : ''}`, nameLocation: 'middle', nameGap: 22 },
-      yAxis: { type: 'category', data: cats, inverse: true, ...base._axis, axisLabel: { ...base._axis.axisLabel, width: 140, overflow: 'truncate' } },
+      yAxis: { type: 'category', data: cats, inverse: true, ...base._axis, axisLabel: { ...base._axis.axisLabel, width: labelW, overflow: 'truncate' } },
       series,
     };
   };
