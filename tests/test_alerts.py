@@ -163,6 +163,40 @@ def test_age_ranges_do_not_split_a_ladder(session, world):
     assert ctdi(big) == {"ct-ctdivol-80"}
 
 
+def test_head_rules_apply_to_head_studies_and_unknown_regions_only(session, world):
+    """The CTDIvol rules rest on AAPM head notification values: a lumbar CT above 60 mGy
+    does not raise them; a head CT does; a study with no exam code is still checked."""
+    dev, kid = world
+    assert {r.key for r in session.scalars(select(AlertRule).filter_by(region="head"))} >= {
+        "ct-ctdivol-80", "ct-ctdivol-paed-50", "ct-ctdivol-paed-60"}
+    head = _study(session, dev, kid, "al.reg1", NOW, modality="CT", ctdivol_max=64.0,
+                  age_days=900, study_description="Head^CEREBRAL_SPIRAL_NATIV (Child)")
+    head.events = [Event(protocol="Head", ctdivol=64.0, dlp=900.0)]
+    p2 = Patient(pseudo_id="P-AL5", sex="F")
+    session.add(p2)
+    session.flush()
+    lumbar = _study(session, dev, p2, "al.reg2", NOW, modality="CT", ctdivol_max=64.0,
+                    age_days=16 * 366, study_description="Coloana lombara CT (Child)")
+    lumbar.events = [Event(protocol="Lombar", ctdivol=64.0, dlp=1000.0)]
+    session.flush()
+    classify.run(session)
+    from dozimetrix import ctdose
+    regions = ctdose.study_regions(session, [head.id, lumbar.id])
+    assert regions[head.id] == "head" and regions[lumbar.id] != "head", regions
+    alerts.evaluate(session, [head.id, lumbar.id])
+    ctdi = lambda st: {k for k in _alerts(session, st) if k.startswith("ct-ctdivol")}  # noqa: E731
+    assert ctdi(head) == {"ct-ctdivol-paed-60"}
+    assert ctdi(lumbar) == set()
+    p3 = Patient(pseudo_id="P-AL6", sex="F")
+    session.add(p3)
+    session.flush()
+    unknown = _study(session, dev, p3, "al.reg3", NOW, modality="CT", ctdivol_max=64.0,
+                     age_days=16 * 366, study_description="Unmapped exam")
+    session.flush()  # no events, never classified: its region is not known
+    alerts.evaluate(session, [unknown.id])
+    assert ctdi(unknown) == {"ct-ctdivol-paed-60"}
+
+
 def test_superseded_alerts_are_not_notified_and_not_flagged(session, world):
     from dozimetrix.api import data
 

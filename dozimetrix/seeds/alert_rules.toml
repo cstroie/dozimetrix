@@ -66,28 +66,30 @@ note = "Repeat procedures on the same skin area add up (NCRP 168: consider 60 da
 
 [[rule]]
 key = "ct-ctdivol-80"
-name = "CT: CTDIvol ≥ 80 mGy"
+name = "CT head: CTDIvol ≥ 80 mGy"
 kind = "threshold"
 modality = "CT"
+region = "head"
 metric = "ctdivol_max"
 threshold = 80.0
 unit = "mGy"
 severity = "warn"
 notify = true
-note = "AAPM CT dose check notification value for adult head (the highest adult value)."
+note = "AAPM CT dose check notification value for adult head (the highest adult value). Head studies only (the exam code gives the region; a study with none is still checked)."
 
 [[rule]]
 key = "ct-ctdivol-paed-50"
-name = "CT: CTDIvol ≥ 50 mGy in a child under 6"
+name = "CT head: CTDIvol ≥ 50 mGy in a child under 6"
 kind = "threshold"
 modality = "CT"
+region = "head"
 metric = "ctdivol_max"
 threshold = 50.0
 unit = "mGy"
 max_age_days = 2191
 severity = "warn"
 notify = true
-note = "AAPM paediatric notification values: head 50 mGy below 2 y, 60 mGy at 2–5 y."
+note = "AAPM paediatric notification values: head 50 mGy below 2 y, 60 mGy at 2–5 y. Head studies only (the exam code gives the region; a study with none is still checked)."
 
 [[rule]]
 key = "drl-2x"
@@ -157,16 +159,17 @@ note = "Catches long or multi-phase scans that a normal CTDIvol lets through. Ab
 
 [[rule]]
 key = "ct-ctdivol-paed-60"
-name = "CT: CTDIvol ≥ 60 mGy in a child (under 18)"
+name = "CT head: CTDIvol ≥ 60 mGy in a child (under 18)"
 kind = "threshold"
 modality = "CT"
+region = "head"
 metric = "ctdivol_max"
 threshold = 60.0
 unit = "mGy"
 max_age_days = 6574
 severity = "warn"
 notify = false
-note = "AAPM paediatric head notification value at 2–5 y; extends ct-ctdivol-paed-50 to older children (a child under 6 above 60 mGy raises both). 2025–2026: 13 studies at 6–17 y."
+note = "AAPM paediatric head notification value at 2–5 y; extends ct-ctdivol-paed-50 to older children (a child under 6 above 60 mGy gets this one only). Head studies only (the exam code gives the region; a study with none is still checked). 2025–2026: 13 studies at 6–17 y."
 
 [[rule]]
 key = "ct-dlp-cumulative-paed-12m"

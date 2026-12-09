@@ -342,7 +342,7 @@ def register(app, h) -> dict:
 
     def _rule_dict(r, seeded: set[str]) -> dict:
         cols = ("id", "key", "name", "enabled", "kind", "modality", "metric", "threshold",
-                "unit", "window_days", "max_age_days", "severity", "notify", "note")
+                "unit", "window_days", "max_age_days", "region", "severity", "notify", "note")
         return {**{c: getattr(r, c) for c in cols}, "custom": r.key not in seeded}
 
     return {

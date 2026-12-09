@@ -632,6 +632,8 @@ class AlertRule(TimestampMixin, Base):
       one of its projections') at least ``threshold`` times over ``window_days``, this study
       included; a copy of a study (same device within 2 minutes) does not count;
     * ``pregnant``: the study is marked as pregnant (``threshold`` unused).
+    A rule with a ``region`` (a CT body region: head, neck, chest, ...) applies to the studies of
+    that region; one whose region is not known (no exam code) still applies.
     * ``device_silent``: a local device that averaged a study a day over ``window_days``
       has sent none for ``threshold`` days;
     * ``device_drift``: a device's median dose (exam, age group), two weeks running,
@@ -652,6 +654,7 @@ class AlertRule(TimestampMixin, Base):
     unit: Mapped[str | None] = mapped_column(AsciiId(16))
     window_days: Mapped[int | None] = mapped_column(Integer)
     max_age_days: Mapped[int | None] = mapped_column(Integer)  # only patients younger than
+    region: Mapped[str | None] = mapped_column(AsciiId(16))  # CT: only this body region (head, ...)
     severity: Mapped[str] = mapped_column(AsciiId(8), default="warn")  # warn | alert
     notify: Mapped[bool] = mapped_column(Boolean, default=False)
     note: Mapped[str | None] = mapped_column(Text(1024))

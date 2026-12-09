@@ -125,7 +125,7 @@ LADDER_KINDS = ("threshold", "drl_ratio", "cumulative", "count", "repeat_exam")
 def _ladder(rule: AlertRule) -> tuple | None:
     if rule.kind not in LADDER_KINDS:
         return None
-    return (rule.kind, rule.metric, rule.modality, rule.unit, rule.window_days)
+    return (rule.kind, rule.metric, rule.modality, rule.unit, rule.window_days, rule.region)
 
 
 def supersede(session: Session, study_ids: Iterable[int]) -> int:
@@ -162,6 +162,11 @@ class Evaluator:
         self.checker = Checker(session) if any(r.kind == "drl_ratio" for r in self.rules) \
             else None
         self.factors = Factors(session)  # DAP meter calibrations of the QA register
+        self._regions: dict[str, str] = {}  # exam code -> body region, for rules limited to one
+        if any(r.region for r in self.rules):
+            from .ctdose import region_codes
+
+            self._regions = region_codes(session)[1]
         # per-chunk prefetch for the per-patient window rules (see prefetch)
         self._studies: dict[int, dict[int, list]] = {}  # rule id -> patient -> study rows
         self._alerts: dict[int, dict[int, list]] = {}  # rule id -> patient -> (study id, when)
@@ -370,9 +375,12 @@ class Evaluator:
     def check(self, s: Study, events: list[Event], national: dict) -> list[dict]:
         out = []
         top: dict[tuple, float] = {}  # ladder -> its highest rung that fired
+        region = self._regions.get(national.get(None) or "")
         for rule in self.rules:
             if not _applies(rule, s):
                 continue
+            if rule.region and region is not None and region != rule.region:
+                continue  # a head rule on a lumbar study; no known region: still checked
             hit = None
             if rule.kind == "threshold":
                 v, where = _metric_value(rule.metric, s, events,

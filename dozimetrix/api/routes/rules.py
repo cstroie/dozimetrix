@@ -175,6 +175,11 @@ def register(app, h) -> dict:
             modality = ",".join(dict.fromkeys(m for x in parts for m in known[x]))
         if body.max_age_days is not None and not 1 <= body.max_age_days <= 3650:
             raise HTTPException(400, "the age limit must be positive")
+        if body.region:
+            from ...ctdose import REGIONS
+
+            if body.region not in REGIONS:
+                raise HTTPException(400, f"region is one of {', '.join(REGIONS)}")
         metric = unit = None
         if body.kind in ("threshold", "cumulative"):
             m = METRICS.get(body.metric or "")
@@ -205,6 +210,7 @@ def register(app, h) -> dict:
         r = AlertRule(key=key, name=name, enabled=True, kind=body.kind, modality=modality,
                       metric=metric, threshold=threshold, unit=unit,
                       window_days=body.window_days, max_age_days=body.max_age_days,
+                      region=body.region or None,
                       severity=body.severity, notify=body.notify,
                       note=(body.note or "").strip()[:1024] or None)
         session.add(r)

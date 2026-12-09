@@ -315,6 +315,7 @@ class RuleIn(BaseModel):
     threshold: float | None = None  # in the metric's stored unit (Gy, Gy.cm2, ...)
     window_days: int | None = None
     max_age_days: int | None = None
+    region: str | None = None  # a CT body region: head, neck, chest, ...
     severity: str = "warn"
     notify: bool = False
     note: str | None = None

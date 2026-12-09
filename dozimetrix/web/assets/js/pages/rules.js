@@ -34,6 +34,8 @@ async function addRule() {
   const unitTag = h('span', { class: 'muted small' });
   const windowDays = h('input', { class: 'input num-input', type: 'number', min: 1, step: 1, value: 365 });
   const ageYears = h('input', { class: 'input num-input', type: 'number', min: 0, step: 'any', placeholder: 'any age' });
+  const region = h('select', { class: 'input' }, [['', 'any'], ['head', 'head'], ['neck', 'neck'], ['chest', 'chest'], ['abdomen_pelvis', 'abdomen / pelvis'], ['trunk', 'trunk']]
+    .map(([v, l]) => h('option', { value: v }, l)));
   const severity = h('select', { class: 'input' }, ['warn', 'alert'].map((s) => h('option', { value: s }, s)));
   const notifyBox = h('input', { type: 'checkbox' });
   const note = h('input', { class: 'input', type: 'text', maxlength: 1024 });
@@ -60,7 +62,7 @@ async function addRule() {
     const k = kind.value;
     const m = metrics.find((x) => x.key === metric.value);
     const body = { kind: k, name: name.value, modality: modBoxes.filter((b) => b.checked).map((b) => b.value).join(',') || null, severity: severity.value, notify: notifyBox.checked,
-      note: note.value || null, max_age_days: ageYears.value === '' ? null : Math.round(Number(ageYears.value) * 365.25) };
+      note: note.value || null, region: region.value || null, max_age_days: ageYears.value === '' ? null : Math.round(Number(ageYears.value) * 365.25) };
     if (k === 'threshold' || k === 'cumulative') body.metric = metric.value;
     if (k !== 'pregnant') body.threshold = Number(threshold.value) / ((k === 'threshold' || k === 'cumulative') ? shownUnit(m?.unit).f : 1);
     if (k === 'cumulative' || k === 'count' || k === 'repeat_exam') body.window_days = Number(windowDays.value);
@@ -74,7 +76,7 @@ async function addRule() {
   dlg.replaceChildren(section('Add alert rule', { sub: 'Applies to studies evaluated from now on. For earlier ones run: dozimetrix alerts evaluate --since YYYY-MM-DD' },
     h('div', { style: { display: 'grid', 'grid-template-columns': '1fr 1fr', gap: 'var(--sp-2)' } },
       field('Kind', kind), field('Name', name), rows.metric, rows.threshold, rows.window,
-      h('div', { class: 'field', role: 'group', 'aria-label': 'Modality' }, 'Modality', modality, h('span', { class: 'muted small' }, 'none ticked: all')), field('Younger than (years)', ageYears), field('Severity', severity),
+      h('div', { class: 'field', role: 'group', 'aria-label': 'Modality' }, 'Modality', modality, h('span', { class: 'muted small' }, 'none ticked: all')), field('Younger than (years)', ageYears), field('CT body region', region, 'from the exam code; unknown: still checked'), field('Severity', severity),
       field('Notify', notifyBox, 'by e-mail / ntfy'), field('Note', note)),
     h('div', { class: 'row jc-end' }, h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Cancel'), save)));
   sync();
@@ -170,7 +172,7 @@ async function render() {
         toast(Object.keys(res.changes).length ? `Saved: ${Object.keys(res.changes).join(', ')}` : 'No change');
       } catch (e) { toast(e.message); }
     });
-    const scope = [r.modality, r.max_age_days ? `age < ${Math.round(r.max_age_days / 365.25)} y` : null, r.window_days ? `${r.window_days} d` : null].filter(Boolean).join(' · ');
+    const scope = [r.modality, r.region ? r.region.replace('_', ' / ') : null, r.max_age_days ? `age < ${Math.round(r.max_age_days / 365.25)} y` : null, r.window_days ? `${r.window_days} d` : null].filter(Boolean).join(' · ');
     body.append(h('tr', {},
       h('td', {}, enabled), h('td', { title: r.note || '' }, h('div', {}, r.name), h('div', { class: 'muted small' }, r.note || '')),
       h('td', {}, KIND[r.kind] || r.kind), h('td', {}, scope || 'all'),
