@@ -79,7 +79,7 @@ function documentView(d) {
   if (d.chain) blocks.push(section('Reporting chain', {}, h('p', {}, d.chain)));
   if (d.obligations.length) {
     blocks.push(section('Obligations and where dozimetrix meets them', {}, dataTable([
-      { key: 'article', label: 'Article' }, { key: 'what', label: 'Obligation' }, { key: 'deadline', label: 'Deadline' },
+      { key: 'article', label: 'Article' }, { key: 'what', label: 'Obligation', wrap: true }, { key: 'deadline', label: 'Deadline' },
       { get: (o) => (o.page ? h('a', { href: o.page }, o.page_label || o.page) : tag('not covered', 'warn')), label: 'In dozimetrix' }],
     d.obligations)));
   }

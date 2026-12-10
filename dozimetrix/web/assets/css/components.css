@@ -55,6 +55,9 @@ dx-query-bar { display: block; position: relative; }
 dx-data-grid { display: block; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); min-width: 0; }
 .grid-scroll { overflow-x: auto; position: relative; }
 table.grid { width: 100%; min-width: 860px; border-collapse: collapse; }
+/* a key / value table: the values wrap instead of running off the panel */
+table.grid.kv-grid { min-width: 0; }
+table.grid.kv-grid td { white-space: normal; overflow-wrap: anywhere; max-width: none; }
 .grid th { position: sticky; top: 0; z-index: 1; background: var(--panel); padding: 6px 8px; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; text-align: left; border-bottom: 1px solid var(--line-2); white-space: nowrap; }
 .grid th.r { text-align: right; }
 .grid th button { border: 0; background: none; padding: 0; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; }
@@ -149,8 +152,9 @@ dx-chart { display: block; min-width: 0; }
 .kpi { background: var(--panel); padding: 10px 14px; display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: end; color: inherit; text-decoration: none; }
 .kpi:hover { background: var(--panel-2); }
 .kpi .code { font-weight: 800; font-size: var(--fs-sm); letter-spacing: .06em; }
-.kpi .v { font-family: var(--font-mono); font-size: var(--fs-num); line-height: 1; }
+.kpi .v { font-family: var(--font-mono); font-size: var(--fs-num); line-height: 1; white-space: nowrap; }
 .kpi .m { font-size: var(--fs-xs); color: var(--muted); }
+.kpi .m.full { grid-column: 1 / -1; overflow-wrap: anywhere; }  /* addresses, paths: the tile's full width */
 .kpi svg { grid-row: 1 / 4; grid-column: 2; justify-self: end; }
 .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: var(--sp-3); align-items: start; }
 /* panels of different heights: fill column by column, no gap under the short ones */
@@ -251,7 +255,7 @@ table.grid.svc-table { width: 100%; min-width: 0; table-layout: auto; }
 .inline-edit { width: 100%; height: 26px; padding: 0 6px; border: 1px solid transparent; border-radius: 3px; background: transparent; color: var(--text); font-weight: 600; }
 .inline-edit:hover, .inline-edit:focus { border-color: var(--line-2); background: var(--bg); outline: none; }
 .inspector { flex: 1 1 320px; max-width: 420px; }
-.diff { font-family: var(--font-mono); font-size: var(--fs-xs); display: grid; grid-template-columns: 90px 1fr; gap: 2px 8px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg); }
+.diff { font-family: var(--font-mono); font-size: var(--fs-xs); display: grid; grid-template-columns: 90px minmax(0, 1fr); overflow-wrap: anywhere; gap: 2px 8px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg); }
 .diff .x { color: var(--warn); }
 .opt { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r); cursor: pointer; }
 .opt:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
@@ -302,6 +306,9 @@ table.grid.svc-table { width: 100%; min-width: 0; table-layout: auto; }
 /* ---------------- Reference levels and exam mapping (server pages) ---------------- */
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); }
 .chk { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); color: var(--muted); }
+/* a select with a long option is as wide as that option: keep it (and its label) within the line */
+.toolbar > *, .chk, .field { min-width: 0; max-width: 100%; }
+.chk > select, .field > select { min-width: 0; flex: 0 1 auto; }
 .num-input { width: 64px; }
 .small { font-size: var(--fs-xs); }
 /* QA add row: fields and the button share one bottom edge, so the inputs line up */
@@ -394,4 +401,15 @@ td > .loading { padding: var(--sp-2); }
   header.row:has(+ .detail) > hgroup { flex: 1 0 100%; }
   header.row:has(+ .detail) { justify-content: flex-end; }
   header.row:has(+ .detail) > .spacer { display: none; }
+}
+
+/* phone: tables as wide as their columns (a short table fits, a long one scrolls in its panel),
+   and the smallest type a step larger so it stays readable at arm's length */
+@media (max-width: 575.98px) {
+  table.grid { min-width: 0; }
+  :root { --fs-xs: 12px; --fs-sm: 13px; --fs-md: 14px; }
+  .stats th, .cum .h, .evb-h { font-size: 11px; }
+  /* a cell's second part on its own line (time under date); a text cell that wraps instead of clipping */
+  .grid td .phone-break { display: block; }
+  .grid td.phone-wrap { white-space: normal; min-width: 13em; max-width: 18em; }
 }

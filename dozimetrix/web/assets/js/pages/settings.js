@@ -117,7 +117,7 @@ function readOnly(d) {
     body.append(h('tr', {}, h('th', { colspan: 2, class: 'muted small', style: { 'text-align': 'left', 'padding-top': 'var(--sp-3)' } }, title)));
     for (const [k, v] of rows) body.append(h('tr', {}, h('td', {}, k), h('td', { class: 'mono' }, String(v ?? '—'))));
   }
-  return h('div', { class: 'panel', style: { padding: 'var(--sp-3)' } }, h('div', { class: 'grid-scroll' }, h('table', { class: 'grid' }, body)));
+  return h('div', { class: 'panel', style: { padding: 'var(--sp-3)' } }, h('div', { class: 'grid-scroll' }, h('table', { class: 'grid kv-grid' }, body)));
 }
 
 async function render() {

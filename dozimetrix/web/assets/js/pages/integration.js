@@ -98,8 +98,8 @@ function drawDicom(v) {
   dicomBox.replaceChildren(
     h('div', { class: 'kpis drl-kpis' },
       h('div', { class: 'kpi' }, h('span', { class: 'code' }, 'This Dozimetrix'), h('span', { class: 'v mono' }, st.local.aet),
-        h('span', { class: 'm mono' }, `DICOM ${(st.local.ips?.length ? st.local.ips : [st.local.bind]).map((ip) => `${ip}:${st.local.port}`).join(', ')}`),
-        h('span', { class: 'm mono', title: `the web server listens on ${st.local.web_listen}` }, `web ${st.local.web_listen}${st.local.web && !st.local.web_listen.startsWith(st.local.web.split(':')[0]) ? ` · via ${st.local.web}` : ''}`)),
+        h('span', { class: 'm mono full' }, h('div', {}, `DICOM ${(st.local.ips?.length ? st.local.ips : [st.local.bind]).map((ip) => `${ip}:${st.local.port}`).join(', ')}`),
+        h('div', { title: `the web server listens on ${st.local.web_listen}` }, `web ${st.local.web_listen}${st.local.web && !st.local.web_listen.startsWith(st.local.web.split(':')[0]) ? ` · via ${st.local.web}` : ''}`))),
       h('div', { class: 'kpi' }, h('span', { class: 'code' }, 'Receiver'), serviceTag(rx, 'receiver'),
         h('span', { class: 'm' }, rx ? `${num(rx.received)} objects since start · ${ago(rx.age_s)}` : 'start it with dozimetrix receive')),
       h('div', { class: 'kpi' }, h('span', { class: 'code' }, 'Accepted callers'),

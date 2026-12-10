@@ -40,7 +40,7 @@ function current() {
         `${days ? `last ${days} days` : 'every study'} · started ${when(state.started)} by ${state.by || '—'} · ${elapsed(state)}`)),
     state.error ? h('p', { class: 'error' }, state.error) : null,
     state.state === 'interrupted' ? h('p', { class: 'muted small' }, 'The process stopped before it finished (the server was restarted or the job was killed). Nothing is half-done: start it again.') : null,
-    log ? h('pre', { class: 'mono small', style: { 'max-height': '16em', overflow: 'auto', margin: 'var(--sp-2) 0 0' } }, log) : null);
+    log ? h('pre', { class: 'mono small', style: { 'max-height': '16em', overflow: 'auto', margin: 'var(--sp-2) 0 0', 'white-space': 'pre-wrap', 'overflow-wrap': 'anywhere' } }, log) : null);
 }
 
 function cards() {

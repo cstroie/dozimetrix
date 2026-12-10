@@ -47,10 +47,10 @@ async function load() {
       h('div', { class: 'panel' }, h('div', { class: 'grid-scroll' }, h('table', { class: 'grid' },
         h('thead', {}, h('tr', {}, ['Request text', 'Studies', 'Best matches (click to choose)', 'Other code'].map((c, i) => h('th', { class: i === 1 ? 'r' : '' }, c)))), body)))),
     section(`Decisions (${r.decisions.length})`, {},
-      h('div', { class: 'panel' }, h('table', { class: 'grid' }, h('tbody', {}, r.decisions.length ? r.decisions.map((d) => h('tr', {},
+      h('div', { class: 'panel' }, h('div', { class: 'grid-scroll' }, h('table', { class: 'grid' }, h('tbody', {}, r.decisions.length ? r.decisions.map((d) => h('tr', {},
         h('td', {}, d.text), h('td', { class: 'mono' }, d.code), h('td', {}, d.meaning || ''),
         h('td', {}, h('button', { class: 'btn xs ghost', type: 'button', onclick: () => decide(d.text, null) }, 'Remove')))) :
-        h('tr', {}, h('td', { class: 'empty' }, 'None yet.')))))));
+        h('tr', {}, h('td', { class: 'empty' }, 'None yet.'))))))));
 }
 
 load();

@@ -23,7 +23,7 @@ const REPORTS = {
       kpiRow([['Acquisitions', r.events], ['Notifications', r.notifications], ['Alerts', r.alerts]]),
       block('Protocols', dataTable([{ key: 'protocol', label: 'Protocol' }, { key: 'events', label: 'Acquisitions', right: true }, { key: 'notifications', label: 'Notifications', right: true }, { key: 'alerts', label: 'Alerts', right: true }, { key: 'rate_pct', label: 'Rate', right: true, fmt: pct }, { key: 'median_fwd_dlp', label: 'Median forward DLP', right: true }], r.protocols)),
       block('Rooms', dataTable([{ key: 'device', label: 'Room' }, { key: 'events', label: 'Acquisitions', right: true }, { key: 'notifications', label: 'Notifications', right: true }, { key: 'alerts', label: 'Alerts', right: true }, { key: 'rate_pct', label: 'Rate', right: true, fmt: pct }], r.rooms)),
-      block('Reasons given for proceeding', dataTable([{ key: 'reason', label: 'Reason' }, { key: 'n', label: 'n', right: true }], r.reasons)),
+      block('Reasons given for proceeding', dataTable([{ key: 'reason', label: 'Reason', wrap: true }, { key: 'n', label: 'n', right: true }], r.reasons)),
     ],
   },
   'exposure-index': {
@@ -67,7 +67,7 @@ const REPORTS = {
       kpiRow([['CT studies', r.studies], ['Estimated', r.estimated], ['Partly estimated', r.partial]]),
       block('Exam and age group', dataTable([{ key: 'exam', label: 'Exam' }, { key: 'band', label: 'Age' }, { key: 'n', label: 'n', right: true }, { key: 'median_msv', label: 'Median, mSv', right: true }, { key: 'p75_msv', label: 'P75', right: true }, { key: 'max_msv', label: 'Max', right: true }, { key: 'total_msv', label: 'Total, mSv', right: true }], r.groups)),
       block('Collective dose per room', dataTable([{ key: 'device', label: 'Room' }, { key: 'n', label: 'Studies', right: true }, { key: 'mean_msv', label: 'Mean, mSv', right: true }, { key: 'collective_msv', label: 'Collective, mSv', right: true }], r.rooms)),
-      block('Not estimated', dataTable([{ key: 'reason', label: 'Reason' }, { key: 'n', label: 'Studies', right: true }], r.not_estimated)),
+      block('Not estimated', dataTable([{ key: 'reason', label: 'Reason', wrap: true }, { key: 'n', label: 'Studies', right: true }], r.not_estimated)),
     ],
   },
   centering: {
@@ -75,7 +75,7 @@ const REPORTS = {
     render: (r) => [
       kpiRow([['Measured', r.measured], ['Not measured', r.not_measured]]),
       dataTable([{ key: 'device', label: 'Room' }, { get: (x) => tag(x.method === 'data_collection_center' ? 'header isocentre' : 'image centre (assumed)', x.method === 'data_collection_center' ? 'ok' : 'warn'), label: 'Isocentre from' }, { key: 'n', label: 'n', right: true }, { key: 'median_vertical_mm', label: 'Median vertical', right: true, fmt: mm }, { key: 'p25_vertical_mm', label: 'P25', right: true, fmt: mm }, { key: 'p75_vertical_mm', label: 'P75', right: true, fmt: mm }, { key: 'median_lateral_mm', label: 'Median lateral', right: true, fmt: mm }, { key: 'beyond_10_pct', label: '> 10 mm', right: true, fmt: pct }, { key: 'beyond_20_pct', label: '> 20 mm', right: true, fmt: pct }], r.rooms, 'Nothing measured: turn on [ingest] measure_centering and receive images.'),
-      block('Not measured', dataTable([{ key: 'reason', label: 'Reason' }, { key: 'n', label: 'n', right: true }], r.reasons)),
+      block('Not measured', dataTable([{ key: 'reason', label: 'Reason', wrap: true }, { key: 'n', label: 'n', right: true }], r.reasons)),
     ],
   },
   optimisation: {

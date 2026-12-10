@@ -174,7 +174,7 @@ async function render() {
     });
     const scope = [r.modality, r.region ? r.region.replace('_', ' / ') : null, r.max_age_days ? `age < ${Math.round(r.max_age_days / 365.25)} y` : null, r.window_days ? `${r.window_days} d` : null].filter(Boolean).join(' · ');
     body.append(h('tr', {},
-      h('td', {}, enabled), h('td', { title: r.note || '' }, h('div', {}, r.name), h('div', { class: 'muted small' }, r.note || '')),
+      h('td', {}, enabled), h('td', { class: 'phone-wrap', title: r.note || '' }, h('div', {}, r.name), h('div', { class: 'muted small' }, r.note || '')),
       h('td', {}, KIND[r.kind] || r.kind), h('td', {}, scope || 'all'),
       h('td', {}, (r.kind === 'pregnant' || r.kind === 'protocol_band') ? h('span', { class: 'muted' }, '—') : [threshold, ' ', h('span', { class: 'muted small' }, (r.unit && su.unit) || (r.kind === 'drl_ratio' ? '× DRL' : r.kind === 'count' || r.kind === 'repeat_exam' ? 'studies' : r.kind === 'device_drift' ? '× usual' : r.kind === 'protocol_drift' ? '(0.25 = 25 %)' : r.kind === 'drl_sustained' ? '× DRL' : ''))]),
       h('td', {}, severity), h('td', {}, notifyBox), h('td', {}, save, r.custom ? [' ', h('button', { class: 'btn xs ghost danger', type: 'button', onclick: async () => {

@@ -2,7 +2,7 @@
 import { h } from './dom.js';
 import { num } from './format.js';
 
-/** cols: [{ key|get, label, right?, fmt?, cls? }]; rows: objects. Empty rows → a line saying so. */
+/** cols: [{ key|get, label, right?, fmt?, cls?, wrap? }] (wrap: a text column that wraps on a phone); rows: objects. Empty rows → a line saying so. */
 export function dataTable(cols, rows, empty = 'Nothing to show.') {
   const cell = (c, r) => {
     const v = c.get ? c.get(r) : r[c.key];
@@ -11,7 +11,7 @@ export function dataTable(cols, rows, empty = 'Nothing to show.') {
     return c.fmt ? c.fmt(v, r) : (typeof v === 'number' ? num(v, Number.isInteger(v) ? 0 : 2) : String(v));
   };
   const body = h('tbody', {}, rows.map((r) => h('tr', { class: r._cls || '' },
-    cols.map((c) => h('td', { class: c.right ? 'r' : '' }, cell(c, r))))));
+    cols.map((c) => h('td', { class: [c.right ? 'r' : '', c.wrap ? 'phone-wrap' : ''].join(' ').trim() }, cell(c, r))))));
   if (!rows.length) body.append(h('tr', {}, h('td', { colspan: cols.length, class: 'empty' }, empty)));
   return h('div', { class: 'panel' }, h('div', { class: 'grid-scroll' }, h('table', { class: 'grid' },
     h('thead', {}, h('tr', {}, cols.map((c) => h('th', { class: c.right ? 'r' : '' }, c.label)))), body)));

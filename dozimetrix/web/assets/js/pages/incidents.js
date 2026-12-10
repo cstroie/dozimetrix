@@ -34,7 +34,7 @@ async function loadList() {
   try { r = await incidents(status); } catch (e) { clear(list).append(h('p', { class: 'error' }, e.message)); return; }
   clear(list).append(
     kpiRow([['Open', r.counts.open || 0], ['Reportability not decided', r.unassessed], ['Closed', r.counts.closed || 0]]),
-    dataTable([{ get: (x) => h('a', { href: `?id=${x.id}`, onclick: (e) => { e.preventDefault(); show(x.id); } }, `#${x.id}`), label: 'No.' }, { key: 'title', label: 'Title' },
+    dataTable([{ get: (x) => h('a', { href: `?id=${x.id}`, onclick: (e) => { e.preventDefault(); show(x.id); } }, `#${x.id}`), label: 'No.' }, { key: 'title', label: 'Title', wrap: true },
       { get: (x) => tag(x.status, x.status === 'open' ? 'warn' : 'ok'), label: 'Status' },
       { get: (x) => (x.reportable === null ? tag('not decided', 'warn') : x.reportable ? tag(x.reported ? 'reportable · reported' : 'reportable', 'alert') : tag('not reportable', '')), label: 'Reportable' },
       { get: (x) => (x.study_id ? h('a', { href: `study.html?id=${x.study_id}` }, `study ${x.study_id}`) : null), label: 'Study' }, { key: 'opened_by', label: 'Opened by' }, { get: (x) => when(x.opened_at), label: 'Opened' }], r.rows, 'No incidents.'));

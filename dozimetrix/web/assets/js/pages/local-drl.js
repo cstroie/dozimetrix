@@ -117,7 +117,7 @@ async function loadSets() {
   let sets;
   try { sets = (await drlSets()).filter((s) => s.key.startsWith('local-')); } catch (e) { clear(host).append(h('p', { class: 'error' }, e.message)); return; }
   if (!sets.length) { clear(host).append(h('p', { class: 'muted' }, 'None yet. Propose, choose, adopt.')); return; }
-  clear(host).append(h('div', { class: 'panel' }, h('table', { class: 'grid' },
+  clear(host).append(h('div', { class: 'panel' }, h('div', { class: 'grid-scroll' }, h('table', { class: 'grid' },
     h('thead', {}, h('tr', {}, ['Name', 'Adopted', 'Values', ''].map((c) => h('th', {}, c)))),
     h('tbody', {}, sets.map((s) => h('tr', {},
       h('td', { title: `${s.source || ''}\n${s.notes || ''}` }, s.name), h('td', {}, s.valid_from || ''), h('td', { class: 'r' }, num(s.values)),
@@ -127,7 +127,7 @@ async function loadSets() {
         h('button', { class: 'btn xs ghost danger', type: 'button', onclick: async () => {
           if (!(await confirmDialog(`Delete "${s.name}"? Comparisons and reports can no longer use it.`, { title: 'Delete set', label: 'Delete', danger: true }))) return;
           try { await deleteDrlSet(s.key); loadSets(); } catch (e) { toast(e.message); }
-        } }, 'Delete'))))))),
+        } }, 'Delete')))))))),
   h('div', { id: 'review' }));
 }
 

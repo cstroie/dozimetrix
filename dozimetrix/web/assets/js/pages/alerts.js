@@ -102,9 +102,9 @@ function draw(sum, rows) {
       if (e.target.checked) selected.add(a.id); else selected.delete(a.id);
       refreshBar();
     } }) : ''),
-    h('td', { class: 'mono small' }, (a.time || '').replace('T', ' ')),
+    h('td', { class: 'mono small' }, (a.time || '').slice(0, 10), ' ', h('span', { class: 'phone-break' }, (a.time || '').slice(11))),
     h('td', {}, h('span', { class: `tag ${a.level}` }, a.kind)),
-    h('td', {}, h('a', { href: studyHref({ id: a.study_id }) }, a.title), h('div', { class: 'muted small' }, a.rule_name),
+    h('td', { class: 'phone-wrap' }, h('a', { href: studyHref({ id: a.study_id }) }, a.title), h('div', { class: 'muted small' }, a.rule_name),
       a.also?.length ? h('div', { class: 'muted small', title: 'Lower alerts of the same exam this one replaces' }, `also past: ${a.also.join(' · ')}`) : null,
       a.kind === 'REPEAT' || a.kind === 'CUMUL.' || a.kind === 'SAME EXAM' ? h('button', { class: 'btn ghost xs', type: 'button', onclick: (e) => toggleStudies(e.target.closest('tr'), a) }, 'All exposures ▾') : null,
       a.status === 'open' ? h('button', { class: 'btn ghost xs', type: 'button', title: 'Open an incident record for this alert (admin)', onclick: () => investigate(a) }, 'Investigate') : null),
