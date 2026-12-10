@@ -208,7 +208,7 @@ table.grid.svc-table { width: 100%; min-width: 0; table-layout: auto; }
 .readout:first-child { border-top: 0; }
 .readout .l { color: var(--muted); font-size: var(--fs-sm); }
 .readout .v { font-family: var(--font-mono); font-size: 20px; text-align: right; }
-.readout .v.sm { font-size: 14px; }
+.readout .v.txt { font-family: var(--font-sans); font-size: 16px; line-height: 1.3; }
 .readout.hot .v { color: var(--alert); }
 .readout .sub { grid-column: 1 / 3; font-size: var(--fs-xs); color: var(--muted); }
 .gauge { grid-column: 1 / 3; position: relative; height: 6px; background: var(--panel-2); border-radius: 3px; }

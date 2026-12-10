@@ -35,7 +35,7 @@ function ratioTag(value, ref, di) {
 
 function readout(label, value, unit, sub, opts = {}) {
   return h('div', { class: `readout ${opts.hot ? 'hot' : ''}` }, h('span', { class: 'l' }, label),
-    h('span', { class: `v ${opts.sm ? 'sm' : ''}` }, value, unit ? h('span', { class: 'unit' }, ` ${unit}`) : null), sub ? h('span', { class: 'sub' }, sub) : null);
+    h('span', { class: `v ${opts.txt ? 'txt' : ''}` }, value, unit && value !== '—' ? h('span', { class: 'unit' }, ` ${unit}`) : null), sub ? h('span', { class: 'sub' }, sub) : null);
 }
 
 // summaries of one event field: the values present, their range and the highest ratio to a DRL
@@ -459,7 +459,9 @@ export function renderStudy(page, s, { identityLink, docLinks, ackAlert }) {
   const diOut = dis.filter((v) => Math.abs(v) > 3).length;
   const forces = range(ev, 'force_n');
   const targets = [...new Set(ev.map((e) => [e.target, e.filter].filter(Boolean).join('/')).filter(Boolean))];
-  const agents = [...new Set(ev.map((e) => [e.agent, e.nuclide].filter(Boolean).join(' · ')).filter(Boolean))];
+  // DICOM code meanings: "^18^Fluorine" is fluorine-18, "--" a dash
+  const clean = (x) => x.replace(/\^(\d+m?)\^([A-Za-z]+)/g, '$2-$1').replace(/\s--\s/g, ' — ');
+  const agents = [...new Set(ev.map((e) => clean([e.agent, e.nuclide].filter(Boolean).join(' · '))).filter(Boolean))];
   const eSum = sumOf(ev, 'e_msv');
   const ro = ct ? [
     ...(T.activity_mbq != null ? [readout('Administered activity', num(T.activity_mbq, 0), 'MBq')] : []),
@@ -468,25 +470,25 @@ export function renderStudy(page, s, { identityLink, docLinks, ackAlert }) {
     readout('Highest SSDE', ssde.length ? num(Math.max(...ssde), 2) : '—', ssde.length ? 'mGy' : '', ssde.length ? 'size-specific dose estimate' : 'the scanner reported no water-equivalent diameter (Dw): SSDE needs it, weight and height do not give it'),
     drlReadout(topRatio(series, (e) => e.dlp, (e) => e.drl?.dlp), 'DLP'),
     readout('Scan length', lengthCm ? num(lengthCm, 1) : '—', lengthCm ? 'cm' : '', `kV ${range(series, 'kvp') || '—'} · pitch ${range(series, 'pitch', 2) || '—'}`),
-    readout('Contrast', { N: 'native', C: 'contrast', NC: 'native + contrast', MF: 'multiphase' }[s.contrast] || '—'),
+    readout('Contrast', { N: 'native', C: 'contrast', NC: 'native + contrast', MF: 'multiphase' }[s.contrast] || '—', '', '', { txt: true }),
   ] : s.modality === 'MG' ? [
     readout('AGD left', T.agd_left_mgy != null ? num(T.agd_left_mgy, 2) : '—', 'mGy', 'per breast: the sum of its views'),
     readout('AGD right', T.agd_right_mgy != null ? num(T.agd_right_mgy, 2) : '—', 'mGy'),
     readout('Highest view AGD', vals(ev, 'agd_mgy').length ? num(Math.max(...vals(ev, 'agd_mgy')), 2) : '—', 'mGy', ev.length ? `of ${ev.length} views` : ''),
     readout('Views', views.length ? views.join(', ') : `${ev.length}`, '', `${ev.length} exposures`),
     readout('Thickness', range(ev, 'thickness_mm') || '—', 'mm', forces ? `compression ${forces} N` : ''),
-    readout('kV · target/filter', range(ev, 'kvp') || '—', 'kV', targets.join(', ') || '', { sm: true }),
+    readout('kV · target/filter', range(ev, 'kvp') || '—', 'kV', targets.join(', ') || ''),
   ] : ['PT', 'NM'].includes(s.modality) ? [
     readout('Administered activity', T.activity_mbq != null ? num(T.activity_mbq, 0) : '—', 'MBq', T.activity_counted_on ? h('a', { href: studyHref({ id: T.activity_counted_on }) }, 'same administration: counted on the earlier study') : `${ev.length} administration${ev.length === 1 ? '' : 's'}`),
     readout('Per kg', T.activity_mbq != null && p.weight_kg ? num(T.activity_mbq / p.weight_kg, 2) : '—', T.activity_mbq != null && p.weight_kg ? 'MBq/kg' : '', p.weight_kg ? `weight ${num(p.weight_kg, 1)} kg` : 'no weight'),
-    readout('Radiopharmaceutical', agents.join(', ') || '—', '', '', { sm: true }),
+    readout('Radiopharmaceutical', agents.join(', ') || '—', '', '', { txt: true }),
     readout('Effective dose (est.)', eSum ? num(eSum, 2) : '—', eSum ? 'mSv' : '', eSum ? 'from the activity, by coefficient' : 'no coefficient for this agent'),
   ] : [
     readout('Total DAP', dap(T.dap_gycm2, 3), dapUnit(), `${ev.length} exposures`),
     drlReadout(topRatio(ev, (e) => e.dap_gycm2, (e) => e.drl?.dap), 'DAP', ev.filter((e) => diOf(e) != null && diOf(e) < -3).length),
     readout('Highest ESD', vals(ev, 'esd_mgy').length ? num(Math.max(...vals(ev, 'esd_mgy')), 2) : '—', vals(ev, 'esd_mgy').length ? 'mGy' : '', 'entrance surface dose'),
-    readout('Projections', views.length ? views.join(', ') : '—', '', `SID ${range(ev, 'sid_cm') || '—'} cm`, { sm: true }),
-    readout('kV · mAs', range(ev, 'kvp') || '—', 'kV', `mAs ${range(ev, 'mas', 1) || '—'} · total ${num(sumOf(ev, 'mas'), 1)}`, { sm: true }),
+    readout('Projections', views.length ? views.join(', ') : '—', '', range(ev, 'sid_cm') ? `SID ${range(ev, 'sid_cm')} cm` : '', { txt: true }),
+    readout('kV · mAs', range(ev, 'kvp') || '—', 'kV', `mAs ${range(ev, 'mas', 1) || '—'} · total ${num(sumOf(ev, 'mas'), 1)}`),
     readout('Exposure index', range(ev, 'exposure_index') || '—', '', dis.length ? `DI ${range(ev, 'deviation_index', 1)}${diOut ? ` · ${diOut} outside ±3` : ''}` : (ev.some((e) => e.mas_index) ? `no DI reported · mAs vs median ≈ ${range(ev.map((e) => ({ v: e.mas_index?.value })), 'v', 1)} dB${ev.some((e) => e.mas_index?.outlier) ? ' · outlier' : ''}` : 'no deviation index'), { hot: diOut > 0 || ev.some((e) => e.mas_index?.outlier) }),
   ];
   // estimates beside the reported values: the CT effective dose (population estimate), the conceptus

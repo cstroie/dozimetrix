@@ -43,7 +43,7 @@ function readouts(s) {
   const th = s.thresholds;
   const dapF = sum((e) => e.type === 'fluoro', 'dap_gycm2');
   const row = (label, value, opts = {}) => h('div', { class: `readout ${opts.hot ? 'hot' : ''}` },
-    h('span', { class: 'l' }, label), h('span', { class: `v ${opts.sm ? 'sm' : ''}` }, value, opts.unit ? h('span', { class: 'unit' }, ` ${opts.unit}`) : null),
+    h('span', { class: 'l' }, label), h('span', { class: `v` }, value, opts.unit ? h('span', { class: 'unit' }, ` ${opts.unit}`) : null),
     opts.gauge || null, opts.sub ? h('span', { class: 'sub' }, opts.sub) : null);
   return [
     row('Total DAP', dap(T.dap_gycm2), { unit: u, hot: T.dap_gycm2 >= th.dap_gycm2, gauge: gauge(T.dap_gycm2, th.dap_gycm2), sub: `trigger ${dap(th.dap_gycm2)} ${u}` }),
