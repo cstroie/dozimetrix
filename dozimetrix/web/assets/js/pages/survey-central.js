@@ -67,8 +67,9 @@ function statsBar() {
     h('select', { class: 'input', onchange: (e) => { state.grid = e.target.value; } },
       h('option', { value: 'rp185' }, 'RP 185 groups (head by age, body by weight)'), h('option', { value: 'national' }, 'National age groups (OMS 838/2025)')),
     h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: state.estimated, onchange: (e) => { state.estimated = e.target.checked; } }), 'Include estimated weights'),
-    h('button', { class: 'btn primary', type: 'button', onclick: loadNational }, 'Compute'),
-    h('a', { class: 'btn', href: '#', onclick: (e) => { e.preventDefault(); const u = surveyNationalUrl(state); if (u) h('a', { href: u, download: '' }).click(); } }, 'Download XLSX'));
+    h('span', { class: 'actions-end' },
+      h('a', { class: 'btn', href: '#', onclick: (e) => { e.preventDefault(); const u = surveyNationalUrl(state); if (u) h('a', { href: u, download: '' }).click(); } }, 'Download XLSX'),
+      h('button', { class: 'btn primary', type: 'button', onclick: loadNational }, 'Compute')));
 }
 
 async function loadNational() {

@@ -31,8 +31,9 @@ export function indicationRow(s) {
         try { s.indication = await setStudyIndication(s.id, code); dd.replaceChildren(view(s.indication), ' ', btn); } catch (e) { toast(e.message); }
       };
       dd.replaceChildren(view(s.indication), h('div', { class: 'row no-print' }, input, dl,
-        h('button', { class: 'btn xs primary', type: 'button', onclick: () => save(input.value.trim().split(/\s/)[0] || null) }, 'Save'),
-        h('button', { class: 'btn xs', type: 'button', title: 'Back to automatic matching', onclick: () => save(null) }, 'Automatic')));
+        h('span', { class: 'actions-end' },
+          h('button', { class: 'btn xs', type: 'button', title: 'Back to automatic matching', onclick: () => save(null) }, 'Automatic'),
+          h('button', { class: 'btn xs primary', type: 'button', onclick: () => save(input.value.trim().split(/\s/)[0] || null) }, 'Save'))));
     });
     dd.append(' ', btn);
   }).catch(() => {});

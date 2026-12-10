@@ -202,14 +202,14 @@ function inspector() {
       h('dt', {}, 'Survivor'), h('dd', {}, h('strong', {}, survivorRec.display_name)),
       h('dt', {}, 'Studies'), h('dd', { class: 'mono' }, num(total)),
       h('dt', {}, 'Stations routed here'), h('dd', { class: 'mono' }, recs.map((r) => r.station).join(', '))),
-    h('div', { class: 'row' },
-      h('button', { class: 'btn primary', type: 'button', onclick: () => merge(recs, survivorRec, (mergeName || survivorRec.display_name).trim()) }, `${t('admin.merge')} ${recs.length} devices`),
+    h('div', { class: 'actions-end' },
       current.manual
         ? h('button', { class: 'btn', type: 'button', onclick: () => { current = null; render(); } }, 'Cancel')
         : h('button', { class: 'btn', type: 'button', onclick: () => {
           if (!isSample) { save(dismissMerge(current.record_ids), 'Suggestion dismissed'); return; }
           current.done = true; current = null; toast('Suggestion dismissed'); render();
-        } }, t('admin.reject'))),
+        } }, t('admin.reject')),
+      h('button', { class: 'btn primary', type: 'button', onclick: () => merge(recs, survivorRec, (mergeName || survivorRec.display_name).trim()) }, `${t('admin.merge')} ${recs.length} devices`)),
     h('p', { class: 'muted small' }, 'Reference levels and alert rules come from the surviving record. Merges are written to the audit log and can be split again.')));
   return box;
 }
@@ -263,10 +263,11 @@ function selectionBar() {
   if (!selected.size) return null;
   return h('div', { class: 'row', role: 'toolbar', 'aria-label': 'Selected devices', style: { gap: '6px', 'align-items': 'center', padding: '8px 12px', 'border-bottom': '1px solid var(--line, #333)' } },
     h('strong', {}, `${selected.size} selected`),
-    h('button', { class: 'btn primary xs', type: 'button', disabled: selected.size < 2, title: 'Merge the selected devices into one', onclick: startManualMerge }, 'Merge…'),
-    h('button', { class: 'btn xs', type: 'button', onclick: () => setOrigin('local') }, 'Mark local'),
-    h('button', { class: 'btn xs', type: 'button', onclick: () => setOrigin('external') }, 'Mark external'),
-    h('button', { class: 'btn xs', type: 'button', onclick: () => { selected.clear(); render(); } }, 'Clear'));
+    h('span', { class: 'actions-end', style: { gap: '6px' } },
+      h('button', { class: 'btn xs ghost', type: 'button', onclick: () => { selected.clear(); render(); } }, 'Clear'),
+      h('button', { class: 'btn xs', type: 'button', onclick: () => setOrigin('local') }, 'Mark local'),
+      h('button', { class: 'btn xs', type: 'button', onclick: () => setOrigin('external') }, 'Mark external'),
+      h('button', { class: 'btn primary xs', type: 'button', disabled: selected.size < 2, title: 'Merge the selected devices into one', onclick: startManualMerge }, 'Merge…')));
 }
 
 function render() {

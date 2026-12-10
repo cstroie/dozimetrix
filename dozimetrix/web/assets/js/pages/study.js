@@ -19,7 +19,7 @@ import { live } from '../core/live.js';
 import { prefs } from '../core/prefs.js';
 import { studyNav } from '../core/study-nav.js';
 import { studyActions } from '../components/study-actions.js';
-import { alertsPanel, recurrencePanels } from '../components/alert-detail.js';
+import { alertsPanel, alertChip, recurrencePanels } from '../components/alert-detail.js';
 
 const page = document.getElementById('page');
 const params = new URL(location.href).searchParams;
@@ -273,8 +273,8 @@ async function render() {
 
   page.replaceChildren(
     sampleNote || '', provisionalNote || '',
-    pageHead(s.description, {}, s.alerts.filter((a) => a.status === 'open').length ? h('span', { class: 'tag alert' }, `${s.alerts.filter((a) => a.status === 'open').length} alerts`) : null,
-      h('span', { class: 'spacer' }), unitSeg, studyActions(s), h('button', { class: 'btn no-print', type: 'button', onclick: () => print() }, t('study.print')), studyNav(s.id)),
+    pageHead(s.description, {}, alertChip(s.alerts),
+      h('span', { class: 'spacer' }), unitSeg, h('span', { class: 'actions-end head-acts' }, studyActions(s), h('button', { class: 'btn no-print', type: 'button', onclick: () => print() }, t('study.print')), studyNav(s.id))),
     h('div', { class: 'detail' },
       h('div', { class: 'side' },
         h('section', { class: 'panel', 'aria-label': 'Patient and exam' },

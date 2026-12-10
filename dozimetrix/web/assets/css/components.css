@@ -171,7 +171,7 @@ table.grid.svc-table { width: 100%; min-width: 0; table-layout: auto; }
 .queue .t { font-weight: 600; }
 .queue .m { font-size: var(--fs-xs); color: var(--muted); }
 .queue .v { font-family: var(--font-mono); text-align: right; }
-.queue .acts { grid-column: 2 / 4; display: flex; gap: 6px; }
+.queue .acts { grid-column: 2 / 4; display: flex; gap: 6px; justify-content: flex-end; }
 .feed { display: grid; grid-template-columns: minmax(120px, max-content) repeat(7, minmax(16px, 30px)) minmax(40px, max-content); gap: 4px; padding: 10px 12px; align-items: center; font-size: var(--fs-sm); }
 .feed > * { min-width: 0; }
 .feed [role=rowheader] { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -396,11 +396,14 @@ td > .loading { padding: var(--sp-2); }
   .tabs > * { flex: none; }
 }
 
-/* study page heading: on a phone the title takes its own line and the buttons the next one */
+/* study page heading: on a phone the title takes its own line; under it the alert badge on the left,
+   the buttons on the right (the spacer between them) */
 @media (max-width: 575.98px) {
   header.row:has(+ .detail) > hgroup { flex: 1 0 100%; }
-  header.row:has(+ .detail) { justify-content: flex-end; }
-  header.row:has(+ .detail) > .spacer { display: none; }
+  header.row:has(+ .detail) { justify-content: flex-end; gap: 6px; }  /* a wrapped row of buttons stays on the right */
+  header.row:has(+ .detail) .btn { padding: 0 8px; }
+  header.row:has(+ .detail) .head-acts { gap: 6px; }
+  .alert-chip .chip-words { display: none; }  /* the badge shrinks to ⚠ n, so the buttons keep one line */
 }
 
 /* phone: tables as wide as their columns (a short table fits, a long one scrolls in its panel);
@@ -411,3 +414,23 @@ td > .loading { padding: var(--sp-2); }
   .grid td .phone-break { display: block; }
   .grid td.phone-wrap { white-space: normal; min-width: 13em; max-width: 18em; }
 }
+
+/* the study title bar's alert badge: a button-sized chip in the level's colour, a link to the Alerts panel */
+.btn.alert-chip { font-weight: 600; }
+.btn.alert-chip.alert { background: var(--alert-soft); color: var(--alert); border-color: color-mix(in srgb, var(--alert) 45%, transparent); }
+.btn.alert-chip.warn { background: var(--warn-soft); color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.btn.alert-chip:hover { border-color: currentColor; }
+
+/* a table's head: when the controls wrap, the second row sits on the right like the first's
+   (the count keeps the left; its auto margin holds it there when it is alone on its row) */
+dx-data-grid > .panel-head { justify-content: flex-end; }
+dx-data-grid > .panel-head > .count-line { margin-right: auto; }
+
+/* Buttons (docs/design-rules.md, 2026-12-10): a group is right-aligned and the main button is the
+   rightmost. .actions-end holds a group (secondary, ghost, then the main one); a row or toolbar of
+   filters ending in its primary button pushes that button to the right edge. */
+.actions-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); margin-left: auto; }
+:is(.row, .toolbar) > .btn.primary:last-child { margin-left: auto; }
+/* the study title bar's buttons stay one group on one line: when they do not fit beside the badge or
+   the unit switch, the whole group takes the next line */
+.head-acts { flex-wrap: nowrap; }

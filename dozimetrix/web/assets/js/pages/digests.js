@@ -50,7 +50,7 @@ async function save() {
 
 function draw() {
   clear(host).append(...(items.length ? items.map(card) : [h('p', { class: 'muted' }, 'No digests. Add one to mail a monthly summary to a department head.')]),
-    h('div', { class: 'row', style: { gap: 'var(--sp-2)' } },
+    h('div', { class: 'actions-end' },
       h('button', { class: 'btn', type: 'button', onclick: () => { items.push({ id: '', name: '', to: [], q: 'origin:local', enabled: true, ntfy: false, last_period: null }); draw(); } }, 'Add a digest'),
       h('button', { class: 'btn primary', type: 'button', onclick: save }, 'Save')));
 }

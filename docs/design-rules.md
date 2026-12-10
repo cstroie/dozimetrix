@@ -57,6 +57,12 @@ Decided 2026-11-23. One `.btn` base, a **role** class and an optional **size** c
   no other size name (`small` was a stray, 2026-11-23).
 - A destructive act is an outline in the page and solid only in the dialog that asks.
 - A button never wraps its text. `[disabled]` is 50% opacity.
+- **Order and alignment** (decided 2026-12-10, owner): a group of buttons is right-aligned and the
+  main button (`.primary`, or the act the group exists for, such as Acknowledge) is the
+  **rightmost**; secondary and ghost buttons stand to its left, the quietest furthest left. When the
+  group wraps, its rows stay right-aligned. Filters and inputs on a toolbar keep the left; their
+  apply button (Show, Compute) closes the row on the right. The confirm dialog follows the same
+  order: Cancel, then the act.
 
 ## Confirming a risky action
 

@@ -106,7 +106,7 @@ async function propose() {
   clear(host).append(
     h('p', { class: 'muted small' }, `${r.start} – ${r.end} · ${rows.length} groups with data, ${rows.filter((x) => x.value != null).length} with a proposal · reference: ${r.reference_kind}. Hover the rooms column for each room's median. Values can be edited before adopting.`),
     h('div', { class: 'toolbar' }, h('button', { class: 'btn xs', type: 'button', onclick: () => all(true) }, 'All'), h('button', { class: 'btn xs', type: 'button', onclick: () => all(false) }, 'None'),
-      name, h('button', { class: 'btn primary', type: 'button', onclick: adopt }, 'Adopt selected')),
+      h('span', { class: 'actions-end' }, name, h('button', { class: 'btn primary', type: 'button', onclick: adopt }, 'Adopt selected'))),
     h('div', { class: 'panel' }, h('div', { class: 'grid-scroll' }, h('table', { class: 'grid' },
       h('thead', {}, h('tr', {}, ['', 'Exam', 'Group', 'Qty', 'n', 'Rooms', 'Local DRL', 'Unit', 'Method', 'Reference', 'vs ref.'].map((c, i) => h('th', { class: [4, 5, 6, 9].includes(i) ? 'r' : '' }, c)))),
       body))));

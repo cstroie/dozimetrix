@@ -61,32 +61,32 @@ function render() {
   const sections = {
     insp: () => [
       h('div', { class: 'toolbar' }, yearSel, qSel,
-        h('button', { class: 'btn primary', type: 'button', onclick: load }, t('rep.preview')),
-        xlsx(() => inspReportUrl({ year: state.year, quarter: state.quarter })),
-        h('span', { class: 'muted small' }, t('rep.insp.hint'))),
+        h('span', { class: 'muted small' }, t('rep.insp.hint')),
+        h('span', { class: 'actions-end' }, xlsx(() => inspReportUrl({ year: state.year, quarter: state.quarter })),
+          h('button', { class: 'btn primary', type: 'button', onclick: load }, t('rep.preview')))),
       h('div', { id: 'rep' }), h('div', { id: 'plan' })],
     art12: () => [
       h('div', { class: 'toolbar' }, yearSel,
-        h('button', { class: 'btn primary', type: 'button', onclick: loadArt12 }, t('rep.preview')),
-        h('button', { class: 'btn', type: 'button', onclick: () => {
+        h('span', { class: 'muted small' }, t('rep.art12.hint')),
+        h('span', { class: 'actions-end' }, h('button', { class: 'btn', type: 'button', onclick: () => {
           const href = art12Url({ year: state.year });
           if (!href) { toast(t('rep.needserver')); return; }
           h('a', { href, download: '' }).click();
           toast(t('rep.started'));
         } }, t('rep.zip')),
-        h('span', { class: 'muted small' }, t('rep.art12.hint'))),
+          h('button', { class: 'btn primary', type: 'button', onclick: loadArt12 }, t('rep.preview')))),
       h('div', { id: 'art12' })],
     trend: () => [
       h('div', { class: 'toolbar' }, yearSel, qSel,
-        h('button', { class: 'btn primary', type: 'button', onclick: loadTrend }, t('rep.trend.btn')),
-        xlsx(() => drlTrendUrl({ year: state.year, quarter: state.quarter })),
-        h('span', { class: 'muted small' }, t('rep.trend.hint'))),
+        h('span', { class: 'muted small' }, t('rep.trend.hint')),
+        h('span', { class: 'actions-end' }, xlsx(() => drlTrendUrl({ year: state.year, quarter: state.quarter })),
+          h('button', { class: 'btn primary', type: 'button', onclick: loadTrend }, t('rep.trend.btn')))),
       h('div', { id: 'trend' })],
     operators: () => [
       h('div', { class: 'toolbar' }, yearSel, qSel,
-        h('button', { class: 'btn primary', type: 'button', onclick: loadOperators }, t('rep.preview')),
-        xlsx(() => operatorReportUrl({ year: state.year, quarter: state.quarter })),
-        h('span', { class: 'muted small' }, t('rep.operators.hint'))),
+        h('span', { class: 'muted small' }, t('rep.operators.hint')),
+        h('span', { class: 'actions-end' }, xlsx(() => operatorReportUrl({ year: state.year, quarter: state.quarter })),
+          h('button', { class: 'btn primary', type: 'button', onclick: loadOperators }, t('rep.preview')))),
       h('div', { id: 'operators' })],
     grid: () => [
       h('div', { class: 'toolbar' }, yearSel, qSel,
@@ -174,8 +174,9 @@ async function loadSpecs() {
     try { drawSpec(out, await exportRun(spec.id, p), lang); } catch (e) { clear(out).append(h('p', { class: 'error' }, e.message)); }
   }
   clear(host).append(
-    h('div', { class: 'toolbar' }, ...controls, h('button', { class: 'btn primary', type: 'button', onclick: run('json') }, t('rep.preview')),
-      spec.formats.filter((f) => f !== 'json').map((f) => h('button', { class: 'btn', type: 'button', onclick: run(f) }, f.toUpperCase()))),
+    h('div', { class: 'toolbar' }, ...controls, h('span', { class: 'actions-end' },
+      spec.formats.filter((f) => f !== 'json').map((f) => h('button', { class: 'btn', type: 'button', onclick: run(f) }, f.toUpperCase())),
+      h('button', { class: 'btn primary', type: 'button', onclick: run('json') }, t('rep.preview')))),
     h('p', { class: 'muted small' }, [spec.authority, spec.legal, `v${spec.version}`].filter(Boolean).join(' · '),
       spec.needs_pid ? h('span', { class: 'tag warn ml-1', title: t('rep.spec.pid') }, 'pid') : null),
     out, ...problemsNote(list));

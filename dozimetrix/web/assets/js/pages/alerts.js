@@ -5,6 +5,7 @@
 import '../components/dx-shell.js';
 import { h, clear, loading, append, toast } from '../core/dom.js';
 import { num, smart, dap, dapUnit, mgy } from '../core/format.js';
+import { rememberAlerts, markCurrent } from '../core/study-nav.js';
 import { alertList, alertStudies, alertSummary, ackAlerts, studyHref, modalities, openIncident } from '../core/api.js';
 import { prefs } from '../core/prefs.js';
 import { adminDefaults, defaultsActions } from '../core/page-defaults.js';
@@ -43,6 +44,7 @@ async function load() {
     clear(page).append(h('p', { class: 'error' }, e.message));
     return;
   }
+  rememberAlerts(params(), offset, PAGE, rows, sum.total);  // the study pages step through it
   draw(sum, rows);
 }
 
@@ -90,21 +92,21 @@ function draw(sum, rows) {
       load();
     } catch (e) { toast(e.message); }
   });
-  ackBar.append(note, ackBtn, count);
+  ackBar.append(note, h('span', { class: 'actions-end' }, count, ackBtn));
 
   const all = h('input', { type: 'checkbox', 'aria-label': 'Select all shown open alerts', onchange: (e) => {
     for (const r of rows) if (r.status === 'open') { if (e.target.checked) selected.add(r.id); else selected.delete(r.id); }
     body.querySelectorAll('input[type=checkbox]').forEach((c) => { c.checked = selected.has(Number(c.value)); });
     refreshBar();
   } });
-  const body = h('tbody', {}, rows.map((a) => h('tr', { class: a.level === 'alert' && a.status === 'open' ? 'hot' : '' },
+  const body = h('tbody', {}, rows.map((a, ix) => h('tr', { class: a.level === 'alert' && a.status === 'open' ? 'hot' : '' },
     h('td', {}, a.status === 'open' ? h('input', { type: 'checkbox', value: a.id, onchange: (e) => {
       if (e.target.checked) selected.add(a.id); else selected.delete(a.id);
       refreshBar();
     } }) : ''),
     h('td', { class: 'mono small' }, (a.time || '').slice(0, 10), ' ', h('span', { class: 'phone-break' }, (a.time || '').slice(11))),
     h('td', {}, h('span', { class: `tag ${a.level}` }, a.kind)),
-    h('td', { class: 'phone-wrap' }, h('a', { href: studyHref({ id: a.study_id }) }, a.title), h('div', { class: 'muted small' }, a.rule_name),
+    h('td', { class: 'phone-wrap' }, h('a', { href: studyHref({ id: a.study_id }), onclick: () => markCurrent(ix) }, a.title), h('div', { class: 'muted small' }, a.rule_name),
       a.also?.length ? h('div', { class: 'muted small', title: 'Lower alerts of the same exam this one replaces' }, `also past: ${a.also.join(' · ')}`) : null,
       a.kind === 'REPEAT' || a.kind === 'CUMUL.' || a.kind === 'SAME EXAM' ? h('button', { class: 'btn ghost xs', type: 'button', onclick: (e) => toggleStudies(e.target.closest('tr'), a) }, 'All exposures ▾') : null,
       a.status === 'open' ? h('button', { class: 'btn ghost xs', type: 'button', title: 'Open an incident record for this alert (admin)', onclick: () => investigate(a) }, 'Investigate') : null),

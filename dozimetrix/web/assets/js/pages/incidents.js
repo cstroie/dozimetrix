@@ -60,11 +60,11 @@ async function show(id) {
       field('Basis of the decision', h('input', { class: 'input', type: 'text', maxlength: 1024, value: i.reportable_basis || '', disabled: closed, 'data-k': 'reportable_basis', style: { 'min-width': '24em' } })),
       field('Reported on', h('input', { class: 'input', type: 'datetime-local', value: (i.reported_at || '').slice(0, 16), disabled: closed, 'data-k': 'reported_at' })),
       field('Report reference', h('input', { class: 'input', type: 'text', maxlength: 128, value: i.report_reference || '', disabled: closed, 'data-k': 'report_reference' }))),
-    !admin ? null : h('div', { class: 'row', style: { gap: 'var(--sp-2)' } },
+    !admin ? null : h('div', { class: 'actions-end' },
+      h('button', { class: 'btn ghost', type: 'button', onclick: async () => { const n = await promptDialog('Note for the log', { title: 'Add a note' }); if (n) save({ note: n }, true); } }, 'Add a note'),
       closed ? h('button', { class: 'btn', type: 'button', onclick: async () => { const why = await promptDialog('Why is it reopened?', { title: 'Reopen' }); if (why) save({ action: 'reopen', note: why }); } }, 'Reopen')
-        : [h('button', { class: 'btn primary', type: 'button', onclick: () => save({}) }, 'Save'),
-          h('button', { class: 'btn', type: 'button', onclick: () => save({ action: 'close' }) }, 'Save and close')],
-      h('button', { class: 'btn ghost', type: 'button', onclick: async () => { const n = await promptDialog('Note for the log', { title: 'Add a note' }); if (n) save({ note: n }, true); } }, 'Add a note')));
+        : [h('button', { class: 'btn', type: 'button', onclick: () => save({ action: 'close' }) }, 'Save and close'),
+          h('button', { class: 'btn primary', type: 'button', onclick: () => save({}) }, 'Save')]));
   async function save(extra, noteOnly = false) {
     const body = { ...extra };
     if (!closed && !noteOnly) {

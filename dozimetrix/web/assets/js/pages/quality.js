@@ -87,9 +87,9 @@ function sizesPanel() {
   return section('Import weight, height, indication (CSV)', {},
     h('div', { class: 'panel', style: { padding: 'var(--sp-3)', display: 'grid', gap: 'var(--sp-2)', 'grid-template-columns': 'minmax(0, 1fr)' } },
       h('p', { class: 'muted small', style: { margin: 0 } }, 'Columns: a key (study_uid, accession, or patient_id + date [+ modality]), then weight_kg and/or height_m / height_cm (optionally source: measured, chart_same_day, chart_72h, imported, or measured_at), and/or indication (the request text) / indication_code. A weight or height replaces only a lower-ranked source, and only when plausible for age and sex.'),
-      h('div', { class: 'row' }, file,
+      h('div', { class: 'row' }, file, h('span', { class: 'actions-end' },
         h('button', { class: 'btn', onclick: () => run(false) }, 'Check'),
-        h('button', { class: 'btn primary', onclick: async () => { if (await confirmDialog('Write these weights / heights?', { title: 'Write weights and heights', label: 'Write' })) run(true); } }, 'Apply')),
+        h('button', { class: 'btn primary', onclick: async () => { if (await confirmDialog('Write these weights / heights?', { title: 'Write weights and heights', label: 'Write' })) run(true); } }, 'Apply'))),
       out));
 }
 

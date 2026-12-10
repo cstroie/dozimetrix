@@ -15,7 +15,7 @@ import { studyNav } from '../core/study-nav.js';
 import { prefs } from '../core/prefs.js';
 import '../components/dx-chart.js';
 import { baseOption } from '../components/dx-chart.js';
-import { alertsPanel, recurrencePanels } from '../components/alert-detail.js';
+import { alertsPanel, alertChip, recurrencePanels } from '../components/alert-detail.js';
 
 const SYSTEMS = { 'nom-ct': 'CT nomenclature', 'nom-rx': 'Radiology nomenclature', 'ro-drl-ms838-2025': 'NRD OMS 838/2025',
   'ec-rp185': 'EU RP 185', 'ro-insp-1255-ct': 'INSP 1255 CT', 'ro-insp-1255-rx': 'INSP 1255 radiologie',
@@ -529,8 +529,8 @@ export function renderStudy(page, s, { identityLink, docLinks, ackAlert }) {
 
   page.replaceChildren(
     pageHead(title, {},
-      (s.alerts || []).filter((a) => a.status === 'open').length ? h('span', { class: 'tag alert' }, `${s.alerts.filter((a) => a.status === 'open').length} alerts`) : null,
-      h('span', { class: 'spacer' }), studyActions(s), h('button', { class: 'btn no-print', type: 'button', onclick: () => print() }, t('study.print')), studyNav(s.id)),
+      alertChip(s.alerts),
+      h('span', { class: 'spacer' }), h('span', { class: 'actions-end head-acts' }, studyActions(s), h('button', { class: 'btn no-print', type: 'button', onclick: () => print() }, t('study.print')), studyNav(s.id))),
     h('div', { class: 'detail' },
       h('div', { class: 'side' },
         h('section', { class: 'panel', 'aria-label': 'Patient and exam' },

@@ -3,7 +3,7 @@
 // per-patient alert (studies per patient, same exam, cumulative dose), the patient's studies in the
 // rule's window as a table, the study that raised it marked.
 
-import { h, panelHead, loading, toast } from '../core/dom.js';
+import { h, icon, panelHead, loading, toast } from '../core/dom.js';
 import { num, dap, dapUnit } from '../core/format.js';
 import { alertStudies, ackAlert, studyHref, openIncident, me } from '../core/api.js';
 import { categoryOf } from '../core/flags.js';
@@ -52,7 +52,7 @@ function openForPrint() {
 export function alertsPanel(alerts) {
   if (!alerts?.length) return null;
   window.addEventListener('beforeprint', openForPrint);
-  return h('section', { class: 'panel', 'aria-labelledby': 'h-al' }, panelHead('Alerts', { id: 'h-al' }),
+  return h('section', { class: 'panel', id: 'alerts', 'aria-labelledby': 'h-al' }, panelHead('Alerts', { id: 'h-al' }),
     alerts.map((a) => h('div', { class: 'readout alert-detail' },
       h('span', { class: 'l' }, bar(a), ' ', h('span', { class: `tag ${a.level}` }, a.level === 'alert' ? 'alert' : 'warning'), ' ', a.name),
       h('span', { class: 'sub' },
@@ -61,7 +61,7 @@ export function alertsPanel(alerts) {
         a.also?.length ? h('div', { class: 'muted small' }, `Also past: ${a.also.join(' · ')}`) : null,
         a.per_patient ? h('div', { class: 'muted small' }, 'The patient’s studies behind it are listed below the exposures.') : null,
         a.note ? h('details', { class: 'small' }, h('summary', { class: 'muted' }, 'Why this rule'), h('p', { class: 'muted', style: { margin: '4px 0 0' } }, a.note)) : null,
-        h('div', { class: 'row', style: { 'margin-top': '4px', gap: 'var(--sp-2)' } }, ackPart(a), investigateButton(a))))));
+        h('div', { class: 'row', style: { 'margin-top': '4px', gap: 'var(--sp-2)', 'justify-content': 'flex-end' } }, investigateButton(a), ackPart(a))))));
 }
 
 function dose(x) {
@@ -97,4 +97,15 @@ export function recurrencePanels(alerts) {
     return h('section', { class: 'panel recurrence' },
       panelHead(h('span', {}, bar(a), ' ', `${a.name}`), {}, h('span', { class: 'muted small mono' }, `${a.value} · limit ${a.limit}`)), body);
   });
+}
+
+/** The title bar's badge: how many alerts are open, coloured by the highest level; jumps to the panel. */
+export function alertChip(alerts) {
+  const open = (alerts || []).filter((a) => a.status === 'open');
+  if (!open.length) return null;
+  const level = open.some((a) => a.level === 'alert') ? 'alert' : 'warn';
+  const n = open.length;
+  const words = `open ${level === 'alert' ? 'alert' : 'warning'}${n > 1 ? 's' : ''}`;
+  return h('a', { class: `btn alert-chip ${level}`, href: '#alerts', title: open.map((a) => a.name).join('\n'), 'aria-label': `${n} ${words}` },
+    icon('alerts', 15, 2), h('span', {}, String(n)), h('span', { class: 'chip-words' }, words));
 }
