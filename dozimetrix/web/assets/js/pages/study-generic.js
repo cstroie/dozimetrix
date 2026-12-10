@@ -541,7 +541,7 @@ export function renderStudy(page, s, { identityLink, docLinks, ackAlert }) {
             h('dt', {}, 'Device'), h('dd', {}, s.device.name || '—'),
             h('dt', {}, 'Modality'), h('dd', {}, s.modality_label || s.modality),
             ...glandularityRow(s), ...indicationRow(s),
-            ...(docLinks(s) ? [h('dt', {}, 'Documents'), h('dd', {}, docLinks(s))] : []))),
+            ...(docLinks(s) ? [h('dt', { style: { alignSelf: 'center' } }, 'Documents'), h('dd', { style: { alignSelf: 'center' } }, docLinks(s))] : []))),
         h('section', { class: 'panel', 'aria-labelledby': 'h-ro' }, panelHead(t('study.readouts'), { id: 'h-ro' }), ...ro),
         h('section', { class: 'panel', 'aria-labelledby': 'h-ex' }, panelHead('Exam codes', { id: 'h-ex' }),
           (s.exams || []).length ? s.exams.map((x) => h('div', { class: 'readout' }, h('span', { class: 'l' }, SYSTEMS[x.system] || x.system),

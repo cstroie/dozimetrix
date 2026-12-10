@@ -182,7 +182,7 @@ const EVENT_COLUMNS = [
 /** The "Documents" row of the exam card. */
 export function docRow(s) {
   const d = docLinks(s);
-  return d ? [h('dt', {}, 'Documents'), h('dd', {}, d)] : [];
+  return d ? [h('dt', { style: { alignSelf: 'center' } }, 'Documents'), h('dd', { style: { alignSelf: 'center' } }, d)] : [];
 }
 
 /** The pseudonym as a link: a click asks, then fetches the identity from the audited identify
@@ -209,7 +209,7 @@ export function docLinks(s) {
   const sr = rdsrUrl(s.id);
   const stmt = isSample ? null : h('a', { class: 'btn xs ghost', href: doseStatementHref(s.id), target: '_blank', rel: 'noopener', title: 'Written dose information for the patient. Names the patient: pid role, audited.' }, 'Statement');
   if (!stmt && !sr) return null;
-  return h('span', { class: 'row no-print', style: { display: 'flex', flexWrap: 'nowrap', justifyContent: 'flex-end', gap: '4px' } },
+  return h('span', { class: 'row no-print', style: { display: 'flex', flexWrap: 'nowrap', justifyContent: 'flex-end', gap: '4px', marginRight: '-7px' } },
     stmt, sr ? (['NM', 'PT'].includes(s.modality)
       ? h('a', { class: 'btn xs ghost', href: sr, download: '', title: 'Radiopharmaceutical dose SR (IHE REM-NM RRDSR) of this study, pseudonymised (exporter role)' }, 'RRDSR')
       : h('a', { class: 'btn xs ghost', href: sr, download: '', title: 'Dose SR (IHE REM RDSR) of this study, pseudonymised (exporter role)' }, 'Dose SR')) : null);
