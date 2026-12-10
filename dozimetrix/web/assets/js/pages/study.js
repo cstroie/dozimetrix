@@ -50,8 +50,8 @@ function readouts(s) {
     row('Total Ka,r', mgy(T.kar_gy * 1000), { unit: 'mGy', hot: T.kar_gy >= th.kar_gy, gauge: gauge(T.kar_gy, th.kar_gy), sub: `alert ${mgy(th.kar_gy * 1000)} mGy · notify ${mgy(th.kar_notify_gy * 1000)} mGy` }),
     row('Fluoro time', mmss(T.fluoro_s), { unit: 'mm:ss', sub: `${ev.filter((e) => e.type === 'fluoro').length} fluoro events` }),
     row('Acquisitions', num(T.acquisitions), { unit: 'runs', sub: `${num(T.frames)} frames` }),
-    row('Fluoro / acq. DAP', `${dap(dapF)} / ${dap(T.dap_gycm2 - dapF)}`, { sm: true, sub: `${Math.round((dapF / T.dap_gycm2) * 100)}% / ${100 - Math.round((dapF / T.dap_gycm2) * 100)}% · ${u}` }),
-    row('Plane A / B DAP', `${dap(sum((e) => e.plane === 'A', 'dap_gycm2'))} / ${dap(sum((e) => e.plane === 'B', 'dap_gycm2'))}`, { sm: true,
+    row('Fluoro / acq. DAP', `${dap(dapF)} / ${dap(T.dap_gycm2 - dapF)}`, { sub: `${Math.round((dapF / T.dap_gycm2) * 100)}% / ${100 - Math.round((dapF / T.dap_gycm2) * 100)}% · ${u}` }),
+    row('Plane A / B DAP', `${dap(sum((e) => e.plane === 'A', 'dap_gycm2'))} / ${dap(sum((e) => e.plane === 'B', 'dap_gycm2'))}`, {
       sub: `Ka,r ${mgy(sum((e) => e.plane === 'A', 'kar_mgy'))} / ${mgy(sum((e) => e.plane === 'B', 'kar_mgy'))} mGy` }),
     row('Peak skin dose', T.peak_skin_mgy != null ? mgy(T.peak_skin_mgy) : '—', { unit: T.peak_skin_mgy != null ? 'mGy' : '',
       hot: T.peak_skin_mgy >= 2000, sub: T.peak_skin_mgy != null ? 'model estimate · see the skin dose map' : 'no Ka,r per event' }),
