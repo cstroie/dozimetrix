@@ -544,9 +544,8 @@ export function renderStudy(page, s, { identityLink, docLinks, ackAlert }) {
             ...(docLinks(s) ? [h('dt', { style: { alignSelf: 'center' } }, 'Documents'), h('dd', { style: { alignSelf: 'center' } }, docLinks(s))] : []))),
         h('section', { class: 'panel', 'aria-labelledby': 'h-ro' }, panelHead(t('study.readouts'), { id: 'h-ro' }), ...ro),
         h('section', { class: 'panel', 'aria-labelledby': 'h-ex' }, panelHead('Exam codes', { id: 'h-ex' }),
-          (s.exams || []).length ? s.exams.map((x) => h('div', { class: 'readout' }, h('span', { class: 'l' }, SYSTEMS[x.system] || x.system),
-            h('span', { class: 'sub' }, h('span', { class: 'mono' }, x.code), ` · ${x.meaning}`,
-              !x.study && x.events ? h('span', { class: 'muted' }, ` · ${x.views.length ? x.views.join('/') : `${x.events} exp.`}`) : '')))
+          (s.exams || []).length ? s.exams.map((x) => readout(SYSTEMS[x.system] || x.system, x.code, '',
+          `${x.meaning}${!x.study && x.events ? ` · ${x.views.length ? x.views.join('/') : `${x.events} exp.`}` : ''}`))
             : h('p', { class: 'muted small', style: { padding: '0 12px' } }, 'No exam code: map this study in Admin › Protocol mappings.')),
         hisPanel(s),
         alertsPanel(s.alerts),
