@@ -528,7 +528,7 @@ export function renderStudy(page, s, { revealButton, ackAlert }) {
   page.replaceChildren(
     pageHead(title, {},
       (s.alerts || []).filter((a) => a.status === 'open').length ? h('span', { class: 'tag alert' }, `${s.alerts.filter((a) => a.status === 'open').length} alerts`) : null,
-      h('span', { class: 'spacer' }), studyNav(s.id), studyActions(s), h('button', { class: 'btn no-print', type: 'button', onclick: () => print() }, t('study.print'))),
+      h('span', { class: 'spacer' }), studyActions(s), h('button', { class: 'btn no-print', type: 'button', onclick: () => print() }, t('study.print')), studyNav(s.id)),
     h('div', { class: 'detail' },
       h('div', { class: 'side' },
         h('section', { class: 'panel', 'aria-label': 'Patient and exam' },

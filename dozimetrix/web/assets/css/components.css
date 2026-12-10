@@ -387,3 +387,10 @@ td > .loading { padding: var(--sp-2); }
   .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .tabs > * { flex: none; }
 }
+
+/* study page heading: on a phone the title takes its own line and the buttons the next one */
+@media (max-width: 575.98px) {
+  header.row:has(+ .detail) > hgroup { flex: 1 0 100%; }
+  header.row:has(+ .detail) { justify-content: flex-end; }
+  header.row:has(+ .detail) > .spacer { display: none; }
+}
