@@ -104,7 +104,7 @@ function examBlocks(rows) {
 const url = new URLSearchParams(location.search);
 const state = { name: REPORTS[url.get('r')] ? url.get('r') : 'dose-check', q: url.get('q') ?? 'origin:local', quarters: Number(url.get('quarters')) || 1,
   year: url.get('year') || '', quarter: url.get('quarter') || '', change: url.get('change') || '', days: url.get('days') || '180', set: '', note: '' };
-const out = h('div', { style: { display: 'grid', gap: 'var(--sp-3)' } });
+const out = h('div', { style: { display: 'grid', gap: 'var(--sp-3)', 'grid-template-columns': 'minmax(0, 1fr)' } });
 
 function params() {
   const p = { q: state.q, quarters: state.quarters, operators: state.operators };

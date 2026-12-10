@@ -11,7 +11,7 @@ import { digests, saveDigests, digestPreview } from '../core/api.js';
 import { field } from '../core/tables.js';
 
 const page = document.getElementById('page');
-const host = h('div', { style: { display: 'grid', gap: 'var(--sp-3)' } });
+const host = h('div', { style: { display: 'grid', gap: 'var(--sp-3)', 'grid-template-columns': 'minmax(0, 1fr)' } });
 const preview = h('div', {});
 let items = [];
 
@@ -23,7 +23,7 @@ function card(d, i) {
   const ntfy = h('input', { type: 'checkbox', checked: d.ntfy });
   const read = () => ({ id: d.id, name: name.value, to: to.value.split(/[,;\s]+/).filter(Boolean), q: q.value, enabled: on.checked, ntfy: ntfy.checked });
   d._read = read;
-  return h('div', { class: 'panel', style: { padding: 'var(--sp-3)', display: 'grid', gap: 'var(--sp-2)' } },
+  return h('div', { class: 'panel', style: { padding: 'var(--sp-3)', display: 'grid', gap: 'var(--sp-2)', 'grid-template-columns': 'minmax(0, 1fr)' } },
     h('div', { class: 'row', style: { 'align-items': 'flex-end', gap: 'var(--sp-3)', 'flex-wrap': 'wrap' } },
       field('Name', name), field('Recipients', to, 'comma-separated e-mail addresses'), field('Studies', q, 'a study query: the department'),
       h('label', { class: 'chk' }, on, ' enabled'), h('label', { class: 'chk' }, ntfy, ' also ntfy')),

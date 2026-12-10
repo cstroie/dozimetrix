@@ -130,7 +130,7 @@ dx-chart { display: block; min-width: 0; }
 /* ---------- overview ---------- */
 .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
 /* Columns by tile count, so rows stay full: 4 and 8 → 4 across; 3, 5, 6 and 9 → 3 across;
-   2 → 2; 1 → 1. Narrower: 2 across (3 tiles stay 3), then 1 on a phone (2, 3 and 6 stay paired). */
+   2 → 2; 1 → 1. Narrower: 2 across (3 tiles stay 3), then 1 on a phone (2 and 6 stay paired). */
 /* one or two tiles: tile-sized, not stretched across the page with the value far from its label */
 .kpis:has(> :only-child) { grid-template-columns: minmax(14em, 20em); width: fit-content; }
 .kpis:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(14em, 20em)); width: fit-content; }
@@ -143,7 +143,8 @@ dx-chart { display: block; min-width: 0; }
   .kpis:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 20em)); }
 }
 @media (max-width: 520px) {
-  .kpis, .kpis:has(> :nth-child(5):last-child), .kpis:has(> :nth-child(9):last-child) { grid-template-columns: 1fr; }
+  .kpis, .kpis:has(> :nth-child(3):last-child), .kpis:has(> :nth-child(5):last-child),
+  .kpis:has(> :nth-child(9):last-child) { grid-template-columns: minmax(0, 1fr); }
 }
 .kpi { background: var(--panel); padding: 10px 14px; display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: end; color: inherit; text-decoration: none; }
 .kpi:hover { background: var(--panel-2); }
@@ -270,7 +271,7 @@ table.grid.svc-table { width: 100%; min-width: 0; table-layout: auto; }
   .queue li > span:nth-child(4) { display: none; }
   .queue .acts { grid-column: 1 / -1; }
   .cols > .lookup-panel { order: -1; }
-  .cols.stack { display: grid; columns: auto; }  /* one column: a grid again, so the order above works */
+  .cols.stack { display: grid; grid-template-columns: minmax(0, 1fr); columns: auto; }  /* one column: a grid again, so the order above works */
   .cols.stack > * { margin: 0; }
 }
 

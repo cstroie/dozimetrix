@@ -11,7 +11,7 @@ import { maintenanceInfo, startMaintenance, dropCache } from '../core/api.js';
 import { live } from '../core/live.js';
 
 const page = document.getElementById('page');
-const host = h('div', { style: { display: 'grid', gap: 'var(--sp-4)' } });
+const host = h('div', { style: { display: 'grid', gap: 'var(--sp-4)', 'grid-template-columns': 'minmax(0, 1fr)' } });
 let info = null;     // the last /api/maintenance
 let state = null;    // the running or last job (live)
 let seenRunning = false;
@@ -44,7 +44,7 @@ function current() {
 }
 
 function cards() {
-  const grid = h('div', { style: { display: 'grid', gap: 'var(--sp-3)', 'grid-template-columns': 'repeat(auto-fit, minmax(340px, 1fr))' } });
+  const grid = h('div', { style: { display: 'grid', gap: 'var(--sp-3)', 'grid-template-columns': 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))' } });
   for (const j of info.jobs) {
     const days = j.days
       ? h('input', { class: 'input num-input', type: 'number', min: 1, max: 3650, step: 1, value: j.days.default, 'aria-label': 'Last N days' })

@@ -11,7 +11,7 @@ import { isAdmin, incidents, incident, openIncident, updateIncident } from '../c
 import { dataTable, kpiRow, tag, when, field } from '../core/tables.js';
 
 const page = document.getElementById('page');
-const list = h('div', { style: { display: 'grid', gap: 'var(--sp-3)' } });
+const list = h('div', { style: { display: 'grid', gap: 'var(--sp-3)', 'grid-template-columns': 'minmax(0, 1fr)' } });
 const detail = h('div', {});
 const admin = await isAdmin();  // opening and editing incidents is for the admin
 const params = new URLSearchParams(location.search);
@@ -50,7 +50,7 @@ async function show(id) {
   const text = (key, label, rows = 3) => field(label, h('textarea', { class: 'input', rows, disabled: closed, style: { width: '100%' }, 'data-k': key }, i[key] || ''));
   const reportable = h('select', { class: 'input', disabled: closed || !admin, 'data-k': 'reportable' },
     [['', 'not decided'], ['true', 'yes: reportable'], ['false', 'no']].map(([v, l]) => h('option', { value: v, selected: v === (i.reportable === null ? '' : String(i.reportable)) }, l)));
-  const root = h('div', { class: 'panel', style: { padding: 'var(--sp-3)', display: 'grid', gap: 'var(--sp-2)' } },
+  const root = h('div', { class: 'panel', style: { padding: 'var(--sp-3)', display: 'grid', gap: 'var(--sp-2)', 'grid-template-columns': 'minmax(0, 1fr)' } },
     h('div', { class: 'row' }, h('strong', {}, `Incident #${i.id}`), tag(i.status, closed ? 'ok' : 'warn'),
       i.study_id ? h('a', { href: `study.html?id=${i.study_id}` }, `study ${i.study_id}`) : null),
     field('Title', h('input', { class: 'input', type: 'text', maxlength: 255, value: i.title, disabled: closed, 'data-k': 'title' })),

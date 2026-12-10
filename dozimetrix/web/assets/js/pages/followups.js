@@ -11,7 +11,7 @@ import { isAdmin, followups, updateFollowup, followupLetterHref } from '../core/
 import { dataTable, kpiRow, tag, when } from '../core/tables.js';
 
 const page = document.getElementById('page');
-const out = h('div', { style: { display: 'grid', gap: 'var(--sp-3)' } });
+const out = h('div', { style: { display: 'grid', gap: 'var(--sp-3)', 'grid-template-columns': 'minmax(0, 1fr)' } });
 let status = new URLSearchParams(location.search).get('status') || 'pending';
 
 async function act(id, patch) {

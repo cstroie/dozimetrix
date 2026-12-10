@@ -12,7 +12,7 @@ import { ctKFactors, saveCtKFactors } from '../core/api.js';
 import { dataTable } from '../core/tables.js';
 
 const page = document.getElementById('page');
-const host = h('div', { style: { display: 'grid', gap: 'var(--sp-3)' } });
+const host = h('div', { style: { display: 'grid', gap: 'var(--sp-3)', 'grid-template-columns': 'minmax(0, 1fr)' } });
 
 const HEADER = 'region,age_to_years,phantom_cm,k,source';
 

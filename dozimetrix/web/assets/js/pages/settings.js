@@ -72,7 +72,7 @@ function flagColors(s) {
     save.disabled = false;
   });
   redraw();
-  return h('div', { class: 'panel form-card', style: { display: 'grid', gap: 'var(--sp-2)' } },
+  return h('div', { class: 'panel form-card', style: { display: 'grid', gap: 'var(--sp-2)', 'grid-template-columns': 'minmax(0, 1fr)' } },
     h('div', { class: 'muted small' }, 'The colour says what kind of flag; an alert also puts a thin frame round the study\'s row, a warning does not. A colour set here applies to both the light and the dark theme.'),
     ...rows, h('div', { class: 'row', style: { gap: 'var(--sp-3)', 'align-items': 'center' } }, save, legend));
 }
