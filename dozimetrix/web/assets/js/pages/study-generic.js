@@ -534,7 +534,7 @@ export function renderStudy(page, s, { revealButton, ackAlert }) {
         h('section', { class: 'panel', 'aria-label': 'Patient and exam' },
           h('dl', { class: 'kv' },
             h('dt', {}, 'Accession'), h('dd', { class: 'mono' }, s.accession || '—'),
-            h('dt', {}, 'Patient'), h('dd', {}, identity, ' ', revealButton(s, identity)),
+            h('dt', {}, 'Patient'), h('dd', {}, identity, revealButton(s, identity)),
             h('dt', {}, 'Age · sex'), h('dd', { class: 'mono' }, `${p.age_display || (p.age != null ? `${p.age} y` : '—')} · ${p.sex || '—'}`),
             h('dt', {}, 'Height · weight'), h('dd', { class: 'mono' }, `${p.height_cm ?? '—'} cm · ${p.weight_kg ?? '—'} kg`, weightNote(p)),
             h('dt', {}, 'Date'), h('dd', { class: 'mono' }, (s.start || '').replace('T', ' ')),
