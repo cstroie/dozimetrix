@@ -185,18 +185,23 @@ export function docRow(s) {
   return d ? [h('dt', {}, 'Documents'), h('dd', {}, d)] : [];
 }
 
-/** "Reveal…": the audited identify call (pid role); sample data carries the identity. */
-export function revealButton(s, identity) {
-  const btn = h('button', { class: 'btn xs no-print', type: 'button' }, t('study.reveal'));
-  btn.addEventListener('click', async () => {
+/** The pseudonym as a link: a click asks, then fetches the identity from the audited identify
+ *  endpoint (pid role). The page carries only the pseudonym (sample data aside). */
+export function identityLink(s, pseudo) {
+  const link = h('a', { class: 'mono', href: '#', role: 'button',
+    title: 'Show the patient name and ID (pid role; recorded in the audit log)' }, pseudo || '—');
+  link.addEventListener('click', async (ev) => {
+    ev.preventDefault();
+    if (link.dataset.shown) return;
     if (!(await confirmDialog('Show the patient name and ID? This is recorded in the audit log.', { title: 'Show identity', label: 'Show' }))) return;
     try {
       const who = isSample ? s.patient.identified : await identifyStudy(s.id);
-      identity.textContent = `${who.name || '—'} · ${who.id || '—'}${who.birth_date ? ` · ${who.birth_date}` : ''}`;
-      btn.remove();
+      link.textContent = `${who.name || '—'} · ${who.id || '—'}${who.birth_date ? ` · ${who.birth_date}` : ''}`;
+      link.dataset.shown = '1';
+      link.removeAttribute('href'); link.removeAttribute('role'); link.removeAttribute('title');
     } catch (err) { toast(err.message.includes('pid') ? 'Your account does not have the identified-data (pid) role.' : err.message); }
   });
-  return btn;
+  return link;
 }
 
 /** The study's documents: the patient dose statement and the dose SR (nothing for sample data). */
@@ -204,7 +209,7 @@ export function docLinks(s) {
   const sr = rdsrUrl(s.id);
   const stmt = isSample ? null : h('a', { class: 'btn xs ghost', href: doseStatementHref(s.id), target: '_blank', rel: 'noopener', title: 'Written dose information for the patient. Names the patient: pid role, audited.' }, 'Statement');
   if (!stmt && !sr) return null;
-  return h('span', { class: 'row no-print', style: { display: 'flex', justifyContent: 'flex-end', gap: '4px' } },
+  return h('span', { class: 'row no-print', style: { display: 'flex', flexWrap: 'nowrap', justifyContent: 'flex-end', gap: '4px' } },
     stmt, sr ? (['NM', 'PT'].includes(s.modality)
       ? h('a', { class: 'btn xs ghost', href: sr, download: '', title: 'Radiopharmaceutical dose SR (IHE REM-NM RRDSR) of this study, pseudonymised (exporter role)' }, 'RRDSR')
       : h('a', { class: 'btn xs ghost', href: sr, download: '', title: 'Dose SR (IHE REM RDSR) of this study, pseudonymised (exporter role)' }, 'Dose SR')) : null);
@@ -213,13 +218,12 @@ export function docLinks(s) {
 async function render() {
   const s = await study(ref);
   if (!s.thresholds) {  // CT, radiography, mammography: the generic view
-    renderStudy(page, s, { revealButton, docLinks, ackAlert });
+    renderStudy(page, s, { identityLink, docLinks, ackAlert });
     return s;
   }
   let selected = 0;
   const p = s.patient;
-  const identity = h('span', { class: 'mono' }, p.pseudo_id);
-  const revealBtn = revealButton(s, identity);
+  const identity = identityLink(s, p.pseudo_id);
 
   const unitSeg = h('span', { class: 'seg no-print', role: 'group', 'aria-label': 'DAP unit' },
     Object.keys(DAP_UNITS).map((u) => h('button', { type: 'button', 'aria-pressed': String(u === dapUnit()), onclick: () => {
@@ -276,7 +280,7 @@ async function render() {
         h('section', { class: 'panel', 'aria-label': 'Patient and exam' },
           h('dl', { class: 'kv' },
             h('dt', {}, 'Accession'), h('dd', { class: 'mono' }, s.accession || '—'),
-            h('dt', {}, 'Patient'), h('dd', {}, identity, revealBtn),
+            h('dt', {}, 'Patient'), h('dd', {}, identity),
             ...indicationRow(s),
             h('dt', {}, 'Age · sex'), h('dd', { class: 'mono' }, `${p.age} y · ${p.sex}`),
             h('dt', {}, 'Height · weight'), h('dd', { class: 'mono' }, `${p.height_cm ?? '—'} cm · ${p.weight_kg ?? '—'} kg`, weightNote(p)),

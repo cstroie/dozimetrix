@@ -440,13 +440,13 @@ export function onUnitChange(el, fn) {
   document.addEventListener('dx-unit-change', handler);
 }
 
-export function renderStudy(page, s, { revealButton, docLinks, ackAlert }) {
+export function renderStudy(page, s, { identityLink, docLinks, ackAlert }) {
   const p = s.patient;
   const T = s.totals;
   const hybrid = (s.modality_label || s.modality) !== s.modality; // PET/CT, SPECT/CT
   const ct = s.modality === 'CT' || hybrid;
   const ev = s.events;
-  const identity = h('span', { class: 'mono' }, p.pseudo_id || '—');
+  const identity = identityLink(s, p.pseudo_id);
   const series = ev.filter((e) => !e.localizer && e.agent === undefined);
   const views = [...new Set(ev.map((e) => e.projection).filter(Boolean))];
   const placeholder = !s.description || /^[-\s.0/]*$/.test(s.description);
@@ -534,7 +534,7 @@ export function renderStudy(page, s, { revealButton, docLinks, ackAlert }) {
         h('section', { class: 'panel', 'aria-label': 'Patient and exam' },
           h('dl', { class: 'kv' },
             h('dt', {}, 'Accession'), h('dd', { class: 'mono' }, s.accession || '—'),
-            h('dt', {}, 'Patient'), h('dd', {}, identity, revealButton(s, identity)),
+            h('dt', {}, 'Patient'), h('dd', {}, identity),
             h('dt', {}, 'Age · sex'), h('dd', { class: 'mono' }, `${p.age_display || (p.age != null ? `${p.age} y` : '—')} · ${p.sex || '—'}`),
             h('dt', {}, 'Height · weight'), h('dd', { class: 'mono' }, `${p.height_cm ?? '—'} cm · ${p.weight_kg ?? '—'} kg`, weightNote(p)),
             h('dt', {}, 'Date'), h('dd', { class: 'mono' }, (s.start || '').replace('T', ' ')),
