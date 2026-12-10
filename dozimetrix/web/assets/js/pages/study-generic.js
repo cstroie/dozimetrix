@@ -440,7 +440,7 @@ export function onUnitChange(el, fn) {
   document.addEventListener('dx-unit-change', handler);
 }
 
-export function renderStudy(page, s, { revealButton, ackAlert }) {
+export function renderStudy(page, s, { revealButton, docLinks, ackAlert }) {
   const p = s.patient;
   const T = s.totals;
   const hybrid = (s.modality_label || s.modality) !== s.modality; // PET/CT, SPECT/CT
@@ -540,7 +540,8 @@ export function renderStudy(page, s, { revealButton, ackAlert }) {
             h('dt', {}, 'Date'), h('dd', { class: 'mono' }, (s.start || '').replace('T', ' ')),
             h('dt', {}, 'Device'), h('dd', {}, s.device.name || '—'),
             h('dt', {}, 'Modality'), h('dd', {}, s.modality_label || s.modality),
-            ...glandularityRow(s), ...indicationRow(s))),
+            ...glandularityRow(s), ...indicationRow(s),
+            ...(docLinks(s) ? [h('dt', {}, 'Documents'), h('dd', {}, docLinks(s))] : []))),
         h('section', { class: 'panel', 'aria-labelledby': 'h-ro' }, panelHead(t('study.readouts'), { id: 'h-ro' }), ...ro),
         h('section', { class: 'panel', 'aria-labelledby': 'h-ex' }, panelHead('Exam codes', { id: 'h-ex' }),
           (s.exams || []).length ? s.exams.map((x) => h('div', { class: 'readout' }, h('span', { class: 'l' }, SYSTEMS[x.system] || x.system),

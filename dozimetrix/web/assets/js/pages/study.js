@@ -179,6 +179,12 @@ const EVENT_COLUMNS = [
   { key: 'duration_s', label: 'Dur.', unit: 's', align: 'right', render: (e) => num(e.duration_s, 1) },
 ];
 
+/** The "Documents" row of the exam card. */
+export function docRow(s) {
+  const d = docLinks(s);
+  return d ? [h('dt', {}, 'Documents'), h('dd', {}, d)] : [];
+}
+
 /** "Reveal…": the audited identify call (pid role); sample data carries the identity. */
 export function revealButton(s, identity) {
   const btn = h('button', { class: 'btn xs no-print', type: 'button' }, t('study.reveal'));
@@ -190,9 +196,15 @@ export function revealButton(s, identity) {
       btn.remove();
     } catch (err) { toast(err.message.includes('pid') ? 'Your account does not have the identified-data (pid) role.' : err.message); }
   });
+  return btn;
+}
+
+/** The study's documents: the patient dose statement and the dose SR (nothing for sample data). */
+export function docLinks(s) {
   const sr = rdsrUrl(s.id);
   const stmt = isSample ? null : h('a', { class: 'btn xs ghost', href: doseStatementHref(s.id), target: '_blank', rel: 'noopener', title: 'Written dose information for the patient. Names the patient: pid role, audited.' }, 'Statement');
-  return h('span', { class: 'row no-print', style: { display: 'flex', justifyContent: 'flex-end', gap: '4px', marginTop: '4px' } }, btn,
+  if (!stmt && !sr) return null;
+  return h('span', { class: 'row no-print', style: { display: 'flex', justifyContent: 'flex-end', gap: '4px' } },
     stmt, sr ? (['NM', 'PT'].includes(s.modality)
       ? h('a', { class: 'btn xs ghost', href: sr, download: '', title: 'Radiopharmaceutical dose SR (IHE REM-NM RRDSR) of this study, pseudonymised (exporter role)' }, 'RRDSR')
       : h('a', { class: 'btn xs ghost', href: sr, download: '', title: 'Dose SR (IHE REM RDSR) of this study, pseudonymised (exporter role)' }, 'Dose SR')) : null);
@@ -201,7 +213,7 @@ export function revealButton(s, identity) {
 async function render() {
   const s = await study(ref);
   if (!s.thresholds) {  // CT, radiography, mammography: the generic view
-    renderStudy(page, s, { revealButton, ackAlert });
+    renderStudy(page, s, { revealButton, docLinks, ackAlert });
     return s;
   }
   let selected = 0;
@@ -270,7 +282,8 @@ async function render() {
             h('dt', {}, 'Height · weight'), h('dd', { class: 'mono' }, `${p.height_cm ?? '—'} cm · ${p.weight_kg ?? '—'} kg`, weightNote(p)),
             h('dt', {}, 'Date'), h('dd', { class: 'mono' }, `${s.start.replace('T', ' ')}–${s.end.slice(11)}`),
             h('dt', {}, 'Device'), h('dd', {}, `${s.device.name}${s.device.biplane ? ' (biplane)' : ''}`),
-            h('dt', {}, 'Physician'), h('dd', {}, s.physician))),
+            h('dt', {}, 'Physician'), h('dd', {}, s.physician),
+            ...docRow(s))),
         h('section', { class: 'panel', 'aria-labelledby': 'h-ro' }, panelHead(t('study.readouts'), { id: 'h-ro' }), readoutBox),
         hisPanel(s),
         alertsPanel(s.alerts),
