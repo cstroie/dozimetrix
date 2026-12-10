@@ -403,12 +403,10 @@ td > .loading { padding: var(--sp-2); }
   header.row:has(+ .detail) > .spacer { display: none; }
 }
 
-/* phone: tables as wide as their columns (a short table fits, a long one scrolls in its panel),
-   and the smallest type a step larger so it stays readable at arm's length */
+/* phone: tables as wide as their columns (a short table fits, a long one scrolls in its panel);
+   the type keeps the desktop sizes, so a screen holds as much as it can */
 @media (max-width: 575.98px) {
   table.grid { min-width: 0; }
-  :root { --fs-xs: 12px; --fs-sm: 13px; --fs-md: 14px; }
-  .stats th, .cum .h, .evb-h { font-size: 11px; }
   /* a cell's second part on its own line (time under date); a text cell that wraps instead of clipping */
   .grid td .phone-break { display: block; }
   .grid td.phone-wrap { white-space: normal; min-width: 13em; max-width: 18em; }
