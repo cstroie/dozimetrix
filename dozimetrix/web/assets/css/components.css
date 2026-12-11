@@ -485,8 +485,22 @@ dx-data-grid > .panel-head > .count-line { margin-right: auto; }
 .iqg-defects { display: grid; gap: 2px; }
 .iqg-acts { margin-top: var(--sp-2); }
 .iq-grade { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.iqg-tools .btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 @media (max-width: 1023.98px) {
   .iqg { grid-template-columns: minmax(0, 1fr); }
   .iqg-stage { height: 70vh; }
   .iqg-side { position: static; }
+}
+@media (max-width: 575.98px) {
+  /* a phone: the image as tall as leaves the grades a thumb's reach below; tap targets 36 px */
+  .iqg-stage { height: 62vh; min-height: 280px; }
+  .iqg-tools .btn { min-height: 36px; padding: 0 12px; }
+  .iqg-grades { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .iqg-grades .btn { min-height: 40px; }
+  .iqg-defects { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .iqg-defects label { min-height: 32px; display: flex; align-items: center; gap: 4px; }
+  .iqg-acts .btn { min-height: 40px; }
+}
+@media (pointer: coarse) {
+  .iqv-canvas { cursor: default; }
 }

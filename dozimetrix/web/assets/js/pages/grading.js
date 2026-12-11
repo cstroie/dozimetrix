@@ -31,11 +31,22 @@ const skipBtn = h('button', { class: 'btn ghost', type: 'button', title: 'Next i
 const gradeList = h('div', { class: 'iqg-grades', role: 'radiogroup', 'aria-label': 'Grade' });
 const defectList = h('div', { class: 'iqg-defects' });
 const stage = h('div', { class: 'iqg-stage' }, viewer.el);
+const touch = matchMedia('(pointer: coarse)').matches;
+// touch: one finger pans, or windows while W/L is on (a finger held still, then dragged, windows too)
+const wlBtn = h('button', { class: 'btn xs', type: 'button', 'aria-pressed': 'false', title: 'One finger sets the window/level instead of panning' }, 'W/L');
+wlBtn.addEventListener('click', () => {
+  const on = wlBtn.getAttribute('aria-pressed') !== 'true';
+  wlBtn.setAttribute('aria-pressed', String(on));
+  viewer.setTouchWindow(on);
+});
 const tools = h('div', { class: 'iqg-tools' },
   h('button', { class: 'btn xs', type: 'button', title: 'Fit the image (F)', onclick: () => viewer.fit() }, 'Fit'),
   h('button', { class: 'btn xs', type: 'button', title: 'One image pixel per screen pixel (A)', onclick: () => viewer.actual() }, '1:1'),
   h('button', { class: 'btn xs', type: 'button', title: 'The window the console set (W)', onclick: () => viewer.resetWindow() }, 'Reset window'),
-  h('span', { class: 'muted small' }, 'Wheel: zoom · drag: pan · right-drag: window/level · double-click: fit'));
+  touch ? wlBtn : null,
+  h('span', { class: 'muted small' }, touch
+    ? 'Pinch: zoom · drag: pan · hold, then drag (or W/L): window/level · double tap: fit'
+    : 'Wheel: zoom · drag: pan · right-drag: window/level · double-click: fit'));
 
 let current = null;     // { item, pixels, shownAt }
 let upcoming = null;    // Promise of the prefetched next { item, pixels }

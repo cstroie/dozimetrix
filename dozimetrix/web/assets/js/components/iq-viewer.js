@@ -6,6 +6,8 @@
 //   drag             pan
 //   right-drag       window (left-right: width) / level (up-down: centre); also Shift+drag
 //   double-click     fit, and the window reset
+// Touch: pinch zooms (and pans with the fingers), one finger pans, hold still then drag (or the
+// W/L mode) windows, double tap fits.
 //
 // The full-resolution image is kept windowed in an off-screen canvas; zoom and pan only redraw it.
 import { h } from '../core/dom.js';
@@ -13,7 +15,7 @@ import { h } from '../core/dom.js';
 const FULL = 65536;
 
 export function iqViewer() {
-  const canvas = h('canvas', { class: 'iqv-canvas', 'aria-label': 'The image; drag to pan, wheel to zoom, right-drag to window' });
+  const canvas = h('canvas', { class: 'iqv-canvas', 'aria-label': 'The image; drag to pan, wheel or pinch to zoom, right-drag or hold-then-drag to window' });
   const readout = h('span', { class: 'iqv-readout mono small' });
   const wrap = h('div', { class: 'iqv' }, canvas, readout);
   const off = document.createElement('canvas');
@@ -88,30 +90,111 @@ export function iqViewer() {
     redraw();
   }, { passive: false });
 
-  let drag = null;
+  // Pointers (mouse, pen, fingers). One pointer drags: pan, or window/level (right button,
+  // Shift, the touch W/L mode, or a finger held still LONG_MS first). Two fingers pinch: zoom
+  // about their midpoint and pan with it. A double tap fits and resets the window.
+  const pts = new Map();          // pointerId -> { x, y } (client px)
+  let drag = null;                // one-pointer gesture
+  let pinch = null;               // two-finger gesture
+  let touchWindow = false;        // the W/L toggle: one finger windows instead of panning
+  let press = 0;                  // the long-press timer
+  let lastTap = null;             // { t, x, y } of the last short touch
+  const LONG_MS = 450, SLOP = 8, TAP_MS = 300;
+
+  const local = (x, y) => {
+    const r = canvas.getBoundingClientRect();
+    return [(x - r.left) * dpr(), (y - r.top) * dpr()];
+  };
+  const setMode = (mode) => { drag.mode = mode; canvas.classList.toggle('windowing', mode === 'window'); };
+  const startDrag = (p, ev, mode) => {
+    drag = { x: p.x, y: p.y, x0: p.x, y0: p.y, t0: performance.now(), moved: false, touch: ev.pointerType === 'touch',
+      mode, view: { ...view }, win: { ...win } };
+    canvas.classList.toggle('windowing', mode === 'window');
+  };
+  const startPinch = () => {
+    const [a, b] = [...pts.values()];
+    const [mx, my] = local((a.x + b.x) / 2, (a.y + b.y) / 2);
+    pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx, my, view: { ...view } };
+  };
+  const zoomAt = (px, py, s) => {
+    s = Math.min(16, Math.max(0.02, s));
+    view = { s, x: px - (px - view.x) * (s / view.s), y: py - (py - view.y) * (s / view.s) };
+  };
+
   canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
   canvas.addEventListener('pointerdown', (ev) => {
     if (!img) return;
     canvas.setPointerCapture(ev.pointerId);
-    drag = { x: ev.clientX, y: ev.clientY, mode: ev.button === 2 || ev.shiftKey ? 'window' : 'pan', view: { ...view }, win: { ...win } };
-    canvas.classList.toggle('windowing', drag.mode === 'window');
+    pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    clearTimeout(press);
+    if (pts.size === 2) { drag = null; startPinch(); canvas.classList.remove('windowing'); return; }
+    if (pts.size > 2) return;
+    const windowing = ev.button === 2 || ev.shiftKey || (ev.pointerType === 'touch' && touchWindow);
+    startDrag(pts.get(ev.pointerId), ev, windowing ? 'window' : 'pan');
+    if (drag.touch && !windowing) {
+      press = setTimeout(() => {  // held still: this drag windows
+        if (drag && !drag.moved && pts.size === 1) {
+          drag.x = drag.x0; drag.y = drag.y0; drag.view = { ...view }; drag.win = { ...win };
+          setMode('window');
+          navigator.vibrate?.(15);
+        }
+      }, LONG_MS);
+    }
   });
   canvas.addEventListener('pointermove', (ev) => {
+    const p = pts.get(ev.pointerId);
+    if (!p) return;
+    p.x = ev.clientX; p.y = ev.clientY;
+    if (pinch && pts.size >= 2) {
+      const [a, b] = [...pts.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      const [mx, my] = local((a.x + b.x) / 2, (a.y + b.y) / 2);
+      const s = Math.min(16, Math.max(0.02, pinch.view.s * (d / pinch.d)));
+      // the image point under the first midpoint follows the fingers' midpoint
+      const ix = (pinch.mx - pinch.view.x) / pinch.view.s, iy = (pinch.my - pinch.view.y) / pinch.view.s;
+      view = { s, x: mx - ix * s, y: my - iy * s };
+      redraw();
+      return;
+    }
     if (!drag) return;
-    const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+    const dx = p.x - drag.x, dy = p.y - drag.y;
+    if (!drag.moved && Math.hypot(p.x - drag.x0, p.y - drag.y0) > SLOP) { drag.moved = true; clearTimeout(press); }
     if (drag.mode === 'pan') {
       view = { ...drag.view, x: drag.view.x + dx * dpr(), y: drag.view.y + dy * dpr() };
     } else {
-      win = { w: Math.min(2 * FULL, Math.max(256, drag.win.w * Math.exp(dx / 200))),
-        c: Math.min(FULL, Math.max(0, drag.win.c - dy * 150)) };
+      const k = drag.touch ? 2 : 1;  // a finger travels less than a mouse
+      win = { w: Math.min(2 * FULL, Math.max(256, drag.win.w * Math.exp((dx * k) / 200))),
+        c: Math.min(FULL, Math.max(0, drag.win.c - dy * k * 150)) };
       lutDirty = true;
     }
     redraw();
   });
-  const end = () => { drag = null; canvas.classList.remove('windowing'); };
+  const end = (ev) => {
+    const had = pts.size;
+    pts.delete(ev.pointerId);
+    clearTimeout(press);
+    if (had === 2 && pts.size === 1) {  // one finger lifted from a pinch: the other pans on
+      pinch = null;
+      const [id, q] = [...pts.entries()][0];
+      startDrag(q, { pointerType: 'touch', pointerId: id }, 'pan');
+      drag.moved = true;  // not a tap
+      return;
+    }
+    if (pts.size >= 2) { startPinch(); return; }
+    if (pts.size === 0) {
+      if (drag?.touch && !drag.moved && ev.type === 'pointerup' && performance.now() - drag.t0 < TAP_MS) {
+        const now = performance.now();
+        if (lastTap && now - lastTap.t < TAP_MS + 100 && Math.hypot(drag.x0 - lastTap.x, drag.y0 - lastTap.y) < 30) {
+          resetWindow(); fit(); lastTap = null;
+        } else lastTap = { t: now, x: drag.x0, y: drag.y0 };
+      }
+      drag = null; pinch = null;
+      canvas.classList.remove('windowing');
+    }
+  };
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
-  canvas.addEventListener('dblclick', () => { resetWindow(); fit(); });
+  canvas.addEventListener('dblclick', () => { resetWindow(); fit(); });  // after a double tap too: the same
   new ResizeObserver(() => redraw()).observe(wrap);
 
   return {
@@ -127,5 +210,7 @@ export function iqViewer() {
       redraw();
     },
     fit, actual, resetWindow,
+    /** Touch: one finger windows (true) or pans (false). */
+    setTouchWindow(on) { touchWindow = !!on; },
   };
 }

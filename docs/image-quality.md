@@ -167,7 +167,8 @@ exam". The `reader` role grades images on the page **Image grading** (account me
 - One grade per reader, image and source (grading again replaces it); the time to grade is kept.
 - **Viewer**: full resolution, the image as the console sent it (modality LUT, its first window,
   16-bit), with zoom, pan and window/level. Keys 1-5 / 0, Enter saves, S skips, F fit, A 1:1,
-  W window reset.
+  W window reset. On a phone or tablet: pinch zooms (and pans with the fingers), one finger pans,
+  hold still then drag (or the W/L button) sets the window, double tap fits.
 - **Privacy**: the full image goes to the reader, pid and admin roles; each opening is audited
   (`iq.image`), each grade too (`iq.grade`). An image opened by a reader is held in the cache 14
   days (`<sop>.hold`; `[image_quality] hold_days`) instead of a day, so it can be graded later or
