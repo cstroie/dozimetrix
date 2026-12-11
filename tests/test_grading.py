@@ -125,8 +125,11 @@ def test_the_queue_is_blind_and_skips_what_the_reader_graded(graded_app):
     assert seen == set(ids)
     body = client.get("/api/grading/next").json()
     assert body["item"] is None and body["done"]["queue"] == 4
-    login("r2")  # another reader still has all of them
+    login("r2")  # another reader still has all of them, but not one they saw unblinded
     assert client.get("/api/grading/next").json()["left"] == 4
+    assert client.put(f"/api/grading/images/{ids[0]}/grade",
+                      json={"grade": 3, "source": "study"}).status_code == 200
+    assert client.get("/api/grading/next").json()["left"] == 3
 
 
 def test_a_second_grade_replaces_the_first_and_the_study_shows_both_sources(graded_app):

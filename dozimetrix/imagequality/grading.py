@@ -5,10 +5,10 @@
   questions only), 1 not diagnostic (repeat); 0 means **not gradeable** (a test or phantom
   shot, the wrong image, not a clinical exposure): it is kept out of every baseline (score.py)
   and out of the means, and a later grade by the same reader undoes it;
-* **blind queue** (``source="queue"``): the reader sees the image and its exam, projection and
-  size band only (no level, score, exposure index, patient or study), drawn across the automatic
-  levels so the order gives nothing away; only these grades calibrate the levels and measure
-  the readers' agreement;
+* **blind queue** (``source="queue"``): images the reader has not graded either way; they see
+  the image and its exam, projection and size band only (no level, score, exposure index,
+  patient or study), drawn across the automatic levels so the order gives nothing away; only
+  these grades calibrate the levels and measure the readers' agreement;
 * **study page** (``source="study"``): graded with everything in view; kept apart;
 * one grade per reader, image and source: grading again replaces it;
 * the image is served from the image cache (``cache.py``) while it is there; serving it to a
@@ -75,12 +75,12 @@ def _graded_by(session: Session, user_id: int, source: str | None = None) -> set
 
 def candidates(session: Session, user_id: int, cache: ImageCache, device_id: int | None = None,
                skip: set[int] | None = None) -> list[tuple[int, int | None]]:
-    """(image id, automatic level) of the scored images this reader has not graded blind,
-    whose image is still cached."""
+    """(image id, automatic level) of the scored images this reader has not graded (blind or
+    on the study page, where the automatic result was in view), whose image is still cached."""
     from ..db.models import ImageQuality as IQ
     from ..db.models import Study
 
-    done = _graded_by(session, user_id, "queue")
+    done = _graded_by(session, user_id)
     q = (select(IQ.id, IQ.level, IQ.sop_instance_uid, Study.study_uid)
          .join(Study, Study.id == IQ.study_id)
          .where(IQ.status == "done").order_by(IQ.id.desc()).limit(5000))
