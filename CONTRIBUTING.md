@@ -51,3 +51,10 @@ run and understand every line before you submit it. See `AI_DISCLOSURE.md`.
 
 Besides review of each pull request, a security review and a correctness review of the month's
 changes are planned once a month (first due January 2027); findings become issues, and the date is logged in `docs/quality-audit.md`.
+
+## Version
+
+The version is the date of the push to main, `YYMMDD` (for example `261211`), in
+`pyproject.toml` and `dozimetrix/__init__.py`. `.githooks/pre-push` keeps it: when main is pushed
+with an older date, it commits "Version YYMMDD" and stops the push; push again. Enable the hook
+once per clone with `git config core.hooksPath .githooks`. By hand: `python tools/bump_version.py`.
