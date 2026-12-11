@@ -84,10 +84,13 @@ country's regulations add comes in a **country pack**, chosen once in the first-
   and doses are compared with the European references.
 - **Pick your country's pack** to get its DRLs, its reporting calendar and its forms.
 - **The choice is final** for that installation: one install serves one country's rules.
-- **Your country is not listed?** A pack is a folder of data: a manifest, the national DRL table
-  transcribed from the official publication, and the report formats as spec files. See
-  [Adding a country](docs/country-packs.md#adding-a-country). Contributions are very welcome: open
-  an issue and we will help you build it.
+- **Your country is not listed?** Contact the author: open an issue with the
+  [Country pack template](https://github.com/cstroie/dozimetrix/issues/new?template=country_pack.md)
+  (or use the contact on the maintainer's GitHub profile) and provide your country's regulation on
+  recording and reporting patient doses, the official national DRL tables, and the reporting
+  forms with their deadlines. A pack is a folder of data built from those texts: a manifest, the
+  DRL table, and the report formats as spec files
+  ([Adding a country](docs/country-packs.md#adding-a-country)).
 
 ## Screenshots
 

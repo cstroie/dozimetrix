@@ -66,6 +66,14 @@ asks `GET /api/pack` (web/assets/js/core/pack.js).
 
 ### Adding a country
 
+A pack is built from the official texts, never from memory or secondary sources. To ask for one,
+contact the author: open an issue with the "Country pack" template
+(`.github/ISSUE_TEMPLATE/country_pack.md`), or use the contact on the maintainer's GitHub profile,
+and provide the regulation on recording and reporting patient doses, the official national DRL
+tables (exams, age or weight groups, quantities, units), the reporting forms or file formats with
+their deadlines and recipients, and the national patient identifier's specification if it encodes
+birth date or sex. Every value in the pack cites its source.
+
 1. Copy `packs/generic` to `packs/<cc>` and fill in the manifest.
 2. Add its DRLs as a reference set: a code system in `seeds/systems.toml` with its codes in
    `seeds/codes/`, the set in `seeds/reference_sets.toml` with its values in `seeds/drl/`,

@@ -25,6 +25,13 @@ cd dozimetrix/web/tests && node --test modules.test.mjs query.test.mjs modscope.
   never show a status by colour alone (see `docs/design-rules.md`).
 - **No patient data** in issues, tests or fixtures. Use `tests/dicom_factory.py` to make DICOM.
 
+## Country packs
+
+A new country's pack starts with its official texts. Contact the author first (an issue with the
+"Country pack" template, or the contact on the maintainer's GitHub profile) and provide the
+regulation on patient dose recording and reporting, the national DRL tables and the reporting
+forms; see [docs/country-packs.md](docs/country-packs.md#adding-a-country).
+
 ## Dependencies
 
 Versions are pinned in `uv.lock`. `exclude-newer` in `pyproject.toml` holds new releases back for
