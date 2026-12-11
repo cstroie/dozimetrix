@@ -23,7 +23,50 @@ At the end `install.sh` prints the one-time **setup PIN** (4 digits). Open
 and configures the site and the PACS node. The PIN is also in the web service log and in
 `/var/lib/dozimetrix/setup-token`.
 
-Without root at all, see [Rootless install](#rootless-install---user-mode).
+Without root at all, see [Rootless install](#rootless-install---user-mode). With containers, see
+[Docker](#docker).
+
+## Decide before the wizard: generic or a country pack
+
+The first-run wizard asks two questions that shape the installation. Decide them before you
+open `/setup`.
+
+**1. Country pack: final for this installation.** Dozimetrix has a generic international core,
+and each country's regulations come as a pack. Exactly one pack is active, and it cannot be
+changed after the wizard (Admin → Settings only shows it). One installation serves one country.
+
+| | `generic` (EU / ICRP) | `ro` (Romania) |
+|---|---|---|
+| Reference levels | EU RP 185 (children), RP 180 (adults), ICRP 135 grid; your local DRLs | the national OMS 838/2025 DRLs first, then RP 185 / RP 180 |
+| Age groups | ICRP 135 / RP 185 | the national groups (1–4, 5–9, 10–14, ≥15 years) |
+| National reports and deadlines | none | INSP quarterly return (OMS 1255/2016), art. 12 annual return, OMS 1245 DRL trend, SDNP paediatric survey |
+| National exam codes | none: the Dozimetrix nomenclature and RP 185 exams | OMS 838 and OMS 1255 code lists, mapped from the nomenclature |
+| Patient ID | not parsed | CNP: sex and birth date are read from it and checked |
+| Dose statement for patients | English | Romanian |
+
+- **Your country has a pack:** choose it.
+- **Your country has none yet:** choose `generic`. Every collection, chart, alert, analysis and
+  local-DRL feature works; only the national forms and national DRLs are missing.
+  - Your national DRLs can still be added as a reference set: seed files, step 2 of "Adding a
+    country". They can then be selected on the DRL page.
+  - Your report formats can be added as [spec files](docs/specs.md) without a pack.
+- **You want a proper pack for your country:** it is mostly data, so no Python is needed for the
+  DRLs and most reports. That data is a manifest, the DRL table transcribed from the official
+  publication, the exam crosswalk, and the reports as specs. See
+  [docs/country-packs.md → Adding a country](docs/country-packs.md#adding-a-country), and open an
+  issue: a pack contributed upstream is kept working with every release.
+- **An existing database from before packs existed** stays on `ro` (it already holds the national
+  codes).
+
+**2. Population examined: can be changed later** in Admin → Settings.
+
+| Value | For | Effect |
+|---|---|---|
+| `paediatric` | a children's hospital | the national (or RP 185) paediatric age groups |
+| `mixed` (default) | children and adults | the paediatric groups plus one adult group |
+| `adult` | no children | paediatric-only reports and checks hidden, one adult age group |
+
+The population changes defaults and what is shown, never the stored data.
 
 ## Requirements
 
@@ -206,7 +249,29 @@ sudo systemctl daemon-reload && sudo systemctl enable --now dozimetrix-web dozim
 
 ## Docker
 
-`Dockerfile` and `docker-compose.yml` are in the repository root; see `deploy/docker/`.
+`Dockerfile` and `docker-compose.yml` are in the repository root. They run MariaDB 11, the web UI
+and the DICOM receiver, plus optionally the PACS query/retrieve loop and the HIS worker. The
+containers run as uid 10001; data lives in the named volumes `dozimetrix-data` and
+`dozimetrix-db`.
+
+```sh
+git clone https://github.com/cstroie/dozimetrix.git && cd dozimetrix
+cp deploy/docker/dozimetrix.toml deploy/docker/dozimetrix.local.toml
+chmod 0644 deploy/docker/dozimetrix.local.toml       # the container must read it
+printf 'MARIADB_PASSWORD=%s\nMARIADB_ROOT_PASSWORD=%s\n' "$(openssl rand -hex 16)" "$(openssl rand -hex 16)" > .env
+# put the MARIADB_PASSWORD from .env into the database url in dozimetrix.local.toml, then:
+docker compose up -d db web receive
+docker compose logs web | grep 'setup token'          # the 4-digit PIN for /setup
+```
+
+Open `http://127.0.0.1:8104/setup`. The web port is published on localhost only: put an HTTPS
+reverse proxy in front of it. DICOM listens on port 11112.
+
+- Once `[pacs]` is set in the toml: `docker compose --profile qr up -d qr`.
+- For the HIS/RIS lookup: `--profile his up -d his`.
+- To update: `git pull && docker compose build && docker compose up -d`. The web container
+  migrates and seeds on start.
+- `deploy/docker/entrypoint.sh` shows what each role runs.
 
 ## Uninstalling
 

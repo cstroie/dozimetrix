@@ -1,7 +1,7 @@
 # Deploying Dozimetrix (plain install)
 
 A single machine runs everything: MariaDB, the web UI/API, the DICOM receiver and a 12-minute
-query/retrieve job. Docker images will follow; this guide uses systemd only.
+query/retrieve job. This guide uses systemd or OpenRC; for containers see [Docker](#docker) below.
 
 ## 1. System
 - Python ≥ 3.12 with the `sqlite3` module (only needed for tests), MariaDB ≥ 10.6.

@@ -17,6 +17,14 @@ statement in English. Before packs existed, every install was Romanian, so an in
 pack chosen stays on `ro` if its setup wizard was done or it holds the OMS 838 codes (an install
 older than the wizard); the nomenclature v2.0 migration writes that choice down.
 
+## Choosing at install
+
+The first-run wizard (`/setup`) offers every pack found under `dozimetrix/packs/`. It also asks for
+the population examined, which the admin can change later. A comparison table of the two packs
+and the advice "no pack for your country yet? choose `generic`" are in
+[INSTALL.md](../INSTALL.md#decide-before-the-wizard-generic-or-a-country-pack). After the wizard,
+the pack is fixed: changing country means a new installation. Stored doses can still be moved: `dozimetrix rdsr` writes
+them as dose SRs (IHE REM), and `dozimetrix import` reads those into the new installation.
 
 ## What a pack is
 

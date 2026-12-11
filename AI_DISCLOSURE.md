@@ -5,13 +5,14 @@ checked. The table below is generated from the `Co-Authored-By` trailers in the 
 `tools/ai_provenance.py --write`; it is not edited by hand.
 
 <!-- provenance:begin -->
-As of commit 7f7e75e (2026-11-29): 369 commits, 366 with an AI co-author trailer.
+As of commit 402cefc (2026-12-11): 495 commits, 488 with an AI co-author trailer.
 
 | Model / tool (as credited) | Commits | First | Last |
 |---|---|---|---|
-| Claude Opus 5.5 | 204 | 2026-11-21 | 2026-11-29 |
-| Claude Sonnet 5.5 | 158 | 2026-11-22 | 2026-11-29 |
+| Claude Opus 5.5 | 298 | 2026-11-21 | 2026-12-11 |
+| Claude Sonnet 5.5 | 185 | 2026-11-22 | 2026-12-10 |
 | Claude Haiku 5.5 | 3 | 2026-11-27 | 2026-11-27 |
+| dependabot[bot] | 1 | 2026-12-02 | 2026-12-02 |
 | Claude Code | 1 | 2026-11-27 | 2026-11-27 |
 <!-- provenance:end -->
 

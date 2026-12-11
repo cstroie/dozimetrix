@@ -1,6 +1,7 @@
 # Dozimetrix — design draft
 
-Status: **DRAFT for review** · 2026-11-21
+Status: the design record, written 2026-11-21 before the code. It is kept for the rationale and the
+decisions (§13); the code and the other docs describe what is built (see [README](README.md) for the index).
 
 Dozimetrix is an open-source (MIT) patient radiation exposure monitor for CT, radiography (DX/CR), fluoroscopy (RF/XA), mammography (MG) and later NM/PET. It aims to reach the same goals and reports as OpenREM (see `openrem-analysis.md`) with a fast, modern, maintainable code base. No OpenREM code is reused.
 
