@@ -19,7 +19,7 @@ switch `device.image_quality`.
   - A device that sends a **dose report** (RDSR: the Siemens rooms): its images are not part of
     the sync. They are **fetched from the PACS** for every study (C-GET, full size): real load
     on the PACS, which the admin accepts by ticking the box.
-- **Study page → Evaluate image quality** (admin, audit-logged): scores one study now, from the
+- **Study page → Image quality panel → Evaluate** (admin, audit-logged): scores one study now, from the
   cache or fetched.
 - **Backfill:** `dozimetrix iq --device ID --day YYYY-MM-DD [--limit N]` fetches and scores a day.
 - The cache keeps each image **24 hours** (by file time; the live receiver prunes hourly), with

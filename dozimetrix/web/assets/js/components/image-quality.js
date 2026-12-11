@@ -1,6 +1,6 @@
 // Image quality of a DX/CR study's images (imagequality/ on the server): the level column of the
-// exposures table, the panel below it (sub-scores, suggestions, the marked preview) and the
-// "Evaluate image quality" button (admin; the server enforces the role).
+// exposures table, the panel below it (sub-scores, suggestions, the marked preview) with its
+// "Evaluate" button in the panel's header (admin; the server enforces the role).
 import { h, toast, panel, loading } from '../core/dom.js';
 import { confirmDialog } from '../core/confirm.js';
 import { num } from '../core/format.js';
@@ -40,12 +40,12 @@ function iqCell(e, iq) {
   return h('a', { href: `#iq-${r.id}`, class: `tag ${LEVEL_TAG[r.level]}`, title: `${r.label} (${num(r.overall, 0)}/100): see Image quality below` }, r.label);
 }
 
-/** The "Evaluate image quality" button, for DX/CR studies. */
-export function evaluateButton(s) {
-  if (isSample || !['DX', 'CR'].includes(s.modality)) return null;
+/** The panel's "Evaluate" button ("Evaluate again" once scored). */
+function evaluateButton(s) {
+  if (isSample) return null;
   const iq = s.image_quality;
-  const b = h('button', { class: 'btn no-print', type: 'button', disabled: waiting(iq),
-    title: 'Score the diagnostic image quality of each exposure: from the image cache, else the images are fetched from the PACS' }, 'Evaluate image quality');
+  const b = h('button', { class: 'btn xs no-print', type: 'button', disabled: waiting(iq),
+    title: 'Score the diagnostic image quality of each exposure: from the image cache, else the images are fetched from the PACS' }, iq.images.length ? 'Evaluate again' : 'Evaluate');
   b.addEventListener('click', async () => {
     const cached = (iq?.images || []).some((i) => i.preview);
     if (!cached && !(await confirmDialog('The images of this study are fetched from the PACS (full size), kept one day and scored. This is recorded in the audit log.', { title: 'Evaluate image quality', label: 'Fetch and evaluate' }))) return;
@@ -57,7 +57,7 @@ export function evaluateButton(s) {
 
 function status(iq) {
   const r = iq.request;
-  if (!r) return iq.device_enabled ? 'Scored automatically for this device' : 'Not evaluated (Evaluate image quality fetches the images from the PACS)';
+  if (!r) return iq.device_enabled ? 'Scored automatically for this device' : 'Not evaluated (Evaluate fetches the images from the PACS)';
   const at = r.at ? r.at.replace('T', ' ') : '';
   if (r.status === 'pending') return `Queued ${at}`;
   if (r.status === 'running') return `Evaluating since ${at}`;
@@ -72,7 +72,7 @@ export function iqPanel(s, events) {
   const no = new Map(events.map((e) => [e.uid, e.no]));
   const body = iq.images.length ? iq.images.map((r) => imageCard(s, r, no.get(r.event_uid), iq))
     : [h('p', { class: 'muted small iq-empty' }, waiting(iq) ? loading('Evaluating…') : 'No image scored yet.')];
-  return panel('Image quality', { sub: status(iq), cls: 'iq-panel' }, ...body,
+  return panel('Image quality', { sub: status(iq), cls: 'iq-panel', actions: evaluateButton(s) }, ...body,
     h('p', { class: 'muted small iq-note' }, 'Relative to the baseline: this device\'s scored images of the same exam, projection and size. Sub-scores 100 = as good as most; the level is not a diagnosis (readers\' grades will anchor it). Noise is read at mid-grey of the display; DI by AAPM TG-116.'));
 }
 
