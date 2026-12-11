@@ -8,4 +8,4 @@
 - `palette-options.png`: the palettes considered (current cyan, Iodine, Phosphor, Instrument), dark overview, dark charts and light overview.
 - `logo-options.png`: the three concepts considered (gauge, beam cross, D-curve).
 - **Palettes, chosen per browser** (the Appearance menu in the top bar, next to dark / light): *Film* (the default since 2026-11-22), *Iodine*, *Cherenkov* (the former cyan, a reactor pool's glow), *Phosphor* (chartreuse, a dosimeter's glow; "ok" turns teal). *Film* is after Reporion's: cool X-ray film on a light box, with its own softer status steps and a light-box glow behind the page; it replaced *Instrument*, a stored choice of which carries over). Each has dark and light steps in `tokens.css` (`:root[data-palette=…]`); `boot.js` applies the stored choice before the first paint. All four share the validated chart series and the status colours; every text, accent and status token clears WCAG AA on its panel.
-
+- `social-preview.png`: the GitHub social preview (1280×640), uploaded under Settings → General → Social preview.
