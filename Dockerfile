@@ -13,12 +13,18 @@ LABEL org.opencontainers.image.title="Dozimetrix" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.source="https://github.com/cstroie/dozimetrix"
 
+# tesseract reads the dose pages some scanners send as screenshots (ingest/dosepage.py)
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tesseract-ocr \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /opt/dozimetrix
 COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY dozimetrix ./dozimetrix
 # Install exactly the versions in uv.lock (the 30-day quarantine applies), then the app itself.
+# The extras: numpy for DX/CR image quality and the grading viewer, Pillow for the dose pages.
 RUN --mount=from=ghcr.io/astral-sh/uv:0.8.6,source=/uv,target=/bin/uv \
-    uv export --locked --no-dev --no-emit-project -o /tmp/requirements.txt \
+    uv export --locked --no-dev --no-emit-project --extra imagequality --extra ocr -o /tmp/requirements.txt \
     && pip install -r /tmp/requirements.txt \
     && pip install --no-deps . \
     && rm -rf /opt/dozimetrix/dozimetrix /root/.cache /tmp/requirements.txt

@@ -1,4 +1,5 @@
-"""Set the version to today's date, YYMMDD (local time): pyproject.toml and dozimetrix/__init__.py.
+"""Set the version to today's date, YYMMDD (local time): pyproject.toml, dozimetrix/__init__.py
+and the project's own entry in uv.lock (else every `uv ... --locked` fails: CI, the Docker build).
 
     python tools/bump_version.py           # today
     python tools/bump_version.py 261211    # a given one
@@ -16,7 +17,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FILES = {ROOT / "pyproject.toml": r'^(version = ")[^"]*(")',
-         ROOT / "dozimetrix" / "__init__.py": r'^(__version__ = ")[^"]*(")'}
+         ROOT / "dozimetrix" / "__init__.py": r'^(__version__ = ")[^"]*(")',
+         ROOT / "uv.lock": r'^(\[\[package\]\]\nname = "dozimetrix"\nversion = ")[^"]*(")'}
 
 
 def current() -> str:

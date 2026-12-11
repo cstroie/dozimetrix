@@ -16,13 +16,13 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     echo "pre-push: main carries version $pushed, not $today; check out main and push from there" >&2
     exit 1
   fi
-  if ! git diff --quiet -- pyproject.toml dozimetrix/__init__.py || \
-     ! git diff --cached --quiet -- pyproject.toml dozimetrix/__init__.py; then
+  if ! git diff --quiet -- pyproject.toml dozimetrix/__init__.py uv.lock || \
+     ! git diff --cached --quiet -- pyproject.toml dozimetrix/__init__.py uv.lock; then
     echo "pre-push: uncommitted changes to the version files; commit or drop them first" >&2
     exit 1
   fi
   "$py" "$root/tools/bump_version.py" "$today" >/dev/null || exit 1
-  git commit -q -m "Version $today" -- pyproject.toml dozimetrix/__init__.py || exit 1
+  git commit -q -m "Version $today" -- pyproject.toml dozimetrix/__init__.py uv.lock || exit 1
   echo "pre-push: version set to $today in a new commit on main; run git push again" >&2
   exit 1
 done

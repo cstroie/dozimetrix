@@ -194,7 +194,7 @@ The heavy aggregate endpoints (chart rows `/api/stats/{group}/rows`, `/api/stats
 
 ## Image quality (DX/CR)
 
-- Needs numpy: `pip install 'dozimetrix[imagequality]'` (the `ocr` extra has it too).
+- Needs numpy: `pip install 'dozimetrix[imagequality]'` (the `ocr` extra has it too). The Docker image includes it, with tesseract for the dose pages.
 - Turned on per device on the Devices page. For a device whose doses come from image headers
   the images the sync receives are kept; for one with a dose report they are fetched from the
   PACS (load). See `docs/image-quality.md`.

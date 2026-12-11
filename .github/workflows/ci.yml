@@ -94,3 +94,12 @@ jobs:
         run: |
           test "$(docker inspect -f '{{.Config.User}}' dozimetrix:ci)" = dozimetrix
           test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.licenses"}}' dozimetrix:ci)" = MIT
+      - name: Image starts, migrates, seeds and serves (SQLite), with numpy and tesseract
+        run: |
+          printf '[database]\nurl = "sqlite:////var/lib/dozimetrix/ci.sqlite3"\n[paths]\ndata_dir = "/var/lib/dozimetrix"\n[security]\nsecret_file = "/var/lib/dozimetrix/secret"\n[web]\nhost = "0.0.0.0"\nport = 8104\n' > ci.toml
+          chmod 0644 ci.toml
+          docker run -d --name dz -p 127.0.0.1:8104:8104 -v "$PWD/ci.toml:/etc/dozimetrix/dozimetrix.toml:ro" dozimetrix:ci serve
+          for i in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:8104/setup && break; sleep 2; done
+          curl -fsS -o /dev/null http://127.0.0.1:8104/setup || { docker logs dz; exit 1; }
+          docker exec dz python -c "import numpy, PIL"
+          docker exec dz tesseract --version
