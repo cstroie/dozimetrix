@@ -358,6 +358,9 @@ dev = [
     { name = "pytest-cov" },
     { name = "ruff" },
 ]
+imagequality = [
+    { name = "numpy" },
+]
 ocr = [
     { name = "numpy" },
     { name = "pillow" },
@@ -369,6 +372,7 @@ requires-dist = [
     { name = "cryptography", specifier = ">=42" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.27" },
+    { name = "numpy", marker = "extra == 'imagequality'" },
     { name = "numpy", marker = "extra == 'ocr'" },
     { name = "pillow", marker = "extra == 'ocr'" },
     { name = "pydicom", specifier = ">=3.0" },
@@ -380,7 +384,7 @@ requires-dist = [
     { name = "sqlalchemy", specifier = ">=2.0,<2.1" },
     { name = "uvicorn", specifier = ">=0.30" },
 ]
-provides-extras = ["dev", "ocr"]
+provides-extras = ["dev", "ocr", "imagequality"]
 
 [[package]]
 name = "fastapi"

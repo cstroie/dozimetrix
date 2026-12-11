@@ -7,8 +7,15 @@ import { num } from '../core/format.js';
 import { evaluateImageQuality, isSample } from '../core/api.js';
 
 const LEVEL_TAG = { 5: 'ok', 4: 'ok', 3: 'info', 2: 'warn', 1: 'alert' };
+const LEGEND = [
+  ['field', 'field', 'Exposed (collimated) field found in the image'],
+  ['anatomy', 'anatomy', 'Box around the anatomy (the part that is not background)'],
+  ['noise', 'noise', 'Flat 64-pixel squares where the noise (grain) was measured'],
+  ['edge', 'edges', 'Strongest edges inside the anatomy, where sharpness and overshoot were measured'],
+  ['clip', 'clipped', 'Anatomy saturated at the detector or shown pure black/white by the window'],
+];
 const SUBS = [['exposure', 'Exposure'], ['noise', 'Noise'], ['sharpness', 'Sharpness'],
-  ['contrast', 'Contrast'], ['processing', 'Processing'], ['framing', 'Framing']];
+  ['contrast', 'Contrast'], ['processing', 'Processing (protocol)'], ['framing', 'Framing']];
 const SEV_TAG = { 3: 'alert', 2: 'warn', 1: 'info' };
 const DI_SRC = { iec: 'DI (IEC 62494-1)', ge_dei: 'DI ≈ 10·log10(GE DEI)' };
 
@@ -76,7 +83,7 @@ function imageCard(s, r, no, iq) {
     r.overall != null ? h('span', { class: 'mono small' }, `${num(r.overall, 0)}/100`) : null,
     r.status !== 'done' ? h('span', { class: 'tag warn', title: r.reason || '' }, r.status) : null,
     r.level == null && r.status === 'done' ? h('span', { class: 'muted small' }, `baseline building: ${r.baseline.n}/${r.baseline.min} comparable images`) : null,
-    r.di != null ? h('span', { class: 'mono small', title: DI_SRC[r.di_source] || '' }, `DI ${num(r.di, 1)}${r.di_source === 'ge_dei' ? ' (GE)' : ''}${r.di_action ? ` · ${r.di_action}` : ''}`) : null);
+    r.di != null ? h('span', { class: 'mono small', title: DI_SRC[r.di_source] || '' }, `DI ${num(r.di, 1)}${r.di_source === 'ge_dei' ? ' (GE)' : ''}${r.di_action ? ` · ${r.di_action}${r.di_confirmed === false ? ' (not borne out by the noise)' : ''}` : ''}`) : null);
   const subs = h('div', { class: 'iq-subs' }, SUBS.filter(([k]) => r.subscores[k] != null).map(([k, label]) => {
     const v = r.subscores[k];
     return h('div', { class: 'iq-sub' }, h('span', { class: 'small' }, label),
@@ -101,7 +108,8 @@ function imageCard(s, r, no, iq) {
       h('dt', {}, 'Baseline'), h('dd', { class: 'mono' }, `${r.baseline.key || '—'} (n ${r.baseline.n ?? 0})`),
       r.size_class ? [h('dt', {}, 'Console size class'), h('dd', { class: 'mono' }, r.size_class)] : null));
   const img = r.preview ? h('a', { href: `/api/studies/${s.id}/image-quality/${r.id}/preview.png`, target: '_blank', rel: 'noopener', class: 'iq-preview', title: 'Open the preview (green: field, cyan: anatomy, yellow: noise tiles, magenta: edges, red: clipped)' },
-    h('img', { src: `/api/studies/${s.id}/image-quality/${r.id}/preview.png`, alt: `Preview of exposure ${no || ''} with the measured regions marked`, loading: 'lazy' }))
+    h('img', { src: `/api/studies/${s.id}/image-quality/${r.id}/preview.png`, alt: `Preview of exposure ${no || ''} with the measured regions marked`, loading: 'lazy' }),
+    h('span', { class: 'iq-legend' }, LEGEND.map(([c, t, tip]) => h('span', { title: tip }, h('i', { class: c }), t))))
     : (iq.preview_hidden ? null : h('div', { class: 'iq-preview none muted small' }, 'Image no longer cached'));
   return h('div', { class: 'iq-image', id: `iq-${r.id}` }, img, h('div', { class: 'iq-text' }, head, subs, sug, details));
 }

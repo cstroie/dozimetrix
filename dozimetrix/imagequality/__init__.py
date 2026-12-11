@@ -16,7 +16,7 @@ ALGO_VERSION = 1
 def eligible(sop_class_uid: str, info: dict) -> bool:
     """An image to score: CR or DX for presentation, original (not derived, not a secondary
     capture). ``info`` holds ``image_type`` / ``presentation_intent`` (from the header)."""
-    if str(sop_class_uid) not in DX_PRESENTATION:
+    if str(sop_class_uid) not in DX_PRESENTATION or info.get("for_processing"):
         return False
     itype = [str(x).upper() for x in info.get("image_type") or []]
     if itype and itype[0] != "ORIGINAL":

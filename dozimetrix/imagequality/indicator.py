@@ -9,8 +9,15 @@
   median count to what the AEC would give for that kV and grid (TG-116 appendix J); its
   protocol's lower/upper limits (0011,1037); compensated and uncompensated detector exposure
   (0011,1034/1035, µGy); median anatomy count (0011,1036); the console's patient size class
-  (0011,1012). DI ≈ 10·log10(DEI): **an approximation** (the DEI's reference is GE's, not an
-  IEC target), labelled ``ge_dei`` wherever it is shown.
+  (0011,1012). The site's DEI limits per protocol are not centred on 1 (hand 0.41-1.24,
+  lateral C-spine 0.20-0.61), so DI ≈ 10·log10(DEI / √(lower·upper)), the limits ±half
+  their span (about ±2.4 dB): **an approximation** (GE's reference is not an IEC target; the
+  centre of the band is taken as the target), labelled ``ge_dei`` wherever it is shown.
+  Protocols without limits (-1/-1: long-length imaging) get no DI. On a day of Discovery
+  images the DEI followed GE's detector exposure closely (r 0.9-0.99) but, for feet and hands,
+  not the technique: at one fixed kV/mAs the foot DI spread over 9 dB (weight-bearing and
+  bilateral views change what GE's region measures). The scoring therefore takes a GE DI out
+  of its band only when the image's noise agrees (``score.score``).
 
 Header only (no pixels, no numpy): also used at import to keep these values with the exposure.
 """
@@ -74,13 +81,21 @@ def indicator(ds) -> dict:
         return {"di": round(di, 2), "source": "iec", "ei": ei, "ei_target": tgt}
     ge = ge_private(ds)
     if ge.get("dei") and ge["dei"] > 0:
-        out = {"di": round(10 * math.log10(ge["dei"]), 2), "source": "ge_dei", **ge}
-        lim = ge.get("dei_limits")
-        if lim and lim[0] > 0 and lim[1] > 0:
-            out["di_limits"] = [round(10 * math.log10(lim[0]), 2),
-                                round(10 * math.log10(lim[1]), 2)]
-        return out
+        return {**ge, **ge_di(ge["dei"], ge.get("dei_limits")), "source": "ge_dei"}
     return {"di": None, "source": None, **ge}
+
+
+def ge_di(dei: float, limits: list[float] | None) -> dict:
+    """GE's DEI as a DI. The protocol's own DEI limits are not centred on 1 (Discovery,
+    2026-12: hand 0.41-1.24, lateral C-spine 0.20-0.61), so the target is taken as their
+    geometric centre and the limits become ±half their span in dB. Without valid limits (the
+    long-length protocol sends -1/-1) there is no target, so no DI: DEI 1 is not GE's target."""
+    if limits and limits[0] > 0 and limits[1] > limits[0]:
+        target = math.sqrt(limits[0] * limits[1])
+        half = 5 * math.log10(limits[1] / limits[0])
+        return {"di": round(10 * math.log10(dei / target), 2), "dei_target": round(target, 3),
+                "di_limits": [round(-half, 2), round(half, 2)]}
+    return {"di": None}
 
 
 def action(di: float | None, limits: list[float] | None = None) -> str | None:

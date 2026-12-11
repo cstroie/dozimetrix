@@ -192,6 +192,18 @@ The heavy aggregate endpoints (chart rows `/api/stats/{group}/rows`, `/api/stats
 - The receiver and `qr` write a heartbeat that the page shows (running/stopped, objects per sending AE, sync progress). It also shows a 120-day coverage strip of fully retrieved days.
 - Stop the receiver with SIGTERM (systemd does), not Ctrl-C.
 
+## Image quality (DX/CR)
+
+- Needs numpy: `pip install 'dozimetrix[imagequality]'` (the `ocr` extra has it too).
+- Turned on per device on the Devices page. For a device whose doses come from image headers
+  the images the sync receives are kept; for one with a dose report they are fetched from the
+  PACS (load). See `docs/image-quality.md`.
+- Disk: `data_dir/imagecache`, each image kept 24 h (Discovery: 4-6 MB per image, about
+  300 a day, so 1.5-2 GB rolling). The live receiver prunes it hourly and starts the scorer.
+- Scorer: `dozimetrix iq --pending` (started by the receiver; a lock keeps one at a time);
+  `dozimetrix iq --device ID --day YYYY-MM-DD` backfills a day; `dozimetrix iq --relevel`
+  re-scores from the stored measurements. Its output goes to `data_dir/jobs.log`.
+
 ## HIS / RIS (patient, weight, height, request, indication)
 - Add the server in Admin → Integration → HIS / RIS servers, then press **Test** (or run
   `dozimetrix his check`). Supported: a HippoBridge FHIR gateway. Use a HIS account with read

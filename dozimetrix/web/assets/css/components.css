@@ -439,6 +439,14 @@ dx-data-grid > .panel-head > .count-line { margin-right: auto; }
 .iq-panel .iq-image { display: grid; grid-template-columns: 220px 1fr; gap: var(--sp-3); padding: 10px 12px; border-top: 1px solid var(--line); }
 .iq-panel .iq-preview img { display: block; max-width: 220px; max-height: 280px; border: 1px solid var(--line); }
 .iq-panel .iq-preview.none { width: 220px; padding: 12px 0; }
+.iq-panel .iq-preview { text-decoration: none; }
+.iq-panel .iq-legend { display: flex; flex-wrap: wrap; gap: 2px 8px; max-width: 220px; margin-top: 2px; font-size: 11px; color: var(--muted); }
+.iq-panel .iq-legend i { display: inline-block; width: 8px; height: 8px; margin-right: 3px; border: 1px solid; vertical-align: -1px; }
+.iq-panel .iq-legend i.field { border-color: rgb(40 200 60); }
+.iq-panel .iq-legend i.anatomy { border-color: rgb(0 200 220); }
+.iq-panel .iq-legend i.noise { border-color: rgb(240 210 0); }
+.iq-panel .iq-legend i.edge { background: rgb(230 0 200); border-color: rgb(230 0 200); }
+.iq-panel .iq-legend i.clip { background: rgb(230 30 30 / 50%); border-color: rgb(230 30 30); }
 .iq-panel .iq-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .iq-panel .iq-subs { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 2px 16px; margin-top: 6px; }
 .iq-panel .iq-sub { display: grid; grid-template-columns: 76px 1fr 28px; gap: 6px; align-items: center; }

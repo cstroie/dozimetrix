@@ -85,6 +85,13 @@ follow-ups (see `qa.py`). Not built: a PDF digest, organ dose. Unchecked: no CT 
     "Rejected for Quality Reasons" KOS) or console logs. A proxy is repeated views of the same
     projection within one study.
     *Built as a proxy: `reports/repeats.py`, `/api/reports/repeats`. Possible repeats (same exam, projection, laterality, protocol within 10 minutes), compared between rooms; no rejected-image notes are received, so true rejects are not available.*
+16a. **Diagnostic image quality of DX/CR exposures.** Noise, exposure (IEC DI or GE DEI),
+    clipping, sharpness, halo, contrast and framing of the processed image, scored against the
+    device's own images of the same exam, with suggestions (raise/reduce mAs, kV, motion,
+    collimation).
+    *Built: `imagequality/`, `docs/image-quality.md`, device switch, study-page button and
+    panel, `dozimetrix iq`. Relative until readers' grades anchor it (`image_grade`, no page
+    yet); chest-specific criteria and a per-room report not built.*
 17. **MR SAR monitoring.** MR headers carry SAR and dB/dt; relevant for children and implants
     (DoseWatch, Qaelum). New scope: not ionising radiation.
 18. **Contrast media tracking.** Injector data (Bayer, Bracco). Probably out of scope.

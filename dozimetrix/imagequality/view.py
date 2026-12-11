@@ -45,9 +45,11 @@ def study_block(session: Session, study_id: int, data_dir: Path | str) -> dict |
             "overall": overall, "subscores": subs, "suggestions": r.suggestions or [],
             "di": r.di, "di_source": r.di_source,
             "di_action": (m.get("score") or {}).get("di_action"),
+            "di_confirmed": (m.get("score") or {}).get("di_confirmed"),
             "di_limits": (m.get("indicator") or {}).get("di_limits"),
             "size_class": (m.get("indicator") or {}).get("size_class"),
-            "baseline": {"key": r.baseline_key, "n": r.baseline_n, "min": MIN_N},
+            "baseline": {"key": ((r.metrics or {}).get("score") or {}).get("baseline")
+                         or r.baseline_key, "n": r.baseline_n, "min": MIN_N},
             "measures": {k: _r(m.get(k)) for k in SHOWN if k in m},
             "computed_at": r.computed_at.isoformat(timespec="seconds") if r.computed_at
             else None,

@@ -18,7 +18,8 @@ part of what is judged, so it is not undone.
   0.6745 (Donoho & Johnstone 1994), structure included;
 * **clipping**: the share of anatomy pixels at the detector's stored-value limit (burn-out) and
   at the display's black or white (soft tissue or bone lost to the window);
-* **edges**: the strongest edges inside the anatomy (not the field border), a profile across
+* **edges**: the strongest edges inside the anatomy (not the field border, not the skin line),
+  a profile across
   each: 10-90 % rise distance in mm (Marziliano et al. 2002, as a width), its spread by edge
   direction (blur along one direction = motion), and the overshoot beyond the two plateaus as a
   share of the step (halo from edge enhancement);
@@ -281,7 +282,7 @@ def haar_mad(disp, mask) -> float | None:
 # ------------------------------------------------------------------------------ edges
 
 
-def edges(disp, mask, box, spacing_mm: float):
+def edges(disp, mask, box, spacing_mm: float, background: bool = False):
     """Edge width (10-90 %, mm), halo (overshoot / step) and width by direction, from profiles
     across the strongest gradients of the anatomy."""
     np = _np()
@@ -295,7 +296,9 @@ def edges(disp, mask, box, spacing_mm: float):
     margin = EDGE_HALF + 2
     inner = np.zeros_like(mask)
     inner[top + margin:bottom - margin, left + margin:right - margin] = True
-    sel = inner & mask
+    # inside the anatomy, not on the skin line: its edge against the background is where the
+    # processing's enhancement and the dark halo show most, and it is not anatomy detail
+    sel = inner & (_coarse_erode(mask, 2) if background else mask)
     cand = g[sel]
     if cand.size < 100:
         return None
@@ -434,7 +437,7 @@ def measure(ds) -> dict:
     if lo_c.size and hi_c.size and noise:
         cnr = float((hi_c.mean() - lo_c.mean()) / noise)
 
-    e = edges(disp, mask, box, sp) or {}
+    e = edges(disp, mask, box, sp, background) or {}
 
     ys = np.flatnonzero(mask[top:bottom, left:right].mean(axis=1) > 0.02)
     xs = np.flatnonzero(mask[top:bottom, left:right].mean(axis=0) > 0.02)

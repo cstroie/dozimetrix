@@ -148,16 +148,23 @@ def test_iec_deviation_index_from_ei_and_target():
 def test_ge_dei_from_the_private_block():
     ds = Dataset()
     block = ds.private_block(0x0011, "GEMS_GDXE_FALCON_04", create=True)
-    block.add_new(0x33, "DS", "0.5")
-    block.add_new(0x37, "DS", ["0.42", "1.27"])
+    block.add_new(0x33, "DS", "0.18")
+    block.add_new(0x37, "DS", ["0.20", "0.61"])  # a lateral C-spine's limits: not around 1
     block.add_new(0x12, "LT", "SMALL_PEDIATRIC")
     ind = indicator(ds)
-    assert ind["source"] == "ge_dei" and ind["di"] == pytest.approx(-3.01, abs=0.01)
-    assert ind["size_class"] == "SMALL_PEDIATRIC" and ind["di_limits"][1] == pytest.approx(1.04,
-                                                                                           abs=0.01)
-    assert action(ind["di"], ind["di_limits"]) == "repeat"  # below TG-116's -3
+    # the target is the limits' geometric centre (0.349): DI 10·log10(0.18/0.349)
+    assert ind["source"] == "ge_dei" and ind["di"] == pytest.approx(-2.88, abs=0.01)
+    assert ind["di_limits"] == pytest.approx([-2.42, 2.42], abs=0.01)
+    assert ind["size_class"] == "SMALL_PEDIATRIC" and action(ind["di"], ind["di_limits"]) == \
+        "under"  # below GE's lower limit, not TG-116's repeat (< -3)
+    block[0x33].value = "1.06"  # 3x the centre: GE's own band says too much
+    over = indicator(ds)
+    assert over["di"] == pytest.approx(4.83, abs=0.01) and action(over["di"]) == "excessive"
     assert action(0.0) == "target" and action(2.0) == "over" and action(3.5) == "excessive"
     assert action(-1.5) == "under" and action(None) is None
+    block[0x37].value = ["-1", "-1"]  # long-length protocol: no limits, so no target either
+    none = indicator(ds)
+    assert none["source"] == "ge_dei" and none["di"] is None and none["dei"] == 1.06
 
 
 def test_only_original_presentation_images_are_eligible():
@@ -200,6 +207,29 @@ def test_dose_above_target_with_low_noise_suggests_less_mas():
     vals = {"noise": 0.010, "edge_mm": 0.5, "cnr": 20, "halo": 0.1, "unused_frac": 0.1}
     r = score.score(vals, {"di": 2.0, "mas": 8.0}, _hist())
     assert any(s["code"] == "reduce_mas" for s in r["suggestions"])
+
+
+def test_a_ge_dei_out_of_band_counts_only_when_the_noise_agrees():
+    vals = {"noise": 0.0105, "edge_mm": 0.5, "cnr": 20, "halo": 0.1, "unused_frac": 0.1}
+    ge = {"di_source": "ge_dei", "di_limits": [-2.4, 2.4], "mas": 4.0}
+    r = score.score(vals, {**ge, "di": -6.5}, _hist())  # typical noise: GE's region, not dose
+    assert r["di_action"] == "repeat" and r["di_confirmed"] is False
+    assert r["subscores"]["exposure"] == 100 and r["level"] == 5
+    assert [s["code"] for s in r["suggestions"]] == ["check_di"]
+    r = score.score({**vals, "noise": 0.03}, {**ge, "di": -6.5}, _hist())  # and grainy: real
+    assert r["di_confirmed"] is True and r["subscores"]["exposure"] == 10
+    assert r["suggestions"][0]["code"] == "underexposed"
+    young = score.score(vals, {**ge, "di": 5.0}, _hist(score.MIN_N - 1))  # nothing to compare
+    assert young["di_confirmed"] is None and young["level"] is None
+    assert [(s["code"], s["severity"]) for s in young["suggestions"]] == [("reduce_mas", 2)]
+    iec = score.score(vals, {"di": -6.5, "di_source": "iec", "mas": 4.0}, _hist())
+    assert iec["di_confirmed"] is True and iec["subscores"]["exposure"] == 10  # IEC: trusted
+
+
+def test_processing_is_shown_but_not_part_of_the_level():
+    vals = {"noise": 0.0105, "edge_mm": 0.5, "cnr": 20, "halo": 0.9, "unused_frac": 0.1}
+    r = score.score(vals, {"di": 0.0}, _hist())
+    assert r["subscores"]["processing"] == 0 and r["level"] == 5 and not r["suggestions"]
 
 
 def test_baseline_keys_fall_back_to_anatomy_and_view():
@@ -310,6 +340,30 @@ def test_the_scorer_scores_cached_images_and_levels_them_once_the_baseline_fills
     assert c.path(study_uid, noisy.sop_instance_uid, ".png").is_file()
     dev.image_quality = False
     session.flush()
+
+
+def test_images_that_fall_back_to_the_coarse_baseline_still_count_in_their_own(session):
+    """Two size bands too small on their own share the coarse baseline; scoring again must not
+    move an image out of its own band (the band would never fill)."""
+    from dozimetrix.db.models import ImageQuality, Study
+    from dozimetrix.imagequality import runner
+
+    _import(session, phantom(study_uid="1.2.3.740", sop="1.2.3.740.1"))
+    st = session.scalar(select(Study).where(Study.study_uid == "1.2.3.740"))
+    coarse = "d9|x1|AP"
+    for i in range(score.MIN_N + 4):
+        fine = f"{coarse}|{'a1-5y' if i % 2 else 'a6-18y'}"
+        session.add(ImageQuality(
+            study_id=st.id, sop_instance_uid=f"1.2.3.740.9.{i}", status="done", algo_version=1,
+            baseline_key=fine, noise=0.01, edge_mm=0.3, cnr=20.0, halo=0.1, unused_frac=0.1,
+            metrics={"keys": [fine, coarse], "ctx": {}}))
+    session.flush()
+    for _ in range(2):
+        runner.relevel(session, say=lambda _m: None)
+    rows = session.scalars(select(ImageQuality).where(ImageQuality.study_id == st.id)).all()
+    assert all(r.baseline_key.startswith(coarse + "|") for r in rows)
+    assert all(r.metrics["score"]["baseline"] == coarse for r in rows)
+    assert all(r.baseline_n == score.MIN_N + 3 and r.level is not None for r in rows)
 
 
 def test_match_event_by_time_and_kv_for_a_dose_report_study():

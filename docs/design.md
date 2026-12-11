@@ -49,6 +49,10 @@ Dozimetrix is an open-source (MIT) patient radiation exposure monitor for CT, ra
 | *(frontend)* **ECharts**: one vendored, pinned JS file | **SR tree walker and RDSR mapping** | |
 | | **Skin dose calculation** (later) | |
 
+numpy is the one exception, as **optional extras** only: `ocr` (dose screenshots) and
+`imagequality` (DX/CR image quality from the pixels, `docs/image-quality.md`). The core never
+imports it; without it those features say "not installed". (2026-12-11)
+
 **Frontend (decided):** **no npm and no build step.** The frontend is plain HTML, CSS and vanilla JavaScript ES modules, with native web components, served statically by FastAPI. **ECharts** is the only vendored library, kept as one local file. The visual direction is **variant B, "Console"** (chosen 2026-11-21, provisional). It is dark-first, with light as the second theme. Navigation is an icon rail plus a context bar. A command palette (Ctrl K) handles search and commands, and filters are typed `key:value` tokens with autocomplete that are stored in the URL. The study list sits beside a preview pane. Numbers use a monospace font. Charts live on a workspace of drag-and-resize panels that share one query. The mockups are in the design canvas and exported to git-ignored `design-inbox/`; the brief is `frontend-brief.md`. The implementation lives in `dozimetrix/web/` (see its README); until the API exists it runs on synthetic sample data.
 
 ---

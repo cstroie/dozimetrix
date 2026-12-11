@@ -25,7 +25,7 @@ from __future__ import annotations
 import math
 import re
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from .indicator import action
@@ -38,6 +38,10 @@ CUTS = ((85, 5), (70, 4), (50, 3), (30, 2))
 RELATIVE = {"noise": ("noise", True), "sharpness": ("edge_mm", True),
             "contrast": ("cnr", False), "processing": ("halo", True),
             "framing": ("unused_frac", True)}
+# shown, but not part of the level: the processing (edge enhancement) is set per protocol on
+# the console, not chosen per exposure, so its spread within an exam reflects the anatomy; it is
+# a per-protocol finding (GE Discovery, 2026-12: enhancement gains constant within each protocol)
+INFO_ONLY = {"processing"}
 # the least scale a difference is measured in: (share of the median, absolute)
 FLOOR = {"noise": (0.10, 0.0), "sharpness": (0.10, 0.02), "contrast": (0.10, 0.0),
          "processing": (0.15, 0.02), "framing": (0.0, 0.05)}
@@ -98,7 +102,8 @@ def _coarse_history(session: Session, coarse: str, exclude_id: int | None) -> li
     q = (select(IQ.id, IQ.noise, IQ.edge_mm, IQ.cnr, IQ.halo, IQ.unused_frac, Event.mas,
                 Event.kvp)
          .outerjoin(Event, Event.id == IQ.event_id)
-         .where(IQ.baseline_key.like(coarse.replace("_", r"\_") + "|%", escape="\\"),
+         .where(or_(IQ.baseline_key == coarse,
+                    IQ.baseline_key.like(coarse.replace("_", r"\_") + "|%", escape="\\")),
                 IQ.status == "done")
          .order_by(IQ.id.desc()).limit(HISTORY))
     return [r for r in session.execute(q).all() if r.id != exclude_id]
@@ -161,16 +166,19 @@ def score(values: dict, ctx: dict, hist: list) -> dict:
     # exposure (absolute)
     exp = []
     act = action(ctx.get("di"), ctx.get("di_limits"))
-    if act:
-        exp.append(DI_SCORE[act])
     resid_z = None
     if n >= MIN_N and ctx.get("mas") and values.get("noise"):
         line = noise_line(hist)
         if line and line[2] > 0:
             a, b, sd = line
             resid_z = (math.log(values["noise"]) - a - b * math.log(ctx["mas"])) / sd
-            if act is None:  # no DI: the noise for the mAs given is the exposure's witness
-                exp.append(100 if resid_z <= 1 else max(10.0, 100 - (resid_z - 1) * 35))
+    confirmed = True if act is None or act == "target" or ctx.get("di_source") != "ge_dei" \
+        else _noise_agrees(act, zs.get("noise"), resid_z)  # None: nothing to compare yet
+    used = act if confirmed is not False else None
+    if used:
+        exp.append(DI_SCORE[used])
+    elif resid_z is not None:  # no (trusted) DI: the noise for the mAs given is the witness
+        exp.append(100 if resid_z <= 1 else max(10.0, 100 - (resid_z - 1) * 35))
     clip_raw = ctx.get("clip_raw") or 0
     if clip_raw > 0.002:
         exp.append(max(10.0, 70 - clip_raw * 1000))
@@ -188,26 +196,54 @@ def score(values: dict, ctx: dict, hist: list) -> dict:
     level = overall = None
     rel = [k for k in subs if k in RELATIVE]
     if rel:  # a level needs the baseline; the absolute parts alone do not make one
-        vals = list(subs.values())
+        vals = [v for k, v in subs.items() if k not in INFO_ONLY]
         overall = (sum(vals) / len(vals) + min(vals)) / 2
         level = next((lv for cut, lv in CUTS if overall >= cut), 1)
     return {"subscores": {k: round(v) for k, v in subs.items()},
             "z": {k: round(v, 2) for k, v in zs.items()},
             "overall": None if overall is None else round(overall, 1), "level": level,
-            "di_action": act, "noise_z": None if resid_z is None else round(resid_z, 2),
-            "suggestions": suggestions(subs, ctx, act, resid_z, values)}
+            "di_action": act, "di_confirmed": confirmed if act else None,
+            "noise_z": None if resid_z is None else round(resid_z, 2),
+            "suggestions": suggestions(subs, ctx, used, resid_z, values,
+                                       unconfirmed=act if confirmed is False else None,
+                                       unchecked=confirmed is None)}
+
+
+def _noise_agrees(act: str, noise_z: float | None, resid_z: float | None) -> bool:
+    """A vendor DI out of its band counts only when the image's noise says the same: under
+    (or repeat) with noise above the exam's (robust z >= 1, or grainier than the mAs predicts),
+    over (or excessive) with noise not above the exam's median. None without a baseline."""
+    if noise_z is None and resid_z is None:
+        return None
+    if act in ("under", "repeat"):
+        return (noise_z is not None and noise_z >= 1) or (resid_z is not None and resid_z > 1)
+    return noise_z is not None and noise_z <= 0
 
 
 def suggestions(subs: dict, ctx: dict, act: str | None, z: float | None,
-                values: dict) -> list[dict]:
-    """What could be done better, most important first: {code, text, severity 1-3}."""
+                values: dict, unconfirmed: str | None = None,
+                unchecked: bool = False) -> list[dict]:
+    """What could be done better, most important first: {code, text, severity 1-3}.
+    ``act`` is the DI action trusted; ``unconfirmed`` a vendor one the noise does not back;
+    ``unchecked``: a vendor one with no baseline yet to check it against (advice kept, one
+    severity lower, and said so)."""
     out: list[dict] = []
+    exposure_codes = ("underexposed", "raise_mas", "reduce_mas")
 
     def add(code: str, text: str, sev: int) -> None:
+        if unchecked and code in exposure_codes:
+            text += " (GE index only: not yet checked against the noise, the baseline is building)"
+            sev = max(1, sev - 1)
         out.append({"code": code, "text": text, "severity": sev})
 
     di = ctx.get("di")
     di_txt = "" if di is None else f" (DI {di:+.1f}{', GE DEI' if ctx.get('di_source') == 'ge_dei' else ''})"
+    if unconfirmed:
+        low = unconfirmed in ("under", "repeat")
+        add("check_di", f"GE's exposure index is {'below' if low else 'above'} its protocol "
+            f"limits{di_txt} but the image noise does not agree: check what the index region "
+            "covered (weight-bearing or two-sided views, platform, collimation) before acting on it",
+            1)
     noisy = subs.get("noise", 100) < 50
     if act == "repeat":
         add("underexposed", f"Severely under-exposed{di_txt}: AAPM TG-116 advises a repeat; "
@@ -251,9 +287,6 @@ def suggestions(subs: dict, ctx: dict, act: str | None, z: float | None,
         add("blur", ("Edges blurred along one direction: probable motion" if motion else
                      "Edges blurred for this exam") + long_t
             + "; immobilise, and shorten the time (higher mA, same mAs)", 2)
-    if subs.get("processing", 100) < 40:
-        add("halo", "Strong edge enhancement (overshoot halos at edges): reduce the "
-            "detail/edge enhancement of this protocol's processing", 1)
     if subs.get("framing", 100) < 50:
         uf = values.get("unused_frac") or 0
         add("collimate", f"Field larger than the anatomy ({uf * 100:.0f} % of the exposed area "

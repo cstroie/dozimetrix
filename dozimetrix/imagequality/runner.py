@@ -26,7 +26,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import or_, select, true, update
 from sqlalchemy.orm import Session
 
 from . import ALGO_VERSION, eligible
@@ -74,7 +74,7 @@ def spawn(settings, extra: list[str]) -> None:
 def _ready(now: dt.datetime):
     from ..db.models import IqRequest
 
-    return or_(IqRequest.source == "user",
+    return or_(IqRequest.source.in_(("user", "backfill")),
                IqRequest.created_at <= now - dt.timedelta(seconds=SETTLE_S))
 
 
@@ -98,6 +98,32 @@ def kick(maker, settings=None) -> bool:
         return False
     spawn(settings, ["--pending"])
     return True
+
+
+def queue_day(session: Session, device_id: int, day: dt.date, limit: int | None = None,
+              by: str | None = None, rescore: bool = False) -> int:
+    """Queue the DX/CR studies of a physical device on one day (a backfill: their images are
+    fetched from the PACS unless cached); those already scored or waiting are left out, unless
+    ``rescore`` (then all, measured again)."""
+    from ..db.models import Device, IqRequest, Study
+    from ..db.models import ImageQuality as IQ
+
+    ids = [device_id, *session.scalars(select(Device.id).where(
+        Device.merged_into_id == device_id))]
+    start = dt.datetime.combine(day, dt.time())
+    q = (select(Study.id).where(
+        Study.device_id.in_(ids), Study.modality.in_(("DX", "CR")),
+        Study.study_datetime >= start, Study.study_datetime < start + dt.timedelta(days=1),
+        true() if rescore else ~select(IQ.id).where(IQ.study_id == Study.id).exists(),
+        ~select(IqRequest.id).where(IqRequest.study_id == Study.id,
+                                    IqRequest.status.in_(("pending", "running"))).exists())
+         .order_by(Study.study_datetime))
+    sids = list(session.scalars(q.limit(limit) if limit else q))
+    for sid in sids:
+        session.add(IqRequest(study_id=sid, source="user" if rescore else "backfill",
+                              status="pending", requested_by=by))
+    session.commit()
+    return len(sids)
 
 
 def _recover(session: Session, now: dt.datetime) -> int:
@@ -384,12 +410,14 @@ def _apply_score(session: Session, row, fine: str, coarse: str) -> None:
         ctx["kvp_share"] = sum(1 for k in kvs if k < ctx["kvp"]) / len(kvs)
     values = {k: getattr(row, k) for k in ("noise", "edge_mm", "cnr", "halo", "unused_frac")}
     res = score.score(values, ctx, hist)
-    row.baseline_key, row.baseline_n = key, len(hist)
+    # baseline_key is the image's own (fine) key: it decides which baselines the image counts
+    # in. The baseline actually used (fine or coarse) is kept with the score.
+    row.baseline_key, row.baseline_n = fine, len(hist)
     row.level = res["level"]
     row.subscores = {**res["subscores"], "_overall": res["overall"]}
     row.suggestions = res["suggestions"]
-    row.metrics = {**(row.metrics or {}), "score": {k: res[k] for k in
-                                                    ("z", "di_action", "noise_z")},
+    kept = ("z", "di_action", "di_confirmed", "noise_z")
+    row.metrics = {**(row.metrics or {}), "score": {**{k: res[k] for k in kept}, "baseline": key},
                    "keys": [fine, coarse]}
 
 

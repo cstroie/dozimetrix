@@ -844,8 +844,19 @@ def _cmd_iq(args: argparse.Namespace) -> int:
         with maker() as session:
             runner.relevel(session)
         return 0
+    if args.day:
+        import datetime as dt
+
+        if args.device is None:
+            print("--day needs --device ID")
+            return 2
+        with maker() as session:
+            n = runner.queue_day(session, args.device, dt.date.fromisoformat(args.day),
+                                 args.limit, args.by, rescore=args.rescore)
+        print(f"{n} stud{'y' if n == 1 else 'ies'} queued")
+        args.pending = True
     if args.study is None and not args.pending:
-        print("give --pending, --study ID, --relevel or FILE ...")
+        print("give --pending, --study ID, --device ID --day DATE, --relevel or FILE ...")
         return 2
     out = runner.run(maker, s, study_id=args.study, by=args.by)
     print(out)
@@ -1932,6 +1943,12 @@ def build_parser() -> argparse.ArgumentParser:
     iq.add_argument("--pending", action="store_true", help="score the studies waiting")
     iq.add_argument("--study", type=int, help="score one study now (its images fetched if "
                                               "not cached)")
+    iq.add_argument("--device", type=int, help="with --day: a backfill of this device")
+    iq.add_argument("--day", help="YYYY-MM-DD: queue and score the device's DX/CR studies of "
+                                  "that day (images fetched from the PACS)")
+    iq.add_argument("--limit", type=int, help="at most this many studies (--day)")
+    iq.add_argument("--rescore", action="store_true",
+                    help="with --day: measure the day's images again (from the cache)")
     iq.add_argument("--relevel", action="store_true",
                     help="score every image again from its stored measurements")
     iq.add_argument("--preview", help="with one FILE: write its preview PNG here")
