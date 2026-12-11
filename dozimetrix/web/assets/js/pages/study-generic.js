@@ -386,7 +386,7 @@ function withIq(cols, s) {
 // |DI| > 3: the detector dose is outside the target (IEC 62494-1); flagged, not alarmed
 function diCell(e) {
   if (e.deviation_index != null) {
-    const calc = e.deviation_index_source === 'calculated' ? ' (calculated from EI and its target)' : '';
+    const calc = { calculated: ' (calculated from EI and its target)', ge_dei: ' (GE DEI against the centre of its protocol limits)' }[e.deviation_index_source] || '';
     return Math.abs(e.deviation_index) > 3 ? h('span', { class: 'tag warn', title: `|DI| > 3: exposure outside the target${calc}` }, num(e.deviation_index, 1)) : h('span', { title: calc.trim() || null }, num(e.deviation_index, 1));
   }
   const m = e.mas_index;  // no DI from the device: mAs against this device's and protocol's own median
@@ -496,7 +496,7 @@ export function renderStudy(page, s, { identityLink, docLinks, ackAlert }) {
     readout('Highest ESD', vals(ev, 'esd_mgy').length ? num(Math.max(...vals(ev, 'esd_mgy')), 2) : '—', vals(ev, 'esd_mgy').length ? 'mGy' : '', 'entrance surface dose'),
     readout('Projections', views.length ? views.join(', ') : '—', '', range(ev, 'sid_cm') ? `SID ${range(ev, 'sid_cm')} cm` : '', { txt: true }),
     readout('kV · mAs', range(ev, 'kvp') || '—', 'kV', `mAs ${range(ev, 'mas', 1) || '—'} · total ${num(sumOf(ev, 'mas'), 1)}`),
-    readout('Exposure index', range(ev, 'exposure_index') || '—', '', dis.length ? `DI ${range(ev, 'deviation_index', 1)}${diOut ? ` · ${diOut} outside ±3` : ''}` : (ev.some((e) => e.mas_index) ? `no DI reported · mAs vs median ≈ ${range(ev.map((e) => ({ v: e.mas_index?.value })), 'v', 1)} dB${ev.some((e) => e.mas_index?.outlier) ? ' · outlier' : ''}` : 'no deviation index'), { hot: diOut > 0 || ev.some((e) => e.mas_index?.outlier) }),
+    readout('Exposure index', range(ev, 'exposure_index') || '—', '', dis.length ? `DI ${range(ev, 'deviation_index', 1)}${ev.some((e) => e.deviation_index_source === 'ge_dei') ? ' (GE DEI)' : ''}${diOut ? ` · ${diOut} outside ±3` : ''}` : ev.some((e) => e.ei_no_target) ? 'no target EI configured on the device' : (ev.some((e) => e.mas_index) ? `no DI reported · mAs vs median ≈ ${range(ev.map((e) => ({ v: e.mas_index?.value })), 'v', 1)} dB${ev.some((e) => e.mas_index?.outlier) ? ' · outlier' : ''}` : 'no deviation index'), { hot: diOut > 0 || ev.some((e) => e.mas_index?.outlier) }),
   ];
   // estimates beside the reported values: the CT effective dose (population estimate), the conceptus
   // screening of a pregnant patient, the DAP corrected by the QA register's calibration, centering

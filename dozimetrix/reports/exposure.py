@@ -117,43 +117,163 @@ def mas_indices(session: Session, s: Study, events: list[Event]) -> dict[int, di
     return out
 
 
+def event_indicator(di: float | None, ei: float | None, target: float | None,
+                    extra: dict | None) -> dict | None:
+    """One exposure's indicator: {"di", "ei", "target", "source"} with source ``iec`` (a DI, or
+    EI and a target), ``ge_dei`` (GE's private DEI: DI against the centre of its protocol limits,
+    none without limits) or ``ei_only`` (an EI and no target configured); None without any."""
+    d = deviation_index(di, ei, target)
+    if d is not None:
+        return {"di": d, "ei": ei, "target": target if target and target > 0 else None,
+                "source": "iec"}
+    ge = (extra or {}).get("ge") if isinstance(extra, dict) else None
+    if ge and (ge.get("dei") or 0) > 0:
+        from ..imagequality.indicator import ge_di
+
+        g = ge_di(ge["dei"], ge.get("dei_limits"))
+        return {"di": g.get("di"), "ei": ge["dei"], "target": g.get("dei_target"),
+                "source": "ge_dei"}
+    if ei and ei > 0:
+        return {"di": None, "ei": ei, "target": None, "source": "ei_only"}
+    return None
+
+
+GROUP_MIN_N = 20      # exposures before a group's local reference EI is given
+DRIFT_DB = 1.0        # monthly median moving more than this (dB) over the period is flagged
+VS_USUAL_DB = 3.0     # without a target: this far from the room's usual (dB) counts as a tail
+
+
+def _size(band: ExposureBand | None) -> str:
+    if band is None:
+        return ""
+    if band.name_kind:
+        return band.name_label or f"{band.name_lo:g}-{'' if band.name_hi is None else f'{band.name_hi:g}'}"
+    return band.weight_eu or band.age_eu or ""
+
+
+def _db(x: float, ref: float) -> float:
+    return 10.0 * math.log10(x / ref)
+
+
 def build(session: Session, conds: list) -> dict:
-    """DI per room and protocol family among the studies ``conds`` selects."""
-    from ..devices import device_names
+    """Exposure indicators of digital radiography per room, and per room × protocol family ×
+    size band: the DI against the configured target (IEC 62494-1, AAPM TG-116), and, with or
+    without a target, the room's own practice (TG-232): its usual EI (the local reference, a
+    proposed site target), how consistent it is (spread in dB), its tails and its drift."""
+    from ..devices import device_names, physical_ids
 
     names = device_names(session)
+    phys = physical_ids(session)  # a room's merged records count as the room
     rows = session.execute(
-        select(Study.device_id, Event.protocol, Event.deviation_index, Event.exposure_index,
-               Event.target_exposure_index)
+        select(Study.device_id, Study.study_datetime, Event.protocol, Event.deviation_index,
+               Event.exposure_index, Event.target_exposure_index, Event.extra_json,
+               ExposureBand)
         .select_from(Event).join(Study, Study.id == Event.study_id)
-        .where(Event.is_localizer.is_not(True), *conds,
-               (Event.deviation_index.is_not(None)) | (Event.exposure_index.is_not(None)))).all()
-    cells: dict[tuple, dict] = defaultdict(lambda: {"di": [], "targets": []})
-    for device_id, protocol, di, ei, target in rows:
-        v = deviation_index(di, ei, target)
-        if v is None:
+        .outerjoin(ExposureBand, ExposureBand.event_id == Event.id)
+        .where(Event.is_localizer.is_not(True), Study.modality.in_(("DX", "CR")), *conds)).all()
+    cells: dict[tuple, dict] = defaultdict(lambda: {"n": 0, "di": [], "ei": [], "targets": [],
+                                                    "src": set(), "month": defaultdict(list)})
+    rooms: dict[int, dict] = defaultdict(lambda: {"n": 0, "with": 0, "src": defaultdict(int),
+                                                  "targets": defaultdict(set), "di": []})
+    for device_id, when, protocol, di, ei, target, extra, band in rows:
+        device_id = phys.get(device_id, device_id)
+        room = rooms[device_id]
+        room["n"] += 1
+        ind = event_indicator(di, ei, target, extra)
+        if ind is None:
             continue
-        c = cells[(device_id, family(protocol) or "(no protocol)")]
-        c["di"].append(v)
-        if target:
-            c["targets"].append(round(target))
+        room["with"] += 1
+        room["src"][ind["source"]] += 1
+        fam = family(protocol) or "(no protocol)"
+        c = cells[(device_id, fam, _size(band))]
+        c["n"] += 1
+        c["src"].add(ind["source"])
+        if ind["di"] is not None:
+            c["di"].append(ind["di"])
+            room["di"].append(ind["di"])
+        if ind["ei"]:
+            c["ei"].append(ind["ei"])
+            if when is not None:
+                c["month"][when.strftime("%Y-%m")].append(ind["ei"])
+        if ind["source"] == "iec" and ind["target"]:
+            c["targets"].append(round(ind["target"]))
+            room["targets"][fam].add(round(ind["target"]))
     out = []
-    for (device_id, protocol), c in cells.items():
+    for (device_id, protocol, size), c in cells.items():
         v = sorted(c["di"])
-        n = len(v)
-        hi = sum(x > DI_HIGH for x in v)
-        lo = sum(x < DI_LOW for x in v)
-        t = describe(c["targets"]) if c["targets"] else {}
-        out.append({"device": names.get(device_id, f"Device {device_id}"), "protocol": protocol,
-                    "n": n, "median_di": round(quantile(v, 0.5), 2),
-                    "p5_di": round(quantile(v, 0.05), 2), "p95_di": round(quantile(v, 0.95), 2),
-                    "above_pct": round(100.0 * hi / n, 1), "below_pct": round(100.0 * lo / n, 1),
-                    "outside_pct": round(100.0 * (hi + lo) / n, 1),
-                    "target_ei": t.get("median"), "targets_differ": len(set(c["targets"])) > 1})
-    out.sort(key=lambda r: (-r["outside_pct"] * (r["n"] >= 10), -r["n"], r["device"]))
-    n = sum(r["n"] for r in out)
-    n_out = sum(round(r["outside_pct"] * r["n"] / 100) for r in out)
-    return {"exposures": n, "outside": n_out, "high": DI_HIGH, "low": DI_LOW, "rows": out}
+        eis = sorted(c["ei"])
+        n = c["n"]
+        row = {"device": names.get(device_id, f"Device {device_id}"), "device_id": device_id,
+               "protocol": protocol, "size": size, "n": n,
+               "source": "/".join(sorted(c["src"])), "median_di": None, "p5_di": None,
+               "p95_di": None, "above_pct": None, "below_pct": None, "outside_pct": None,
+               "target_ei": None, "targets_differ": len(set(c["targets"])) > 1,
+               "ei_median": None, "spread_db": None, "within1_pct": None, "tail_hi_pct": None,
+               "tail_lo_pct": None, "tails_vs": None, "drift_db": None, "drift": False,
+               "target_vs_usual_db": None}
+        if v:
+            hi = sum(x > DI_HIGH for x in v)
+            lo = sum(x < DI_LOW for x in v)
+            row.update(median_di=round(quantile(v, 0.5), 2), p5_di=round(quantile(v, 0.05), 2),
+                       p95_di=round(quantile(v, 0.95), 2),
+                       above_pct=round(100.0 * hi / len(v), 1),
+                       below_pct=round(100.0 * lo / len(v), 1),
+                       outside_pct=round(100.0 * (hi + lo) / len(v), 1))
+        if c["targets"]:
+            row["target_ei"] = describe(c["targets"]).get("median")
+        if len(eis) >= GROUP_MIN_N:
+            med = quantile(eis, 0.5)
+            rel = [_db(x, med) for x in eis]
+            row.update(ei_median=round(med, 1),
+                       spread_db=round(_db(quantile(eis, 0.75), quantile(eis, 0.25)), 2),
+                       within1_pct=round(100.0 * sum(abs(x) <= 1 for x in rel) / len(rel), 1))
+            if not v:  # no target: the tails are against the room's usual, not TG-116
+                row.update(tail_hi_pct=round(100.0 * sum(x > VS_USUAL_DB for x in rel) / len(rel), 1),
+                           tail_lo_pct=round(100.0 * sum(x < -VS_USUAL_DB for x in rel) / len(rel), 1),
+                           tails_vs="usual")
+            else:
+                row.update(tail_hi_pct=row["above_pct"], tail_lo_pct=row["below_pct"],
+                           tails_vs="target")
+            if row["target_ei"] and "iec" in c["src"]:
+                row["target_vs_usual_db"] = round(_db(row["target_ei"], med), 2)
+            months = sorted((m, median(x)) for m, x in c["month"].items() if len(x) >= 10)
+            if len(months) >= 2:
+                d = _db(months[-1][1], months[0][1])
+                row.update(drift_db=round(d, 2), drift=abs(d) > DRIFT_DB)
+        out.append(row)
+    out.sort(key=lambda r: (-(r["outside_pct"] or r["tail_hi_pct"] or 0) * (r["n"] >= 10), -r["n"],
+                            r["device"]))
+    room_rows = []
+    for device_id, r in rooms.items():
+        if not r["with"] and r["n"] < 20:
+            continue
+        src = max(r["src"], key=r["src"].get) if r["src"] else None
+        targets = set().union(*r["targets"].values()) if r["targets"] else set()
+        if src == "ge_dei":
+            setup = "ge_limits"
+        elif not targets:
+            setup = "none" if r["with"] else None
+        elif len(targets) == 1 and len(r["targets"]) > 1:
+            setup = "single"
+        else:
+            setup = "protocol"
+        mine = [x for x in out if x["device_id"] == device_id]
+        dis = r["di"]
+        room_rows.append({
+            "device": names.get(device_id, f"Device {device_id}"), "exposures": r["n"],
+            "with_indicator": r["with"], "source": src, "target_setup": setup,
+            "single_target": next(iter(targets)) if setup == "single" else None,
+            "with_di": len(dis), "median_di": round(median(dis), 2) if dis else None,
+            "outside_pct": round(100.0 * sum(outside(x) for x in dis) / len(dis), 1)
+            if dis else None,
+            "drifting": sum(1 for x in mine if x["drift"])})
+    room_rows.sort(key=lambda x: -x["exposures"])
+    di_rows = [r for r in out if r["outside_pct"] is not None]
+    n = sum(r["n"] for r in di_rows)
+    n_out = sum(round(r["outside_pct"] * r["n"] / 100) for r in di_rows)
+    return {"exposures": n, "outside": n_out, "high": DI_HIGH, "low": DI_LOW,
+            "group_min_n": GROUP_MIN_N, "vs_usual_db": VS_USUAL_DB, "drift_db": DRIFT_DB,
+            "rooms": room_rows, "rows": out}
 
 
 def write_csv(rep: dict, target: IO[bytes]) -> None:
@@ -161,11 +281,15 @@ def write_csv(rep: dict, target: IO[bytes]) -> None:
 
     text = io.TextIOWrapper(target, encoding="utf-8-sig", newline="", write_through=True)
     w = csv.writer(text)
-    w.writerow(["room", "protocol", "exposures", "median_di", "p5_di", "p95_di",
-                f"above_{rep['high']:g}_pct", f"below_{rep['low']:g}_pct", "outside_pct",
-                "target_ei", "targets_differ"])
+    w.writerow(["room", "protocol", "size_band", "exposures", "indicator", "median_di", "p5_di",
+                "p95_di", f"above_{rep['high']:g}_pct", f"below_{rep['low']:g}_pct",
+                "outside_pct", "target_ei", "targets_differ", "usual_ei", "spread_db",
+                "within_1db_pct", "tail_high_pct", "tail_low_pct", "tails_against",
+                "target_vs_usual_db", "drift_db"])
     for r in rep["rows"]:
-        w.writerow([r["device"], r["protocol"], r["n"], r["median_di"], r["p5_di"], r["p95_di"],
-                    r["above_pct"], r["below_pct"], r["outside_pct"], r["target_ei"],
-                    "yes" if r["targets_differ"] else ""])
+        w.writerow([r["device"], r["protocol"], r["size"], r["n"], r["source"], r["median_di"],
+                    r["p5_di"], r["p95_di"], r["above_pct"], r["below_pct"], r["outside_pct"],
+                    r["target_ei"], "yes" if r["targets_differ"] else "", r["ei_median"],
+                    r["spread_db"], r["within1_pct"], r["tail_hi_pct"], r["tail_lo_pct"],
+                    r["tails_vs"], r["target_vs_usual_db"], r["drift_db"]])
     text.detach()

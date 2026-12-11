@@ -16,6 +16,15 @@ const pct = (v) => (v == null ? null : `${num(v, 1)} %`);
 const mm = (v) => (v == null ? null : `${num(v, 1)} mm`);
 const link = (id) => h('a', { href: `study.html?id=${id}` }, `#${id}`);
 
+const SRC = { iec: 'IEC EI', ge_dei: 'GE DEI', ei_only: 'IEC EI, no target' };
+const SETUP = { protocol: () => 'per protocol', ge_limits: () => 'GE limits per protocol', single: (x) => `one for all (${x.single_target}): default?`, none: () => 'none configured' };
+// tails: against the target (TG-116) or, without one, against the room's usual (marked "vs usual")
+const tails = (x, side) => {
+  const v = side === 'hi' ? x.tail_hi_pct : x.tail_lo_pct;
+  if (v == null) return '';
+  return x.tails_vs === 'usual' ? h('span', { class: 'muted', title: `Against this group's usual EI (±3 dB), no target configured` }, `${num(v, 1)} % vs usual`) : pct(v);
+};
+
 const REPORTS = {
   'dose-check': {
     title: 'CT Dose Check', about: 'Acquisitions that went past the scanner\'s notification or alert value (NEMA XR-25), per protocol and room, with the reason the operator gave. Only scanners that export the Dose Check details appear: a room with none may have the function off.',
@@ -27,10 +36,24 @@ const REPORTS = {
     ],
   },
   'exposure-index': {
-    title: 'Exposure index', about: 'Deviation index (IEC 62494-1) of digital radiography per room and protocol: above +3 the image is overexposed, below −2 it is noisy. The target is the one the detector reports; a protocol whose target is not the same in every exposure is flagged.',
+    title: 'Exposure index', about: 'The detector dose of digital radiography per room, protocol and size band (IEC 62494-1, AAPM TG-116 and TG-232). Against the configured target: the deviation index, above +3 overexposed, below −2 noisy. With or without a target: the room\'s usual EI (the local reference, a proposed site target), the spread around it, the tails and the drift. GE rooms use the DEI against the centre of each protocol\'s limits. A room without targets, or with one target for every protocol (a vendor default), is shown as such: its exposures are judged against its own usual only.',
     render: (r) => [
       kpiRow([['Exposures with a DI', r.exposures], ['Outside −2…+3', r.outside], ['Share', r.exposures ? `${num(100 * r.outside / r.exposures, 1)} %` : '—']]),
-      dataTable([{ key: 'device', label: 'Room' }, { key: 'protocol', label: 'Protocol' }, { key: 'n', label: 'n', right: true }, { key: 'median_di', label: 'Median DI', right: true }, { key: 'p5_di', label: 'P5', right: true }, { key: 'p95_di', label: 'P95', right: true }, { key: 'above_pct', label: '> +3', right: true, fmt: pct }, { key: 'below_pct', label: '< −2', right: true, fmt: pct }, { key: 'target_ei', label: 'Target EI', right: true }, { get: (x) => (x.targets_differ ? tag('varies', 'warn') : null), label: 'Target' }], r.rows),
+      block('Rooms', dataTable([{ key: 'device', label: 'Room' },
+        { get: (x) => SRC[x.source] || '—', label: 'Indicator' },
+        { get: (x) => (x.target_setup ? tag(SETUP[x.target_setup](x), x.target_setup === 'protocol' || x.target_setup === 'ge_limits' ? 'ok' : 'warn') : '—'), label: 'Targets' },
+        { key: 'exposures', label: 'Exposures', right: true }, { key: 'with_indicator', label: 'With EI', right: true },
+        { key: 'median_di', label: 'Median DI', right: true }, { key: 'outside_pct', label: 'Outside', right: true, fmt: pct },
+        { get: (x) => (x.drifting ? tag(`${x.drifting} drifting`, 'warn') : null), label: 'Drift' }], r.rooms || [])),
+      block('Protocols and size bands', dataTable([{ key: 'device', label: 'Room' }, { key: 'protocol', label: 'Protocol' }, { key: 'size', label: 'Size' }, { key: 'n', label: 'n', right: true },
+        { key: 'median_di', label: 'Median DI', right: true }, { key: 'p5_di', label: 'P5', right: true }, { key: 'p95_di', label: 'P95', right: true },
+        { get: (x) => tails(x, 'hi'), label: '> +3', right: true }, { get: (x) => tails(x, 'lo'), label: '< −2', right: true },
+        { key: 'target_ei', label: 'Target EI', right: true }, { get: (x) => (x.targets_differ ? tag('varies', 'warn') : null), label: '' },
+        { key: 'ei_median', label: 'Usual EI', right: true },
+        { key: 'target_vs_usual_db', label: 'Target vs usual, dB', right: true },
+        { key: 'spread_db', label: 'Spread, dB', right: true },
+        { key: 'within1_pct', label: 'Within ±1 dB', right: true, fmt: pct },
+        { get: (x) => (x.drift_db == null ? '' : x.drift ? tag(`${num(x.drift_db, 1)} dB`, 'warn') : num(x.drift_db, 1)), label: 'Drift', right: true }], r.rows)),
     ],
   },
   collimation: {

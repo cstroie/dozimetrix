@@ -191,6 +191,36 @@ def forget_studies(session: Session, study_ids: list[int]) -> dict:
     return out
 
 
+def repair_target0_di(session: Session, undo_path: str | None = None) -> dict:
+    """Exposures stored with a DI although their target EI is 0 (no target configured: the
+    Siemens Fluorospot Compact mobile rooms send DI 0.0 then). Counts per device; with
+    ``undo_path``, writes each (event id, study id, old DI) there as JSON lines first, then
+    empties those DIs. Imports since the fix store none (``reports.exposure.stored_di``)."""
+    import json
+    from collections import Counter
+
+    rows = session.execute(
+        select(Event.id, Event.study_id, Event.deviation_index, Study.device_id)
+        .join(Study, Study.id == Event.study_id)
+        .where(Event.target_exposure_index <= 0, Event.deviation_index.is_not(None))).all()
+    out = {"events": len(rows), "per_device": dict(Counter(r.device_id for r in rows))}
+    if undo_path is None or not rows:
+        return out
+    import os
+
+    fd = os.open(undo_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as fh:
+        for r in rows:
+            fh.write(json.dumps({"event_id": r.id, "study_id": r.study_id,
+                                 "deviation_index": r.deviation_index}) + "\n")
+    ids = [r.id for r in rows]
+    for i in range(0, len(ids), 1000):
+        session.execute(update(Event).where(Event.id.in_(ids[i:i + 1000]))
+                        .values(deviation_index=None))
+    out["undo"] = undo_path
+    return out
+
+
 def reanalyze_studies(session: Session, study_ids: list[int]) -> dict:
     """Run the whole analysis again on stored studies: exam codes, the columns derived from
     the events, then weights, indications, skin dose, alerts. Nothing is fetched."""

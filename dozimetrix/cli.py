@@ -1508,6 +1508,33 @@ def _cmd_ct_regroup(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_repair_di(args: argparse.Namespace) -> int:
+    import datetime as dt
+    import getpass
+    from pathlib import Path
+
+    from .db.models import AuditLog
+    from .db.session import make_engine, make_sessionmaker
+    from .maintenance import repair_target0_di
+
+    s = load_settings()
+    maker = make_sessionmaker(make_engine(args.url or s.database_url))
+    undo = None
+    if args.apply:
+        undo = args.undo_file or str(Path(s.data_dir) /
+                                     f"di-target0-undo-{dt.datetime.now():%Y%m%d-%H%M%S}.jsonl")
+    with maker() as session:
+        out = repair_target0_di(session, undo)
+        if args.apply and out["events"]:
+            session.add(AuditLog(username=f"cli:{getpass.getuser()}", action="repair.di_target0",
+                                 target=None, detail=out))
+        session.commit()
+    print(f"{out['events']} exposure(s) with a DI but target EI 0, per device {out['per_device']}")
+    print(f"emptied; undo file {out['undo']}" if out.get("undo") else
+          "dry run: --apply empties them (an undo file is written first)")
+    return 0
+
+
 class _Usage(Exception):
     """A command-line mistake: the message is printed and the command exits with 2."""
 
@@ -2092,6 +2119,12 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--url")
     q.set_defaults(func=_cmd_qr)
 
+    rd = sub.add_parser("repair-di", help="exposures stored with a deviation index although "
+                        "their target EI is 0 (no target configured): count, or empty them")
+    rd.add_argument("--apply", action="store_true", help="empty them (an undo file first)")
+    rd.add_argument("--undo-file", help="where the undo JSON lines go (default in data_dir)")
+    rd.add_argument("--url")
+    rd.set_defaults(func=_cmd_repair_di)
     rg = sub.add_parser("ct-regroup", help="CT studies estimated from image headers: read the "
                         "headers again and show how the reconstructions of one scan regroup "
                         "(a dry run unless --apply)")

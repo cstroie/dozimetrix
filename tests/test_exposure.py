@@ -34,7 +34,7 @@ def test_di_per_room_and_protocol(session):
     assert row["targets_differ"] and row["target_ei"] in (300, 250, 300.0)
     out = io.BytesIO()
     exposure.write_csv(rep, out)
-    assert out.getvalue().decode("utf-8-sig").startswith("room,protocol,exposures")
+    assert out.getvalue().decode("utf-8-sig").startswith("room,protocol,size_band,exposures")
 
 
 def test_stand_in_di_when_the_device_sends_none(session):
@@ -108,3 +108,78 @@ def test_mas_indices_query_once_per_protocol_and_band(session):
     finally:
         event.remove(engine, "before_cursor_execute", listen)
     assert len(statements) == 2  # the bands, then one history for the four exposures
+
+
+def _room(session, name, events, when=WHEN):
+    dev = Device(display_name=name, identity_key=f"ei-{name}", is_local=True)
+    session.add(dev)
+    session.flush()
+    for i, e in enumerate(events):
+        session.add(Study(study_uid=f"{name}.{i}", device_id=dev.id, modality="DX",
+                          study_datetime=e.pop("when", when), source_kind="test",
+                          events=[Event(**e)]))
+    session.flush()
+    return dev
+
+
+def test_every_kind_of_indicator_and_the_room_target_setup(session):
+    since = [Study.study_datetime >= WHEN - dt.timedelta(days=120)]
+    # no target (Siemens mobile: DI 0 with target 0): the EI against the room's usual
+    _room(session, "Mobile", [{"protocol": "Torace AP", "exposure_index": 400.0 if i < 22 else 1700.0,
+                               "target_exposure_index": 0.0, "deviation_index": 0.0}
+                              for i in range(24)])
+    # one target for every protocol (a vendor default)
+    _room(session, "Single", [{"protocol": p, "exposure_index": 500.0,
+                               "target_exposure_index": 250.0} for p in ("Torace AP", "Cap", "Bazin")])
+    # GE: the DEI kept at import, DI against the centre of its limits
+    _room(session, "GE", [{"protocol": "Mana", "extra_json": {"ge": {"dei": 0.72,
+                                                                   "dei_limits": [0.41, 1.24]}}},
+                          {"protocol": "Coloana", "extra_json": {"ge": {"dei": 0.2,
+                                                                      "dei_limits": [-1, -1]}}}])
+    rep = exposure.build(session, since)
+    rooms = {r["device"]: r for r in rep["rooms"]}
+    assert rooms["Mobile"]["source"] == "ei_only" and rooms["Mobile"]["target_setup"] == "none"
+    assert rooms["Mobile"]["median_di"] is None and rooms["Mobile"]["with_indicator"] == 24
+    assert rooms["Single"]["target_setup"] == "single" and rooms["Single"]["single_target"] == 250
+    assert rooms["Single"]["median_di"] == 3.01
+    assert rooms["GE"]["source"] == "ge_dei" and rooms["GE"]["target_setup"] == "ge_limits"
+    assert rooms["GE"]["with_di"] == 1  # the protocol without limits has no DI
+    mob = next(r for r in rep["rows"] if r["device"] == "Mobile")
+    assert mob["median_di"] is None and mob["outside_pct"] is None and mob["ei_median"] == 400.0
+    assert mob["tails_vs"] == "usual" and mob["tail_hi_pct"] == round(100 * 2 / 24, 1)
+    assert mob["within1_pct"] == round(100 * 22 / 24, 1) and mob["spread_db"] == 0.0
+
+
+def test_a_group_drifting_month_on_month_is_flagged(session):
+    evs = [{"protocol": "Torace AP", "exposure_index": 300.0, "target_exposure_index": 300.0,
+            "when": WHEN - dt.timedelta(days=60)} for _ in range(12)]
+    evs += [{"protocol": "Torace AP", "exposure_index": 450.0, "target_exposure_index": 300.0,
+             "when": WHEN} for _ in range(12)]
+    _room(session, "Drift", evs)
+    rep = exposure.build(session, [Study.study_datetime >= WHEN - dt.timedelta(days=120)])
+    row = next(r for r in rep["rows"] if r["device"] == "Drift")
+    assert row["drift"] and row["drift_db"] == 1.76 and row["tails_vs"] == "target"
+    assert row["target_vs_usual_db"] is not None
+
+
+def test_repair_empties_the_dis_of_exposures_without_a_target(session, tmp_path):
+    import json
+
+    from sqlalchemy import select
+
+    from dozimetrix.maintenance import repair_target0_di
+
+    dev = _room(session, "Fix", [{"protocol": "Torace AP", "exposure_index": 400.0,
+                                  "target_exposure_index": 0.0, "deviation_index": 0.0},
+                                 {"protocol": "Torace AP", "exposure_index": 500.0,
+                                  "target_exposure_index": 250.0, "deviation_index": 3.0}])
+    dry = repair_target0_di(session)
+    assert dry["per_device"].get(dev.id) == 1 and "undo" not in dry
+    undo = tmp_path / "undo.jsonl"
+    done = repair_target0_di(session, str(undo))
+    lines = [json.loads(x) for x in undo.read_text().splitlines()]
+    assert done["events"] == len(lines) and any(x["deviation_index"] == 0.0 for x in lines)
+    assert oct(undo.stat().st_mode & 0o777) == "0o600"
+    left = session.scalars(select(Event.deviation_index).join(Study)
+                           .where(Study.device_id == dev.id)).all()
+    assert sorted(x for x in left if x is not None) == [3.0] and None in left

@@ -24,6 +24,7 @@ from ..hybrid import label as modality_label
 from ..patient_age import format_age
 from ..qa import Factors, factor_at
 from ..query import QueryError, checked_conditions, conditions, parse, refuse_errors
+from ..reports.exposure import stored_di
 
 YEAR_DAYS = 365.25
 STALE_DAYS = 2
@@ -581,9 +582,10 @@ def _with_references(session: Session, s: Study, events: list, rows: list[dict])
 
 
 def _stand_in_di(session: Session, s: Study, events: list[Event], rows: list[dict]) -> None:
-    """Fills a missing DI from EI and its target, else the coarse mAs stand-in
-    (reports/exposure.py), for all of the study's exposures at once."""
-    from ..reports.exposure import deviation_index, mas_indices
+    """Fills a missing DI from EI and its target, else GE's DEI (against the centre of its
+    protocol limits), else the coarse mAs stand-in (reports/exposure.py), for all of the
+    study's exposures at once. An EI with no target configured is marked ``ei_no_target``."""
+    from ..reports.exposure import deviation_index, event_indicator, mas_indices
 
     rest = []
     for e, r in zip(events, rows, strict=True):
@@ -592,8 +594,14 @@ def _stand_in_di(session: Session, s: Study, events: list[Event], rows: list[dic
         di = deviation_index(None, e.exposure_index, e.target_exposure_index)
         if di is not None:
             r["deviation_index"], r["deviation_index_source"] = _r(di, 2), "calculated"
-        else:
-            rest.append((e, r))
+            continue
+        ind = event_indicator(None, e.exposure_index, e.target_exposure_index, e.extra_json)
+        if ind and ind["source"] == "ge_dei" and ind["di"] is not None:
+            r["deviation_index"], r["deviation_index_source"] = _r(ind["di"], 2), "ge_dei"
+            continue
+        if ind and ind["source"] == "ei_only":
+            r["ei_no_target"] = True
+        rest.append((e, r))
     mi = mas_indices(session, s, [e for e, _ in rest])
     for e, r in rest:
         if (m := mi.get(e.id)) is not None:
@@ -641,7 +649,8 @@ def _event(no: int, e: Event) -> dict:
         "scan_length_mm": _r(e.scan_length_mm, 1), "pitch": _r(e.pitch, 3),
         "contrast_agent": ((e.extra_json or {}).get("contrast") or {}).get("agent"),
         "localizer": e.is_localizer, "exposure_index": _r(e.exposure_index, 1),
-        "deviation_index": _r(e.deviation_index, 2), "agd_mgy": _r(e.agd, 3),
+        "deviation_index": _r(stored_di(e.deviation_index, e.target_exposure_index), 2),
+        "agd_mgy": _r(e.agd, 3),
         # mammography
         "esd_mgy": _r(e.esd, 3), "thickness_mm": _r(e.compression_thickness_mm, 0),
         "force_n": _r(e.compression_force_n, 0), "target": e.target_material,
