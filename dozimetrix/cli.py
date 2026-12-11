@@ -790,6 +790,44 @@ def _cmd_patient(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_iq_probe(args: argparse.Namespace) -> int:
+    """Fetch one DX/CR image of a device from the PACS into memory and describe it (phase 0 of
+    the image-quality work: compression, VOI LUT, spacing, vendor exposure tags)."""
+    from .db.session import make_engine, make_sessionmaker
+    from .imagequality import probe
+    from .net import nodes
+
+    if args.device is None and not args.study:
+        print("give --device ID or --study UID")
+        return 2
+    s = load_settings()
+    maker = make_sessionmaker(make_engine(args.url or s.database_url))
+    with maker() as session:
+        study_uid, sop = probe.pick_study(session, args.device, args.study)
+        node, _ = nodes.qr_node(session, s)
+    if study_uid is None:
+        print("no header-sourced study found for that device")
+        return 2
+    if node is None:
+        print("no PACS configured")
+        return 2
+    series, ds = probe.fetch_one(node, study_uid, sop)
+    if ds is None:
+        print("the PACS returned no DX/CR image for that study")
+        return 1
+    print(f"series: {series['modality']} {series['description']!r}, {series['instances']} image(s)")
+    for line in probe.describe(ds) + probe.pixels(ds):
+        print(line)
+    if args.save:
+        import os
+
+        fd = os.open(args.save, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            ds.save_as(f, enforce_file_format=True)
+        print(f"saved to {args.save}")
+    return 0
+
+
 def _cmd_study_refetch(args: argparse.Namespace) -> int:
     """Forget one study and retrieve it from the PACS again (started by the study page)."""
     import datetime as dt
@@ -1822,6 +1860,14 @@ def build_parser() -> argparse.ArgumentParser:
     sf.add_argument("--by", help="user name for the audit log")
     sf.add_argument("--url")
     sf.set_defaults(func=_cmd_study_refetch)
+
+    ip = sub.add_parser("iq-probe", help="fetch one DX/CR image of a device from the PACS "
+                                         "and describe it (image quality, phase 0)")
+    ip.add_argument("--device", type=int, help="device id (with its merged records)")
+    ip.add_argument("--study", help="a Study Instance UID instead of the device's newest study")
+    ip.add_argument("--save", help="also write the image to this file (mode 0600)")
+    ip.add_argument("--url")
+    ip.set_defaults(func=_cmd_iq_probe)
 
     sk = sub.add_parser("skin", help="estimate peak skin doses of fluoroscopy studies (batch)")
     sk.add_argument("--study", type=int, help="print the estimate for one study")
