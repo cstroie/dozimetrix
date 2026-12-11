@@ -197,8 +197,8 @@ def register(app, h) -> dict:
             year, quarter = trend.default_end(clock().date())
         if quarter not in (1, 2, 3, 4) or not 1 <= quarters <= 8:
             raise HTTPException(400, "quarter is 1..4, quarters is 1..8")
-        if format not in ("json", "csv"):
-            raise HTTPException(400, "format is json|csv")
+        if format not in ("json", "csv", "targets"):
+            raise HTTPException(400, "format is json|csv|targets")
         first = trend.quarters_back(year, quarter, quarters)[0]
         start, _ = quarter_range(*first)
         _, end = quarter_range(year, quarter)
@@ -240,6 +240,9 @@ def register(app, h) -> dict:
                **exposure.build(session, conds)}
         if format == "json":
             return rep
+        if format == "targets":
+            return _file(lambda fh: exposure.write_targets_csv(rep, fh), "csv",
+                         f"proposed-ei-targets-{year}-T{quarter}", now)
         return _file(lambda fh: exposure.write_csv(rep, fh), "csv",
                      f"exposure-index-{year}-T{quarter}", now)
 

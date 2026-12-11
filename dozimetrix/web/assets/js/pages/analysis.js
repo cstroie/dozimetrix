@@ -36,7 +36,7 @@ const REPORTS = {
     ],
   },
   'exposure-index': {
-    title: 'Exposure index', about: 'The detector dose of digital radiography per room, protocol and size band (IEC 62494-1, AAPM TG-116 and TG-232). Against the configured target: the deviation index, above +3 overexposed, below −2 noisy. With or without a target: the room\'s usual EI (the local reference, a proposed site target), the spread around it, the tails and the drift. GE rooms use the DEI against the centre of each protocol\'s limits. A room without targets, or with one target for every protocol (a vendor default), is shown as such: its exposures are judged against its own usual only.',
+    title: 'Exposure index', targets: true, about: 'The detector dose of digital radiography per room, protocol and size band (IEC 62494-1, AAPM TG-116 and TG-232). Against the configured target: the deviation index, above +3 overexposed, below −2 noisy. With or without a target: the room\'s usual EI (the local reference, a proposed site target), the spread around it, the tails and the drift. GE rooms use the DEI against the centre of each protocol\'s limits. A room without targets, or with one target for every protocol (a vendor default), is shown as such: its exposures are judged against its own usual only.',
     render: (r) => [
       kpiRow([['Exposures with a DI', r.exposures], ['Outside −2…+3', r.outside], ['Share', r.exposures ? `${num(100 * r.outside / r.exposures, 1)} %` : '—']]),
       block('Rooms', dataTable([{ key: 'device', label: 'Room' },
@@ -147,7 +147,8 @@ async function run() {
   try { r = await analysisReport(state.name, params()); } catch (e) { clear(out).append(h('p', { class: 'error' }, e.message)); return; }
   clear(out).append(
     h('p', { class: 'muted small' }, def.form ? `Before ${r.before.join(' – ')} · after ${r.after.join(' – ')}` : `${r.start} – ${r.end}`,
-      ' · ', h('a', { href: analysisUrl(state.name, params()) || '#', download: '' }, 'Download CSV')),
+      ' · ', h('a', { href: analysisUrl(state.name, params()) || '#', download: '' }, 'Download CSV'),
+      def.targets ? [' · ', h('a', { href: (analysisUrl(state.name, params()) || '#').replace('format=csv', 'format=targets'), download: '', title: 'Per room, exam and size band: the usual EI as a starting site target (AAPM TG-232), beside the configured one' }, 'Proposed targets (CSV)')] : null),
     ...def.render(r).filter(Boolean));
 }
 

@@ -208,7 +208,8 @@ def build(session: Session, conds: list) -> dict:
                "source": "/".join(sorted(c["src"])), "median_di": None, "p5_di": None,
                "p95_di": None, "above_pct": None, "below_pct": None, "outside_pct": None,
                "target_ei": None, "targets_differ": len(set(c["targets"])) > 1,
-               "ei_median": None, "spread_db": None, "within1_pct": None, "tail_hi_pct": None,
+               "ei_median": None, "ei_p25": None, "ei_p75": None, "spread_db": None,
+               "within1_pct": None, "tail_hi_pct": None,
                "tail_lo_pct": None, "tails_vs": None, "drift_db": None, "drift": False,
                "target_vs_usual_db": None}
         if v:
@@ -224,7 +225,8 @@ def build(session: Session, conds: list) -> dict:
         if len(eis) >= GROUP_MIN_N:
             med = quantile(eis, 0.5)
             rel = [_db(x, med) for x in eis]
-            row.update(ei_median=round(med, 1),
+            row.update(ei_median=round(med, 1), ei_p25=round(quantile(eis, 0.25), 1),
+                       ei_p75=round(quantile(eis, 0.75), 1),
                        spread_db=round(_db(quantile(eis, 0.75), quantile(eis, 0.25)), 2),
                        within1_pct=round(100.0 * sum(abs(x) <= 1 for x in rel) / len(rel), 1))
             if not v:  # no target: the tails are against the room's usual, not TG-116
@@ -274,6 +276,46 @@ def build(session: Session, conds: list) -> dict:
     return {"exposures": n, "outside": n_out, "high": DI_HIGH, "low": DI_LOW,
             "group_min_n": GROUP_MIN_N, "vs_usual_db": VS_USUAL_DB, "drift_db": DRIFT_DB,
             "rooms": room_rows, "rows": out}
+
+
+def _sig2(x: float) -> float:
+    """Two significant figures: a target to type on a console, not a statistic."""
+    return float(f"{x:.2g}")
+
+
+def write_targets_csv(rep: dict, target: IO[bytes]) -> None:
+    """Proposed site targets (AAPM TG-232): per room, exam (protocol family) and size band with
+    enough exposures, the usual EI as the starting target, beside the configured one. A
+    starting point for the physicist and the vendor's applications specialist: lower it where
+    the images are better than needed (image-quality scores, readers' grades)."""
+    import io
+
+    setup = {r["device"]: r["target_setup"] for r in rep.get("rooms", [])}
+    text = io.TextIOWrapper(target, encoding="utf-8-sig", newline="", write_through=True)
+    w = csv.writer(text)
+    w.writerow(["room", "protocol", "size_band", "indicator", "exposures", "usual_ei",
+                "ei_p25", "ei_p75", "spread_db", "within_1db_pct", "current_target",
+                "current_vs_usual_db", "proposed_target", "note"])
+    for r in sorted(rep["rows"], key=lambda x: (x["device"], x["protocol"], x["size"])):
+        if r["ei_median"] is None:
+            continue
+        ge = "ge_dei" in r["source"]
+        if ge:
+            note = "GE DEI: centre the protocol's DEI limits on it"
+        elif setup.get(r["device"]) == "single":
+            note = "current target is one value for every protocol (factory default?)"
+        elif r["target_ei"] is None:
+            note = "no target configured"
+        elif abs(r["target_vs_usual_db"] or 0) > 1:
+            note = "current target far from practice: check the images before moving either"
+        else:
+            note = ""
+        if r["spread_db"] is not None and r["spread_db"] > 3:
+            note = (note + "; " if note else "") + "wide spread: make the technique consistent first"
+        w.writerow([r["device"], r["protocol"], r["size"], r["source"], r["n"], r["ei_median"],
+                    r["ei_p25"], r["ei_p75"], r["spread_db"], r["within1_pct"], r["target_ei"],
+                    r["target_vs_usual_db"], _sig2(r["ei_median"]), note])
+    text.detach()
 
 
 def write_csv(rep: dict, target: IO[bytes]) -> None:

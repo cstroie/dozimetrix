@@ -183,3 +183,17 @@ def test_repair_empties_the_dis_of_exposures_without_a_target(session, tmp_path)
     left = session.scalars(select(Event.deviation_index).join(Study)
                            .where(Study.device_id == dev.id)).all()
     assert sorted(x for x in left if x is not None) == [3.0] and None in left
+
+
+def test_proposed_targets_sheet(session):
+    _room(session, "Sheet", [{"protocol": "Torace AP", "exposure_index": 410.0 + i,
+                              "target_exposure_index": 250.0} for i in range(22)]
+          + [{"protocol": "Cap", "exposure_index": 200.0, "target_exposure_index": 250.0}])
+    rep = exposure.build(session, [Study.study_datetime >= WHEN - dt.timedelta(days=1)])
+    out = io.BytesIO()
+    exposure.write_targets_csv(rep, out)
+    lines = out.getvalue().decode("utf-8-sig").splitlines()
+    assert lines[0].startswith("room,protocol,size_band,indicator,exposures,usual_ei")
+    row = next(x for x in lines if x.startswith("Sheet,torace ap"))
+    assert ",420.0," in row and "factory default" in row  # proposed: 2 significant figures
+    assert not any(x.startswith("Sheet,cap") for x in lines)  # too few for a target
