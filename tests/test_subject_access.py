@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from dozimetrix import cli, subject_access
 from dozimetrix.db.migrate import upgrade
-from dozimetrix.db.models import AuditLog, Event, Patient, Study
+from dozimetrix.db.models import AuditLog, Event, ImageQuality, Patient, Study
 from dozimetrix.db.session import make_engine, make_sessionmaker
 
 
@@ -27,6 +27,9 @@ def _db(tmp_path):
                        total_dlp=100.0 + i)
             st.events.append(Event(event_uid=f"ev{i}", dlp=100.0 + i))
             s.add(st)
+            s.flush()
+            s.add(ImageQuality(study_id=st.id, sop_instance_uid=f"5.5.{i}.1", status="done",
+                               algo_version=1, level=4, subscores={"noise": 90}))
         s.commit()
     return url, maker
 
@@ -40,6 +43,8 @@ def test_export_holds_the_patient_and_only_their_studies(tmp_path):
     assert out["patient"]["name"] == "DOE^0" and "legacy_sha256" not in out["patient"]
     assert [st["study_uid"] for st in out["studies"]] == ["5.5.0"]
     assert out["studies"][0]["events"][0]["dlp"] == 100.0
+    assert [q["sop_instance_uid"] for q in out["studies"][0]["image_quality"]] == ["5.5.0.1"]
+    assert out["studies"][0]["image_grades"] == []
     json.dumps(out)  # plain JSON throughout
 
 

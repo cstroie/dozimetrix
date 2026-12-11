@@ -13,7 +13,17 @@ import datetime as dt
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from .db.models import Alert, Event, Followup, HisLookup, Patient, Study, StudyIndication
+from .db.models import (
+    Alert,
+    Event,
+    Followup,
+    HisLookup,
+    ImageGrade,
+    ImageQuality,
+    Patient,
+    Study,
+    StudyIndication,
+)
 
 FORMAT = "dozimetrix-subject-access/1"
 
@@ -38,7 +48,8 @@ def _row(obj, skip: tuple[str, ...] = ()) -> dict:
 
 
 def export(session: Session, patient: Patient) -> dict:
-    """The patient's row, and per study its row, events, alerts, follow-ups and indications."""
+    """The patient's row, and per study its row, events, alerts, follow-ups, indications and
+    image-quality results and grades."""
     studies = []
     for st in session.scalars(select(Study).where(Study.patient_id == patient.id)
                               .order_by(Study.study_datetime, Study.id)):
@@ -55,8 +66,14 @@ def export(session: Session, patient: Patient) -> dict:
                 select(StudyIndication).where(StudyIndication.study_id == sid))],
             "his_lookup": [_row(h) for h in session.scalars(
                 select(HisLookup).where(HisLookup.study_id == sid))],
+            "image_quality": [_row(q) for q in session.scalars(
+                select(ImageQuality).where(ImageQuality.study_id == sid)
+                .order_by(ImageQuality.id))],
+            "image_grades": [_row(g) for g in session.scalars(
+                select(ImageGrade).where(ImageGrade.study_id == sid).order_by(ImageGrade.id))],
         })
     return {"format": FORMAT, "made": dt.datetime.now().isoformat(timespec="seconds"),
             "patient": _row(patient, skip=("legacy_sha256",)), "studies": studies,
             "not_included": ["DICOM objects kept in the spool (failed/, archive/) and backups",
+                             "images in the image-quality cache (deleted after 24 h)",
                              "the audit log entries naming the patient's studies"]}
