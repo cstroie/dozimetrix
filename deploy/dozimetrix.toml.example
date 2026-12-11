@@ -69,3 +69,6 @@ base_url = "https://dose.example.org"
 # ntfy (https://ntfy.sh or a self-hosted server)
 # ntfy_url = "https://ntfy.example.org/dozimetrix-alerts"
 # ntfy_token_file = "/etc/dozimetrix/ntfy-token"         # optional, mode 0600
+
+# [image_quality]
+# hold_days = 14   # images a reader opened for grading stay in the image cache this long

@@ -27,7 +27,7 @@ log = logging.getLogger("dozimetrix.setup")
 DONE_KEY = settings_keys.SETUP_DONE
 SITE_KEY = settings_keys.SITE
 MAX_TOKEN_FAILS = 10  # wrong guesses (from any address) before the PIN is replaced
-ALL_ROLES = "viewer,exporter,pid,importer,admin"
+ALL_ROLES = "viewer,exporter,pid,importer,reader,admin"
 
 
 class SetupError(ValueError):

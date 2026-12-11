@@ -141,14 +141,39 @@ On the Discovery: about 0.3-0.6 s and 150 MB per image.
 - An Image quality panel per image: level, sub-score bars, suggestions, measurements, and the
   preview while cached.
   - Preview colours: green field, cyan anatomy, yellow noise tiles, magenta edges, red clipped.
-  - The preview is shown only to the pid/admin roles: an image may carry burned-in identifiers.
+  - The preview is shown only to the pid, reader and admin roles: an image may carry burned-in
+    identifiers.
+  - Readers' grades per image (blind and study-page apart), the reader's own, and a Grade button.
 - The page updates itself when the scoring ends (the live study stamp includes it).
 
-## Anchoring to readers
+## Grading by readers (`grading.html`, `imagequality/grading.py`)
 
-Until then, levels are relative: "worse than this device's usual images of this exam". The
-table `image_grade` (grade 1-5, criteria, by SOP UID so it survives a re-fetch) is ready for a
-grading page.
+Until grades anchor them, levels are relative: "worse than this device's usual images of this
+exam". The `reader` role grades images on the page **Image grading** (account menu):
+
+- **Scale**, one overall judgement of diagnostic quality for the exam's question: 5 excellent,
+  4 good, 3 acceptable (diagnostic, with a defect), 2 limited (some questions only), 1 not
+  diagnostic (repeat). **0 not gradeable** (a test or phantom shot, the wrong image) takes the
+  image out of every baseline from the next relevel on, and out of the means; grading it again
+  undoes that.
+- **Defects** ticked with the grade: noise, under-/over-exposed, motion, positioning, cut-off,
+  collimation, artefact, processing.
+- **Blind queue** (`source: queue`): the image with its room, exam, protocol, projection and size
+  band, nothing of the automatic result; drawn level by level (a level at random among those
+  present, then an image of it), so rare poor images come up about as often as the common good
+  ones and the order gives nothing away. Only these grades will calibrate the levels.
+- **Study page** (`source: study`): the Grade button opens the same viewer for one image, with
+  everything in view; kept apart.
+- One grade per reader, image and source (grading again replaces it); the time to grade is kept.
+- **Viewer**: full resolution, the image as the console sent it (modality LUT, its first window,
+  16-bit), with zoom, pan and window/level. Keys 1-5 / 0, Enter saves, S skips, F fit, A 1:1,
+  W window reset.
+- **Privacy**: the full image goes to the reader, pid and admin roles; each opening is audited
+  (`iq.image`), each grade too (`iq.grade`). An image opened by a reader is held in the cache 14
+  days (`<sop>.hold`; `[image_quality] hold_days`) instead of a day, so it can be graded later or
+  by a second reader.
+
+### Anchoring the levels (to build once there are grades)
 
 - A radiologist grades a sample blind, on a 5-point visual grading scale with the EUR 16261
   paediatric criteria.
@@ -156,6 +181,10 @@ grading page.
   Månsson, BJR 2007;80:169).
 - Only then does "Poor" mean "not diagnostic", and the dose-quality curve answers "how much
   dose reduction is too much".
+- Planned: a calibration view (about 50 blind grades per exam group): agreement of the automatic
+  level with the grades, readers' agreement, proposed level cut-offs and sub-score weights. The
+  proposal is applied only when an admin accepts it (it re-levels every image); the baselines
+  themselves keep updating automatically.
 
 ## First backfill: Discovery, 2026-12-10
 

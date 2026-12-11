@@ -88,7 +88,7 @@ function checksView() {
 function adminView() {
   if (!st.needs_admin) return el('section', {}, el('hgroup', {}, el('h2', {}, 'Administrator'), el('p', { class: 'note' }, 'An account exists already.')),
     el('div', { class: 'actions' }, el('button', { class: 'btn primary', type: 'button', onclick: () => go('site') }, 'Continue')));
-  return el('section', {}, el('hgroup', {}, el('h2', {}, 'Administrator account'), el('p', { class: 'note' }, 'It gets every role (viewer, exporter, patient identifiers, importer, admin). Create the other users later under Admin → Users.')),
+  return el('section', {}, el('hgroup', {}, el('h2', {}, 'Administrator account'), el('p', { class: 'note' }, 'It gets every role (viewer, exporter, patient identifiers, importer, reader, admin). Create the other users later under Admin → Users.')),
     form([
       el('label', {}, 'Username', el('input', { name: 'username', autocomplete: 'username', required: true, autofocus: true })),
       el('label', {}, 'Full name', el('input', { name: 'name', autocomplete: 'name' })),

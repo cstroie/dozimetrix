@@ -2,10 +2,12 @@
 
     imagecache/<study uid>/<sop uid>.dcm   the image (patient data: folders 0700, files 0600)
     imagecache/<study uid>/<sop uid>.png   its preview with the measured regions marked
+    imagecache/<study uid>/<sop uid>.hold  served to a reader for grading: the image and its
+                                           preview are kept ``hold_s`` from then (14 days)
 
 Files are put there by the import (an image already received for a device with image quality
 on, instead of deleting it) or by the scorer (fetched from the PACS). ``prune`` removes what is
-older than the time to live, by modification time; a read does not extend it.
+older than the time to live, by modification time; a read does not extend it, a hold does.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ import time
 from pathlib import Path
 
 TTL_S = 24 * 3600
+HOLD_S = 14 * 86400
 
 
 def safe_name(uid: str) -> str:
@@ -42,6 +45,15 @@ class ImageCache:
 
     def path(self, study_uid: str, sop_uid: str, suffix: str = ".dcm") -> Path:
         return self._dir(study_uid) / (safe_name(sop_uid) + suffix)
+
+    def hold(self, study_uid: str, sop_uid: str) -> None:
+        """Keep this image (and its preview) ``hold_s`` from now: it was served to a reader,
+        who may grade it days later, or a second reader may grade it too."""
+        p = self.path(study_uid, sop_uid, ".hold")
+        if p.parent.is_dir():
+            fd = os.open(p, os.O_WRONLY | os.O_CREAT, 0o600)
+            os.close(fd)
+            os.utime(p)
 
     def has(self, study_uid: str, sop_uid: str) -> bool:
         return self.path(study_uid, sop_uid).is_file()
@@ -84,17 +96,27 @@ class ImageCache:
         part.replace(dst)
         return dst
 
-    def prune(self, ttl_s: float = TTL_S, now: float | None = None) -> int:
-        """Remove the files older than ``ttl_s`` and the folders left empty; the number removed."""
+    def prune(self, ttl_s: float = TTL_S, now: float | None = None,
+              hold_s: float = HOLD_S) -> int:
+        """Remove the files older than ``ttl_s`` (a held image: its hold older than ``hold_s``)
+        and the folders left empty; the number removed."""
         if not self.root.is_dir():
             return 0
-        cutoff = (now or time.time()) - ttl_s
+        now = now or time.time()
+        cutoff, hold_cutoff = now - ttl_s, now - hold_s
         removed = 0
         for p in sorted(self.root.rglob("*"), reverse=True):  # files before their folders
             try:
-                if p.is_file() and p.stat().st_mtime < cutoff:
-                    p.unlink()
-                    removed += 1
+                if p.is_file():
+                    if p.suffix == ".hold":
+                        old = p.stat().st_mtime < hold_cutoff
+                    else:
+                        h = p.with_suffix(".hold")
+                        held = h.is_file() and h.stat().st_mtime >= hold_cutoff
+                        old = not held and p.stat().st_mtime < cutoff
+                    if old:
+                        p.unlink()
+                        removed += 1
                 elif p.is_dir() and not any(p.iterdir()):
                     p.rmdir()
             except OSError:

@@ -629,6 +629,36 @@ export const refetchStudy = (id) => send('POST', `/api/studies/${id}/refetch`);
 export const evaluateImageQuality = (id) => send('POST', `/api/studies/${id}/image-quality`);
 export const requeryHis = (id) => send('POST', `/api/studies/${id}/his`);
 
+/** GET /api/grading/next?skip= → { item: { id, room, exam, protocol, anatomy, projection,
+ *  laterality, size } | null, left, done: { queue, study }, grades, defects } (reader role;
+ *  blind: nothing of the automatic result). Never cached: each call draws a new image. */
+export async function gradingNext(skip = [], device = null) {
+  const u = new URL('/api/grading/next', MODE);
+  if (skip.length) u.searchParams.set('skip', skip.join(','));
+  if (device != null) u.searchParams.set('device', device);
+  const r = await fetch(u.href, { headers: { Accept: 'application/json' } });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || data.detail || `${r.status} ${r.statusText}`);
+  return data;
+}
+/** GET /api/grading/images/{id}/pixels → { rows, cols, spacing, data: Uint16Array } of the image
+ *  as displayed (reader or pid role; each opening audited); null when no longer cached. */
+export async function gradingPixels(id) {
+  const r = await fetch(new URL(`/api/grading/images/${id}/pixels`, MODE).href);
+  if (r.status === 404) return null;
+  if (!r.ok) {
+    const data = await r.json().catch(() => ({}));
+    throw new Error(data.error || data.detail || `${r.status} ${r.statusText}`);
+  }
+  const rows = Number(r.headers.get('X-Rows')), cols = Number(r.headers.get('X-Columns'));
+  const sp = r.headers.get('X-Spacing');
+  return { rows, cols, spacing: sp ? Number(sp) : null, data: new Uint16Array(await r.arrayBuffer()) };
+}
+/** GET /api/grading/scale → { grades, defects }: the scale's words and the defects to tick */
+export const gradingScale = () => remote('/api/grading/scale');
+/** PUT /api/grading/images/{id}/grade {grade 0-5, defects, source: queue|study, seconds} */
+export const saveGrade = (id, body) => send('PUT', `/api/grading/images/${id}/grade`, body);
+
 /** GET /api/studies/{id}/dose-statement → { patient, exam, when, device, doses: [{ key, label,
  *  value, unit, note }] } (pid role; audit-logged): the written dose information of art. 4 */
 export function doseStatement(id) {

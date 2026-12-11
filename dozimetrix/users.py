@@ -2,7 +2,7 @@
 
 Rules:
 * passwords: at least 10 characters, stored as scrypt hashes, never logged;
-* roles: viewer, exporter, pid (identified data), importer, admin;
+* roles: viewer, exporter, pid (identified data), importer, reader (image grading), admin;
 * an administrator cannot disable themselves or remove their own admin role, so the
   system always keeps at least the one administrator making the change;
 * a username can be renamed (same rules as at creation); the login cookie holds the user id,
@@ -22,11 +22,13 @@ from sqlalchemy.orm import Session
 from .db.models import AuditLog, User
 from .security import hash_password
 
-ROLES = ("viewer", "exporter", "pid", "importer", "admin")
+ROLES = ("viewer", "exporter", "pid", "importer", "reader", "admin")
 ROLE_HELP = {"viewer": "see studies, statistics and reports (pseudonyms)",
              "exporter": "download exports and reports; open the Reports and Quality pages",
              "pid": "see patient identifiers (each reveal is logged)",
              "importer": "import files and run query/retrieve",
+             "reader": "grade image quality 1-5 on the full-resolution images (each image "
+                       "opened is logged)",
              "admin": "devices, DICOM nodes, mappings, rules, users"}
 
 

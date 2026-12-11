@@ -463,3 +463,30 @@ dx-data-grid > .panel-head > .count-line { margin-right: auto; }
   .iq-panel .iq-image { grid-template-columns: 1fr; }
   .iq-panel .iq-preview img { max-width: 100%; }
 }
+
+/* Image grading (pages/grading.js) and its viewer (components/iq-viewer.js) */
+.iqg { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: var(--sp-3); align-items: start; }
+.iqg-main { display: grid; gap: var(--sp-2); }
+.iqg-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.iqg-stage { height: calc(100vh - 140px); min-height: 360px; }
+.iqv { position: relative; width: 100%; height: 100%; background: #000; border: 1px solid var(--line); overflow: hidden; }
+.iqv-canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.iqv-canvas.windowing { cursor: ns-resize; }
+.iqv-canvas:active { cursor: grabbing; }
+.iqv-readout { position: absolute; right: 6px; bottom: 4px; padding: 0 4px; color: #ddd; background: rgba(0, 0, 0, 0.6); border-radius: 2px; pointer-events: none; }
+.iqv-readout:empty { display: none; }
+.iqg-side { position: sticky; top: var(--sp-2); }
+.iqg-side > :not(header) { margin: 0 12px 10px; }
+.iqg-info { margin-top: 10px; }
+.iqg-grades { display: grid; gap: 4px; }
+.iqg-grades .btn { justify-content: flex-start; }
+.iqg-grades .btn[aria-checked="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.iqg-grades .btn.g0[aria-checked="true"] { background: var(--muted); border-color: var(--muted); }
+.iqg-defects { display: grid; gap: 2px; }
+.iqg-acts { margin-top: var(--sp-2); }
+.iq-grade { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+@media (max-width: 1023.98px) {
+  .iqg { grid-template-columns: minmax(0, 1fr); }
+  .iqg-stage { height: 70vh; }
+  .iqg-side { position: static; }
+}

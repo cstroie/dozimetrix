@@ -73,6 +73,16 @@ def baseline_keys(device_id: int, event, band, size_class: str | None) -> tuple[
     return f"{coarse}|{_clean(size)}", coarse
 
 
+def _gradeable():
+    """Not an image a reader marked "not gradeable" (grade 0: a test shot, the wrong image):
+    it stays out of every baseline (from the next relevel on)."""
+    from ..db.models import ImageGrade
+    from ..db.models import ImageQuality as IQ
+
+    return ~IQ.sop_instance_uid.in_(select(ImageGrade.sop_instance_uid)
+                                    .where(ImageGrade.grade == 0))
+
+
 def history(session: Session, key: str, exclude_id: int | None = None) -> list:
     from ..db.models import Event
     from ..db.models import ImageQuality as IQ
@@ -80,7 +90,7 @@ def history(session: Session, key: str, exclude_id: int | None = None) -> list:
     q = (select(IQ.id, IQ.noise, IQ.edge_mm, IQ.cnr, IQ.halo, IQ.unused_frac, Event.mas,
                 Event.kvp, Event.exposure_index.label("ei"))
          .outerjoin(Event, Event.id == IQ.event_id)
-         .where(IQ.baseline_key == key, IQ.status == "done")
+         .where(IQ.baseline_key == key, IQ.status == "done", _gradeable())
          .order_by(IQ.id.desc()).limit(HISTORY))
     return [r for r in session.execute(q).all() if r.id != exclude_id]
 
@@ -105,7 +115,7 @@ def _coarse_history(session: Session, coarse: str, exclude_id: int | None) -> li
          .outerjoin(Event, Event.id == IQ.event_id)
          .where(or_(IQ.baseline_key == coarse,
                     IQ.baseline_key.like(coarse.replace("_", r"\_") + "|%", escape="\\")),
-                IQ.status == "done")
+                IQ.status == "done", _gradeable())
          .order_by(IQ.id.desc()).limit(HISTORY))
     return [r for r in session.execute(q).all() if r.id != exclude_id]
 

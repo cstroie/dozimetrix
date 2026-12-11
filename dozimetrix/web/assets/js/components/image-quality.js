@@ -113,5 +113,26 @@ function imageCard(s, r, no, iq) {
     h('img', { src: `/api/studies/${s.id}/image-quality/${r.id}/preview.png`, alt: `Preview of exposure ${no || ''} with the measured regions marked`, loading: 'lazy' }),
     h('span', { class: 'iq-legend' }, LEGEND.map(([c, t, tip]) => h('span', { title: tip }, h('i', { class: c }), t))))
     : (iq.preview_hidden ? null : h('div', { class: 'iq-preview none muted small' }, 'Image no longer cached'));
-  return h('div', { class: 'iq-image', id: `iq-${r.id}` }, img, h('div', { class: 'iq-text' }, head, subs, sug, details));
+  return h('div', { class: 'iq-image', id: `iq-${r.id}` }, img, h('div', { class: 'iq-text' }, head, subs, sug, gradeLine(s, r, iq), details));
+}
+
+const GRADE_WORD = { 5: 'Excellent', 4: 'Good', 3: 'Acceptable', 2: 'Limited', 1: 'Not diagnostic', 0: 'Not gradeable' };
+
+/** Readers' grades of the image (blind and on the study page apart) and, for a reader, theirs
+ *  with a link to grade it in the full-resolution viewer. */
+function gradeLine(s, r, iq) {
+  const g = r.grades;
+  const parts = [];
+  if (g?.queue?.n) parts.push(`blind ${num(g.queue.mean, 1)} (n ${g.queue.n})`);
+  if (g?.study?.n) parts.push(`on the study page ${num(g.study.mean, 1)} (n ${g.study.n})`);
+  if (g?.not_gradeable) parts.push(`not gradeable ×${g.not_gradeable}`);
+  const mine = g?.mine?.study || g?.mine?.queue;
+  const canGrade = iq.can_grade && !isSample && r.status === 'done';
+  if (!parts.length && !canGrade) return null;
+  return h('div', { class: 'iq-grade small' },
+    h('span', { class: 'muted' }, 'Readers:'), h('span', {}, parts.length ? parts.join(' · ') : 'not graded yet'),
+    mine ? h('span', { class: `tag ${mine.grade >= 4 ? 'ok' : mine.grade === 3 ? 'info' : mine.grade === 0 ? '' : mine.grade === 2 ? 'warn' : 'alert'}`,
+      title: `Your grade${g.mine.study ? '' : ' (blind)'}${mine.defects?.length ? `; defects: ${mine.defects.join(', ')}` : ''}` }, `You: ${mine.grade} ${GRADE_WORD[mine.grade]}`) : null,
+    canGrade && r.image ? h('a', { class: 'btn xs no-print', href: `grading.html?image=${r.id}&study=${s.id}`, title: 'Open the image at full resolution and grade it 1-5 (the opening is recorded in the audit log)' }, mine ? 'Change your grade' : 'Grade')
+      : (canGrade ? h('span', { class: 'muted' }, '(image no longer cached: Evaluate again to grade it)') : null));
 }

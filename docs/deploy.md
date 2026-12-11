@@ -200,6 +200,10 @@ The heavy aggregate endpoints (chart rows `/api/stats/{group}/rows`, `/api/stats
   PACS (load). See `docs/image-quality.md`.
 - Disk: `data_dir/imagecache`, each image kept 24 h (Discovery: 4-6 MB per image, about
   300 a day, so 1.5-2 GB rolling). The live receiver prunes it hourly and starts the scorer.
+  An image a reader opened for grading is held 14 days (`[image_quality] hold_days = 14`): plan
+  the disk for the images graded in two weeks on top of the day's.
+- Grading: give the radiologists the `reader` role (Admin → Users); they grade on Image grading
+  (account menu). The reader role sees the full images (each opening audited).
 - Scorer: `dozimetrix iq --pending` (started by the receiver; a lock keeps one at a time);
   `dozimetrix iq --device ID --day YYYY-MM-DD` backfills a day; `dozimetrix iq --relevel`
   re-scores from the stored measurements. Its output goes to `data_dir/jobs.log`.

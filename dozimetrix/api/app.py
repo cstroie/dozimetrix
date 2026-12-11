@@ -69,7 +69,8 @@ PAGES = {"": "index.html", "index.html": "index.html", "studies.html": "studies.
          "incidents.html": "incidents.html", "qa.html": "qa.html",
          "digests.html": "digests.html", "kfactors.html": "kfactors.html",
          "regulations.html": "regulations.html", "mapping-audit.html": "mapping-audit.html",
-         "indication-codes.html": "indication-codes.html", "indication-audit.html": "indication-audit.html"}
+         "indication-codes.html": "indication-codes.html", "indication-audit.html": "indication-audit.html",
+         "grading.html": "grading.html"}
 OLD_PAGES = {"dicom.html": "integration.html"}
 
 
@@ -906,7 +907,14 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         from ..imagequality.view import study_block
 
         out["image_quality"] = iq = study_block(session, study_id, settings.data_dir)
-        if iq and not user.role_set() & {"pid", "admin"}:
+        if iq:
+            from ..imagequality import grading
+
+            sums = grading.summary(session, [im["sop"] for im in iq["images"]], user.id)
+            iq["can_grade"] = bool(user.role_set() & {"reader", "admin"})
+            for im in iq["images"]:
+                im["grades"] = sums.get(im.pop("sop"))
+        if iq and not user.role_set() & {"pid", "admin", "reader"}:
             # the image itself may carry burned-in identifiers: pid/admin only
             iq["preview_hidden"] = True
             for im in iq["images"]:
@@ -922,6 +930,11 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
     _got = _r_measures.register(app, shared(locals()))
     shared(_got)
 
+
+    from .routes import grading as _r_grading
+
+    _got = _r_grading.register(app, shared(locals()))
+    shared(_got)
 
     from .routes import classification as _r_classification
 
@@ -1069,7 +1082,9 @@ _DUMMY_HASH = hash_password(secrets.token_urlsafe(16))  # verified against for u
 
 
 # audited, but they change no data: the cached answers stay valid
-_READ_ONLY_ACTIONS = {"login", "login_failed", "identify", "export", "report"}
+# (a reader's grade changes no cached answer either)
+_READ_ONLY_ACTIONS = {"login", "login_failed", "identify", "export", "report", "iq.image",
+                      "iq.grade"}
 
 
 def _audit(session: Session, request: Request, user: User | None, action: str,

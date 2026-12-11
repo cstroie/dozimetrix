@@ -1143,7 +1143,7 @@ def _secret() -> bytes:
     return load_or_create_secret(load_settings().secret_file)
 
 
-ROLES = ("viewer", "exporter", "pid", "importer", "admin")
+ROLES = ("viewer", "exporter", "pid", "importer", "reader", "admin")
 
 
 def _cmd_user(args: argparse.Namespace) -> int:
@@ -1427,7 +1427,8 @@ def _cmd_receive(args: argparse.Namespace) -> int:
     worker = SpoolWorker(spool, maker, _secret(), keep=s.keep_received,
                          notify=s.notify, device_alerts=True, digests=True,
                          retention_days=s.spool_retention_days,
-                         image_cache=_image_cache(s), iq_kick=True)
+                         image_cache=_image_cache(s), iq_kick=True,
+                         iq_hold_days=s.iq_hold_days)
     from .net import nodes
 
     while True:  # a database that is down at start (reboot, maintenance) is waited for

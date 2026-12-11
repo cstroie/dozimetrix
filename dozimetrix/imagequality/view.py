@@ -40,7 +40,8 @@ def study_block(session: Session, study_id: int, data_dir: Path | str) -> dict |
         subs = dict(r.subscores or {})
         overall = subs.pop("_overall", None)
         images.append({
-            "id": r.id, "event_uid": uids.get(r.event_id), "status": r.status,
+            "id": r.id, "sop": r.sop_instance_uid, "event_uid": uids.get(r.event_id),
+            "status": r.status,
             "reason": r.reason, "level": r.level, "label": LEVELS.get(r.level),
             "overall": overall, "subscores": subs, "suggestions": r.suggestions or [],
             "di": r.di, "di_source": r.di_source,
@@ -56,6 +57,7 @@ def study_block(session: Session, study_id: int, data_dir: Path | str) -> dict |
             "computed_at": r.computed_at.isoformat(timespec="seconds") if r.computed_at
             else None,
             "preview": cache.path(st.study_uid, r.sop_instance_uid, ".png").is_file(),
+            "image": cache.has(st.study_uid, r.sop_instance_uid),
         })
     return {
         "device_enabled": bool(dev and dev.image_quality),

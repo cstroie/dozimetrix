@@ -139,6 +139,8 @@ function userMenu() {
         icon('key', 16, 1.8), t('shell.password')),
       u.roles.includes('admin') ? h('a', { class: 'menu-item', role: 'menuitem', href: 'devices.html',
         'aria-current': document.querySelector('dx-shell')?.getAttribute('page') === 'admin' ? 'page' : false }, icon('admin', 16, 1.8), t('nav.admin')) : null,
+      u.roles.includes('reader') || u.roles.includes('admin') ? h('a', { class: 'menu-item', role: 'menuitem', href: 'grading.html',
+        'aria-current': location.pathname.endsWith('/grading.html') ? 'page' : false }, icon('quality', 16, 1.8), t('shell.grading')) : null,
       ...phoneItems(),
       h('div', { class: 'menu-sep', role: 'separator' }),
       h('button', { class: 'menu-item', type: 'button', role: 'menuitem', onclick: () => logout() }, icon('logout', 16, 1.8), t('shell.signout')));

@@ -89,7 +89,7 @@ class SpoolWorker(threading.Thread):
                  keep: bool = False, interval: float = 1.0, batch: int = 100,
                  notify=None, device_alerts: bool = False, retention_days: int = 0,
                  digests: bool | None = None, image_cache: Path | None = None,
-                 iq_kick: bool = False):
+                 iq_kick: bool = False, iq_hold_days: float = 14.0):
         super().__init__(name="dozimetrix-spool", daemon=True)
         self.spool, self.maker, self.secret = spool, maker, secret
         self.keep, self.interval, self.batch = keep, interval, batch
@@ -111,6 +111,7 @@ class SpoolWorker(threading.Thread):
         # live receiver prunes it and starts the scorer: iq_kick)
         self.image_cache = image_cache
         self.run_iq = iq_kick
+        self.iq_hold_s = iq_hold_days * 86400  # images served to a reader for grading
         self._last_iq = float("-inf")
         self._last_cache_prune = float("-inf")
 
@@ -264,9 +265,9 @@ class SpoolWorker(threading.Thread):
                 self._last_cache_prune = now
                 from ..imagequality.cache import ImageCache
 
-                n = ImageCache(self.image_cache).prune()
+                n = ImageCache(self.image_cache).prune(hold_s=self.iq_hold_s)
                 if n:
-                    log.info("image cache: removed %d file(s) older than a day", n)
+                    log.info("image cache: removed %d file(s) past their day (or hold)", n)
             if now - self._last_iq >= every:
                 self._last_iq = now
                 from ..imagequality import runner

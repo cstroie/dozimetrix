@@ -26,6 +26,7 @@ class Settings:
     data_dir: Path = field(default_factory=lambda: Path("var"))
     secret_file: Path = field(default_factory=lambda: _config_dir() / "secret")
     session_hours: float = 12.0
+    iq_hold_days: float = 14.0  # [image_quality] hold_days: images served to a reader are kept
     secure_cookies: bool = False  # set true behind HTTPS
     # web UI / API
     web_host: str = "127.0.0.1"
@@ -172,6 +173,8 @@ def load_settings() -> Settings:
             if "plugins_dir" in sp:
                 s.plugins_dir = Path(sp["plugins_dir"]).expanduser()
             s.measure_centering = bool(raw.get("ingest", {}).get("measure_centering", False))
+            s.iq_hold_days = max(1.0, float(raw.get("image_quality", {}).get("hold_days",
+                                                                             s.iq_hold_days)))
             s.notify = dict(raw.get("notify", {}))
             s.source = path
             break

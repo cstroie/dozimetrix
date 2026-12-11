@@ -295,13 +295,13 @@ def register(app, h) -> dict:
                                     user: User = Depends(current_user),
                                     session: Session = Depends(db)):
         """The image's preview with the measured regions marked, while it is cached (a day).
-        The image may carry burned-in identifiers: users with the pid or admin role only."""
+        The image may carry burned-in identifiers: users with the pid, reader or admin role only."""
         from fastapi.responses import FileResponse
 
         from ...imagequality.view import preview_path
 
-        if not user.role_set() & {"pid", "admin"}:
-            raise HTTPException(403, "the image is shown to users with the pid role")
+        if not user.role_set() & {"pid", "reader", "admin"}:
+            raise HTTPException(403, "the image is shown to users with the pid or reader role")
         p = preview_path(session, study_id, iq_id, settings.data_dir)
         if p is None:
             raise HTTPException(404, "not in the image cache (kept one day)")
