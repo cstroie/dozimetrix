@@ -27,7 +27,7 @@
   <a href="docs/README.md">Documentation</a>
 </p>
 
-![The overview: studies per modality this week, the alert queue, feed health per room and the services](docs/screenshots/overview.png)
+![The overview: studies per modality this week, the alert queue, doses against the national DRLs, each room this week against its usual, feed health and the services](docs/screenshots/overview.png)
 
 ## Why Dozimetrix
 
