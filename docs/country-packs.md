@@ -52,6 +52,15 @@ age_scheme = "ro-drl-age"         # its age groups (seeds/group_schemes.toml)
 id_schemes = ["ro_cnp"]           # national ID parsers (nationalid.KNOWN), tried in order
 ```
 
+A pack's `seeds/` folder holds seed files with the core's names, read after the core's. One of
+them is `seeds/workspaces.toml`, the default chart workspaces: one per modality and body region
+(CT head, chest, abdomen and pelvis; DX chest, skull, pelvis, spine, extremities; RF, XA, MG, NM,
+PET), 3–4 panels each, published to everyone as shared workspaces. A pack adds its own, replaces
+one by giving the same name, or leaves one out with `skip = true`. They are added once, after the
+first account exists, and follow the population: on an adult-only install, panels by age group
+are drawn by device. An admin may change or remove them; `dozimetrix seed` never overwrites a
+change and never brings back a removed one (`app_setting` `seeds.workspaces`).
+
 In code, ask `pack.active(session)` (dozimetrix/pack.py) and never test a country key. A page
 asks `GET /api/pack` (web/assets/js/core/pack.js).
 

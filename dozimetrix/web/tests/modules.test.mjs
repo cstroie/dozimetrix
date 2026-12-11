@@ -17,6 +17,7 @@ Object.assign(globalThis, {
   fetch: async () => ({ ok: true, json: async () => ({}) }),
   history: { replaceState() {}, pushState() {} },
   EventSource: class { addEventListener() {} close() {} },
+  ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
 });
 globalThis.window = globalThis;
 // Pages start polling timers when they load; unref them so the test process can exit.

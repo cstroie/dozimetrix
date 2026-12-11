@@ -68,3 +68,65 @@ def test_rp180_values_are_for_adults_only(session):
     assert ref.for_series(codes, 30 * year, 70)["dlp"] == 1000
     assert ref.for_series(codes, 10 * year, 35)["dlp"] is None
     assert ref.for_series(codes, None, None)["dlp"] is None
+
+
+def _views(session):
+    from dozimetrix.db.models import SharedView
+
+    return {v.name: v for v in session.scalars(select(SharedView).filter_by(kind="workspace"))}
+
+
+def _admin(session):
+    from dozimetrix.db.models import User
+
+    session.add(User(username="seed-admin", password_hash="x", roles="admin"))
+    session.flush()
+
+
+def test_default_workspaces_are_added_once_and_never_overwritten(session):
+    from dozimetrix.seeds.loader import default_workspaces, load_workspaces
+
+    assert load_workspaces(session) == ["chart workspaces: after the first account"]
+    _admin(session)
+    load_workspaces(session)
+    views = _views(session)
+    names = [w["name"] for w in default_workspaces()]
+    assert set(names) <= set(views) and "CT · Head" in names and "DX · Chest" in names
+    for w in default_workspaces():
+        assert 3 <= len(w["panels"]) <= 4, w["name"]  # not crowded
+    head = views["CT · Head"]
+    assert head.value["modality"] == "CT" and head.value["default"]["panels"] == head.value["panels"]
+    # an admin's change stays; a removed one does not come back
+    head.value = {**head.value, "panels": head.value["panels"][:1]}
+    session.delete(views["DX · Chest"])
+    session.flush()
+    assert load_workspaces(session) == [f"chart workspaces: 0 added, {len(names)} kept"]
+    views = _views(session)
+    assert len(views["CT · Head"].value["panels"]) == 1 and "DX · Chest" not in views
+
+
+def test_an_adult_install_charts_head_ct_by_device(session):
+    from dozimetrix import population
+    from dozimetrix.seeds.loader import load_workspaces
+
+    _admin(session)
+    population.set_(session, "adult")
+    load_workspaces(session)
+    panels = _views(session)["CT · Head"].value["panels"]
+    assert not any("age_band" in (p.get("by"), p.get("series")) for p in panels)
+    assert any(p.get("by") == "device" for p in panels)
+
+
+def test_a_pack_replaces_or_skips_a_default_workspace(tmp_path, monkeypatch):
+    from dozimetrix import pack
+    from dozimetrix.seeds.loader import default_workspaces
+
+    seeds = tmp_path / "seeds"
+    seeds.mkdir()
+    (seeds / "workspaces.toml").write_text(
+        '[[workspace]]\nname = "PET"\nskip = true\n\n'
+        '[[workspace]]\nname = "CT · Head"\nmodality = "CT"\nq = "date:90d"\n'
+        'panels = [{ type = "sdrl", modality = "CT" }]\n', encoding="utf-8")
+    monkeypatch.setattr(pack, "seed_roots", lambda key=None: [pack.CORE_SEEDS, seeds])
+    ws = {w["name"]: w for w in default_workspaces()}
+    assert "PET" not in ws and ws["CT · Head"]["q"] == "date:90d"

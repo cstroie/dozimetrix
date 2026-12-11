@@ -166,6 +166,70 @@ def load_alert_rules(session: Session) -> list[str]:
     return [f"alert rules: {added} added, {len(existing)} kept"]
 
 
+def _adult_panel(panel: dict) -> dict:
+    """An adult-only install has one age group: a panel by age group is drawn by device."""
+    p = dict(panel)
+    if p.get("by") == "age_band":
+        p["by"] = "device"
+        if p.get("series") == "device":
+            p["series"] = ""
+    elif p.get("series") == "age_band":
+        p["series"] = "device" if p.get("by") != "device" else ""
+    return p
+
+
+def default_workspaces(key: str | None = None) -> list[dict]:
+    """The default chart workspaces, core then pack: a pack's entry of the same name replaces
+    the core's, ``skip = true`` leaves it out. In file order."""
+    from .. import pack
+
+    out: dict[str, dict] = {}
+    for w in pack.read_toml_lists("workspaces.toml", "workspace", key):
+        out.pop(w["name"], None)  # a replaced one takes the pack's place in the order
+        if not w.get("skip"):
+            out[w["name"]] = w
+    return list(out.values())
+
+
+def load_workspaces(session: Session) -> list[str]:
+    """Publish the default chart workspaces that were never added; never overwrite one an
+    admin changed, never bring back one an admin removed (``seeds.workspaces`` keeps the
+    names added so far). Waits for the first account (the wizard seeds again once the pack and
+    the population are chosen), so they follow both."""
+    from .. import population, settings_keys
+    from .. import setup as _setup
+    from ..db.models import AppSetting, SharedView
+
+    if _setup.needs_admin(session) and not _setup.is_done(session):
+        return ["chart workspaces: after the first account"]
+
+    mark = session.get(AppSetting, settings_keys.SEEDED_WORKSPACES) or AppSetting(
+        key=settings_keys.SEEDED_WORKSPACES, value=[])
+    seeded = list(mark.value or [])
+    existing = set(session.scalars(select(SharedView.name).where(SharedView.kind == "workspace")))
+    adult = population.get(session) == "adult"
+    top = session.scalar(select(SharedView.position).where(SharedView.kind == "workspace")
+                         .order_by(SharedView.position.desc()).limit(1)) or 0
+    added = 0
+    for w in default_workspaces(_key(session)):
+        name = w["name"]
+        if name in seeded or name in existing:
+            if name not in seeded:
+                seeded.append(name)
+            continue
+        panels = [_adult_panel(p) if adult else dict(p) for p in w["panels"]]
+        added += 1
+        session.add(SharedView(kind="workspace", name=name, position=top + added,
+                               value={"q": w["q"], "panels": panels, "modality": w["modality"],
+                                      "seeded": True,  # Reset brings back the seed's panels
+                                      "default": {"q": w["q"], "panels": panels}}))
+        seeded.append(name)
+    mark.value = seeded
+    session.merge(mark)
+    session.flush()
+    return [f"chart workspaces: {added} added, {len(seeded) - added} kept"]
+
+
 def load_all(session: Session) -> list[str]:
     return (
         load_code_systems(session)
@@ -173,4 +237,5 @@ def load_all(session: Session) -> list[str]:
         + load_reference_sets(session)
         + load_unit_conversions(session)
         + load_alert_rules(session)
+        + load_workspaces(session)
     )

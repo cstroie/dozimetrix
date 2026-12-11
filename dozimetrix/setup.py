@@ -182,13 +182,13 @@ def save_site(session: Session, data: dict) -> dict:
     from . import pack, population
 
     try:
+        if data.get("population"):
+            population.set_(session, data["population"])
         if data.get("pack"):
             pack.set_active(session, data["pack"])
             from .seeds.loader import load_all
 
             load_all(session)  # the database was seeded before the choice: add the pack's
-        if data.get("population"):
-            population.set_(session, data["population"])
     except (KeyError, ValueError, pack.PackError) as e:
         raise SetupError(str(e).strip("'\"")) from e
     value = {"name": name, "code": code}
@@ -222,4 +222,7 @@ def finish(session: Session, settings) -> None:
     row.value = True
     session.add(row)
     session.flush()
+    from .seeds.loader import load_workspaces
+
+    load_workspaces(session)  # the default chart workspaces, for the pack and population chosen
     drop_token(settings.data_dir)

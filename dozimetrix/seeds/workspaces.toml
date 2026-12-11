@@ -1,0 +1,151 @@
+# Default chart workspaces: one per modality and body region, 3–4 panels each, published to
+# every user as shared workspaces (SharedView kind "workspace") by `dozimetrix seed`.
+#
+# * Added once: a workspace an admin changed is never overwritten, and one an admin removed is
+#   not brought back (the names seeded so far are kept in app_setting "seeds.workspaces").
+# * A country pack may add its own (packs/<key>/seeds/workspaces.toml), replace one by giving
+#   the same name, or leave one out with `skip = true`.
+# * Panels use the chart page's panel settings (charts.js, charts-server.js). Leave out
+#   `age_scheme` and `set`: the page fills in the install's age groups (pack and population)
+#   and its DRL set. On an adult-only install, "by age group" panels are drawn by device.
+# * Regions are the nomenclator's exam codes (exam:), so they work with every pack.
+#
+# Panel keys: type (sdrl, sbox, strend, shist, ssize: server statistics; dots, box, trend,
+# hist, scatter, heat: browser panels), modality (server panels) or group (browser panels),
+# metric, by, series, stat, top, min_n, drl_min_n (sdrl: least patients per group), span (S, M, L, XL).
+
+[[workspace]]
+name = "CT · Head"
+modality = "CT"
+q = "date:365d origin:local exam:CT-HEAD,CT-HEADLD"
+panels = [
+  { type = "sdrl", modality = "CT", metric = "dlp_total", drl_min_n = 10, span = "L" },
+  { type = "sbox", modality = "CT", metric = "dlp_total", by = "age_band", series = "device", span = "M" },
+  { type = "sbox", modality = "CT", metric = "ctdivol_max", by = "age_band", series = "device", span = "M" },
+  { type = "strend", modality = "CT", metric = "dlp_total", by = "month", series = "device", stat = "median", span = "L" },
+]
+
+[[workspace]]
+name = "CT · Chest"
+modality = "CT"
+q = "date:365d origin:local exam:CT-CHEST,CT-CHESTLD"
+panels = [
+  { type = "sdrl", modality = "CT", metric = "dlp_total", drl_min_n = 10, span = "L" },
+  { type = "sbox", modality = "CT", metric = "ctdivol_max", by = "weight_band", series = "device", span = "M" },
+  { type = "scatter", group = "CT", metric = "dlp", span = "M" },
+  { type = "strend", modality = "CT", metric = "dlp_total", by = "month", series = "device", stat = "median", span = "L" },
+]
+
+[[workspace]]
+name = "CT · Abdomen and pelvis"
+modality = "CT"
+q = "date:365d origin:local exam:CT-ABD,CT-ABDLD,CT-PELV,CT-ABPV"
+panels = [
+  { type = "sdrl", modality = "CT", metric = "dlp_total", drl_min_n = 10, span = "L" },
+  { type = "sbox", modality = "CT", metric = "ctdivol_max", by = "weight_band", series = "device", span = "M" },
+  { type = "scatter", group = "CT", metric = "dlp", span = "M" },
+  { type = "strend", modality = "CT", metric = "dlp_total", by = "month", series = "device", stat = "median", span = "L" },
+]
+
+[[workspace]]
+name = "DX · Chest"
+modality = "DX"
+q = "date:365d origin:local exam:XR-CHEST,XR-CHESTBED"
+panels = [
+  { type = "sbox", modality = "DX,CR", metric = "dap", by = "weight_band", series = "device", span = "M" },
+  { type = "strend", modality = "DX,CR", metric = "dap", by = "month", series = "device", stat = "median", span = "M" },
+  { type = "sbox", modality = "DX,CR", metric = "di", by = "device", span = "M" },
+  { type = "sdrl", modality = "DX,CR", metric = "dap", drl_min_n = 10, span = "M" },
+]
+
+[[workspace]]
+name = "DX · Skull and sinuses"
+modality = "DX"
+q = "date:365d origin:local exam:XR-SKULL,XR-SIN"
+panels = [
+  { type = "sbox", modality = "DX,CR", metric = "dap", by = "age_band", series = "device", span = "M" },
+  { type = "sdrl", modality = "DX,CR", metric = "dap", drl_min_n = 10, span = "M" },
+  { type = "strend", modality = "DX,CR", metric = "dap", by = "month", series = "device", stat = "median", span = "L" },
+]
+
+[[workspace]]
+name = "DX · Pelvis and hip"
+modality = "DX"
+q = "date:365d origin:local exam:XR-PELV,XR-HIP,XR-HIPBI"
+panels = [
+  { type = "sbox", modality = "DX,CR", metric = "dap", by = "weight_band", series = "device", span = "M" },
+  { type = "sdrl", modality = "DX,CR", metric = "dap", drl_min_n = 10, span = "M" },
+  { type = "strend", modality = "DX,CR", metric = "dap", by = "month", series = "device", stat = "median", span = "L" },
+]
+
+[[workspace]]
+name = "DX · Spine"
+modality = "DX"
+q = "date:365d origin:local exam:XR-CSP,XR-TSP,XR-LSP,XR-TLSP,XR-CTSP,XR-SP,XR-WSP"
+panels = [
+  { type = "sbox", modality = "DX,CR", metric = "dap", by = "exam", series = "device", span = "M" },
+  { type = "sbox", modality = "DX,CR", metric = "dap", by = "weight_band", series = "device", span = "M" },
+  { type = "sdrl", modality = "DX,CR", metric = "dap", drl_min_n = 10, span = "M" },
+  { type = "strend", modality = "DX,CR", metric = "dap", by = "month", series = "device", stat = "median", span = "M" },
+]
+
+[[workspace]]
+name = "DX · Extremities"
+modality = "DX"
+q = "date:365d origin:local exam:XR-SHLD,XR-HUM,XR-ELB,XR-FARM,XR-WRST,XR-HAND,XR-FING,XR-THUMB,XR-CARP,XR-FEM,XR-KNEE,XR-KNEEBI,XR-PAT,XR-LEG,XR-ANKL,XR-FOOT,XR-FOREFT,XR-CALC,XR-TOE,XR-TARS"
+panels = [
+  { type = "sbox", modality = "DX,CR", metric = "di", by = "device", span = "M" },
+  { type = "shist", modality = "DX,CR", metric = "di", series = "device", span = "M" },
+  { type = "sbox", modality = "DX,CR", metric = "exposures", by = "exam", span = "L" },
+]
+
+[[workspace]]
+name = "RF · Fluoroscopy"
+modality = "RF"
+q = "date:365d origin:local"
+panels = [
+  { type = "sbox", modality = "RF", metric = "dap_total", by = "exam", series = "age_band", span = "M" },
+  { type = "sbox", modality = "RF", metric = "fluoro_time", by = "exam", series = "device", span = "M" },
+  { type = "sdrl", modality = "RF", metric = "dap_total", drl_min_n = 10, span = "M" },
+  { type = "strend", modality = "RF", metric = "dap_total", by = "month", series = "device", stat = "median", span = "M" },
+]
+
+[[workspace]]
+name = "XA · Angiography"
+modality = "XA"
+q = "date:365d origin:local"
+panels = [
+  { type = "sbox", modality = "XA", metric = "dap_total", by = "exam", series = "device", span = "M" },
+  { type = "sbox", modality = "XA", metric = "kar_total", by = "exam", series = "device", span = "M" },
+  { type = "strend", modality = "XA", metric = "kar_total", by = "month", series = "device", stat = "median", span = "L" },
+]
+
+[[workspace]]
+name = "MG · Mammography"
+modality = "MG"
+q = "date:365d origin:local"
+panels = [
+  { type = "scatter", group = "MG", metric = "agd", span = "M" },
+  { type = "sbox", modality = "MG", metric = "agd", by = "view", series = "device", span = "M" },
+  { type = "sdrl", modality = "MG", metric = "agd", drl_min_n = 10, span = "L" },
+]
+
+[[workspace]]
+name = "NM · Nuclear medicine"
+modality = "NM"
+q = "date:365d origin:local"
+panels = [
+  { type = "sbox", modality = "NM", metric = "activity_kg", by = "exam", series = "device", span = "M" },
+  { type = "sdrl", modality = "NM", metric = "activity", drl_min_n = 10, span = "M" },
+  { type = "strend", modality = "NM", metric = "activity", by = "month", series = "exam", stat = "median", span = "L" },
+]
+
+[[workspace]]
+name = "PET"
+modality = "PT"
+q = "date:365d origin:local"
+panels = [
+  { type = "sbox", modality = "PT", metric = "activity_kg", by = "exam", series = "device", span = "M" },
+  { type = "sdrl", modality = "PT", metric = "activity", drl_min_n = 10, span = "M" },
+  { type = "strend", modality = "PT", metric = "activity", by = "month", series = "exam", stat = "median", span = "L" },
+]

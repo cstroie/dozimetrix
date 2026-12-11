@@ -61,43 +61,29 @@ const metricOf = (cfg) => (GROUPS[groupOf(cfg)].metrics.includes(cfg.metric) ? c
 const TYPES = { dots: 'Dots vs DRL', box: 'Boxplot', bar: 'Median / mean bar', hist: 'Histogram', trend: 'Trend', scatter: 'Dose vs size', heat: 'Workload' };
 const SPANS = { S: 4, M: 6, L: 8, XL: 12 };
 const PERIODS = { week: 'Week', month: 'Month', quarter: 'Quarter', year: 'Year' };
-const DEFAULT_Q = 'date:2026-07-01..2026-11-21 origin:local';
-const DEFAULT_PANELS = [
-  { type: 'dots', metric: 'ctdivol', span: 'L' },
-  { type: 'dots', group: 'DX', metric: 'dap', span: 'L' },
-  { type: 'box', metric: 'dlp', span: 'S', sort: 'n' },
-  { type: 'trend', metric: 'ctdivol', span: 'M', period: 'month', stat: 'median' },
-  { type: 'scatter', metric: 'dlp', span: 'M' },
-  { type: 'hist', metric: 'dlp', span: 'M' },
-  { type: 'heat', metric: 'ctdivol', span: 'M' },
-  { ...defaultsFor('sdrl'), span: 'L' },
-  { ...defaultsFor('sbox'), modality: 'DX', metric: 'dap', by: 'exam', series: 'age_band', system: NAT_EXAMS, span: 'L' },
-];
-
-// One ready-made audit per modality (tabs, like the Studies list): the charts that suit it.
-// Each is the user's own once changed (saved like any workspace); Reset brings these back.
+const DEFAULT_Q = 'date:90d origin:local';
+// One overview per modality tab (like the Studies list), four panels at most: the doses
+// against the DRLs and the spread per room. The per-region audits (CT head, DX chest, …) are
+// shared workspaces seeded on the server (seeds/workspaces.toml), listed under the tabs.
+// A tab's panels are the user's own once changed (saved like any workspace); Reset brings these back.
 const srv = (type, modality, metric, extra = {}) => ({ ...defaultsFor(type), modality, metric, ...extra });
 const MOD_PANELS = {
-  CT: DEFAULT_PANELS.filter((p) => (p.group || 'CT') === 'CT' && p.modality !== 'DX'),
+  CT: [
+    { type: 'dots', metric: 'ctdivol', span: 'L' },
+    { type: 'box', metric: 'dlp', span: 'M', sort: 'n' },
+    srv('sdrl', 'CT', 'dlp_total', { span: 'M' }),
+    { type: 'trend', metric: 'ctdivol', span: 'L', period: 'month', stat: 'median' },
+  ],
   DX: [
     { type: 'dots', group: 'DX', metric: 'dap', span: 'L' },
     srv('sbox', 'DX,CR', 'dap', { by: 'exam', series: 'age_band', system: NAT_EXAMS, span: 'L' }),
-    { type: 'box', group: 'DX', metric: 'dap', span: 'M', sort: 'n' },
-    { type: 'trend', group: 'DX', metric: 'dap', span: 'M', period: 'month', stat: 'median' },
     { type: 'hist', group: 'DX', metric: 'di', span: 'M' },
-    { type: 'box', group: 'DX', metric: 'ei', span: 'M', sort: 'n' },
-    { type: 'scatter', group: 'DX', span: 'M' },
-    { type: 'heat', group: 'DX', span: 'M' },
-    srv('sdrl', 'DX,CR', 'dap', { span: 'L' }),
+    srv('sdrl', 'DX,CR', 'dap', { span: 'M' }),
   ],
   RF: [
     { type: 'dots', group: 'RF', metric: 'dap_total', span: 'L' },
     { type: 'box', group: 'RF', metric: 'dap_total', span: 'M', sort: 'n' },
     { type: 'box', group: 'RF', metric: 'fluoro_time', span: 'M', sort: 'n' },
-    { type: 'trend', group: 'RF', metric: 'kar_total', span: 'M', period: 'month', stat: 'median' },
-    srv('sbox', 'RF', 'dap_total', { by: 'exam', series: 'age_band', span: 'M' }),
-    { type: 'scatter', group: 'RF', span: 'M' },
-    { type: 'heat', group: 'RF', span: 'M' },
     srv('sdrl', 'RF', 'dap_total', { span: 'L' }),
   ],
   XA: [
@@ -105,35 +91,25 @@ const MOD_PANELS = {
     { type: 'box', group: 'XA', metric: 'kar_total', span: 'M', sort: 'n' },
     { type: 'hist', group: 'XA', metric: 'psd', span: 'M' },
     { type: 'trend', group: 'XA', metric: 'fluoro_time', span: 'M', period: 'month', stat: 'median' },
-    srv('sbox', 'XA', 'kar_total', { by: 'device', span: 'M' }),
-    { type: 'heat', group: 'XA', span: 'M' },
   ],
   MG: [
     { type: 'box', group: 'MG', metric: 'agd', span: 'M', sort: 'n' },
     { type: 'scatter', group: 'MG', span: 'M' },
-    { type: 'hist', group: 'MG', metric: 'thickness', span: 'M' },
-    { type: 'trend', group: 'MG', metric: 'agd', span: 'M', period: 'month', stat: 'median' },
-    srv('sbox', 'MG', 'agd_breast', { by: 'device', span: 'M' }),
-    { type: 'heat', group: 'MG', span: 'M' },
     srv('sdrl', 'MG', 'agd', { span: 'L' }),
   ],
   NM: [
     { type: 'dots', group: 'NM', metric: 'activity', span: 'L' },
-    { type: 'box', group: 'NM', metric: 'activity', span: 'M', sort: 'n' },
     { type: 'box', group: 'NM', metric: 'activity_kg', span: 'M', sort: 'n' },
-    { type: 'scatter', group: 'NM', span: 'M' },
-    { type: 'trend', group: 'NM', metric: 'activity', span: 'M', period: 'month', stat: 'median' },
-    srv('sdrl', 'NM', 'activity', { span: 'L' }),
+    srv('sdrl', 'NM', 'activity', { span: 'M' }),
   ],
   PT: [
     { type: 'dots', group: 'PT', metric: 'activity', span: 'L' },
-    { type: 'box', group: 'PT', metric: 'activity', span: 'M', sort: 'n' },
     { type: 'box', group: 'PT', metric: 'activity_kg', span: 'M', sort: 'n' },
-    { type: 'scatter', group: 'PT', span: 'M' },
-    { type: 'trend', group: 'PT', metric: 'activity', span: 'M', period: 'month', stat: 'median' },
-    srv('sdrl', 'PT', 'activity', { span: 'L' }),
+    srv('sdrl', 'PT', 'activity', { span: 'M' }),
   ],
 };
+// a new workspace of one's own starts as the CT overview
+const DEFAULT_PANELS = MOD_PANELS.CT;
 const MOD_Q = 'date:90d origin:local';
 const isMod = (name) => /^mod-[A-Z]+$/.test(name || '');
 // the groups as query profiles (core/query.js): which modalities each tab stands for
@@ -155,6 +131,8 @@ function wsKey(name) { return `workspace.${name}`; }
 const DEFAULT_WS = 'My audit · CT 2026 H2';
 function wsNames() { const n = prefs.get('workspaces'); return n?.length ? n : [DEFAULT_WS]; }
 function defaultsOf(name) {
+  const seed = ws?.sharedId != null ? sharedOf(`shared:${ws.sharedId}`)?.value?.default : null;  // a seeded shared workspace
+  if (seed) return { q: seed.q, panels: structuredClone(seed.panels) };
   return isMod(name) ? { q: MOD_Q, panels: structuredClone(MOD_PANELS[modOf(name)] || []) }
     : { q: DEFAULT_Q, panels: structuredClone(DEFAULT_PANELS) };
 }
@@ -164,6 +142,12 @@ let shared = [];       // [{ id, name, value: { q, panels } }]
 let isAdmin = false;
 let dirtyEl = null;    // shown when a non-admin changed a shared workspace (the change is not kept)
 const sharedOf = (key) => shared.find((v) => `shared:${v.id}` === key);
+/** The modality tab a shared workspace belongs to (seeded ones name it; else its first panel's). */
+function viewMod(v) {
+  const p = v.value?.panels?.[0] || {};
+  const m = (v.value?.modality || p.group || p.modality || '').split(',')[0];
+  return m === 'CR' ? 'DX' : m in GROUPS ? m : null;
+}
 function loadWs(name) {
   const view = sharedOf(name);
   if (view) return { name: view.name, sharedId: view.id, q: view.value?.q ?? DEFAULT_Q, panels: structuredClone(view.value?.panels || []) };
@@ -177,7 +161,7 @@ function saveWs() {
   if (!isAdmin) { if (dirtyEl) dirtyEl.hidden = false; return; }
   // an admin's change to a shared workspace is published (debounced, audited on the server)
   clearTimeout(sharedTimer);
-  flushShared = () => { clearTimeout(sharedTimer); flushShared = async () => {}; return updateView(ws.sharedId, { value: { q: ws.q, panels: ws.panels } }); };
+  flushShared = () => { clearTimeout(sharedTimer); flushShared = async () => {}; return updateView(ws.sharedId, { value: { ...sharedOf(`shared:${ws.sharedId}`)?.value, q: ws.q, panels: ws.panels } }); };
   sharedTimer = setTimeout(() => flushShared().catch((e) => toast(`Shared workspace not saved: ${e.message}`)), 800);
 }
 
@@ -768,6 +752,8 @@ async function init() {
   countEl = h('span', { class: 'muted mono' });
   gridHost = h('div', { class: 'ws' });
 
+  // the tab in use: a modality tab, or the modality of the shared workspace on show
+  const curMod = isMod(ws.key) ? modOf(ws.key) : ws.sharedId != null ? viewMod(sharedOf(`shared:${ws.sharedId}`) || {}) : null;
   const wsSelect = h('select', { 'aria-label': t('charts.workspace'), onchange: async (e) => {
     if (e.target.value === '__new') {
       const name = ((await promptDialog('The workspace keeps its own panels and query.', { title: 'New workspace', label: 'Create' })) || '').trim();
@@ -778,7 +764,12 @@ async function init() {
     } else prefs.set('workspace.current', e.target.value);
     reloadPage();
   } }, isMod(ws.name) ? h('option', { value: '', selected: true }, '— workspaces —') : null,
-  shared.length ? h('optgroup', { label: 'Shared' }, shared.map((v) => h('option', { value: `shared:${v.id}`, selected: v.id === ws.sharedId }, `◆ ${v.name}`))) : null,
+  // shared workspaces by modality, the current tab's first
+  ...[curMod, ...Object.keys(GROUPS).filter((k) => k !== curMod), null].filter((k, i, a) => a.indexOf(k) === i).map((k) => {
+    const list = shared.filter((v) => viewMod(v) === k);
+    return list.length ? h('optgroup', { label: k ? `Shared · ${GROUPS[k].label}` : 'Shared' },
+      list.map((v) => h('option', { value: `shared:${v.id}`, selected: v.id === ws.sharedId }, `◆ ${v.name}`))) : null;
+  }),
   h('optgroup', { label: shared.length ? 'Mine' : 'My workspaces' }, wsNames().map((n) => h('option', { value: n, selected: ws.sharedId == null && n === ws.name }, n))),
   h('option', { value: '__new' }, '+ New workspace…'));
 
@@ -836,11 +827,20 @@ async function init() {
     openWs(`mod-${k}`, splitModality(r.q, PROFILES, k).q);
   };
   const modTabs = h('nav', { class: 'tabs', 'aria-label': 'Modality' }, Object.entries(GROUPS).map(([k, g]) => h('button', {
-    type: 'button', 'aria-current': ws.key === `mod-${k}` ? 'page' : false,
+    type: 'button', 'aria-current': ws.key === `mod-${k}` ? 'page' : curMod === k ? 'true' : false,
     onclick: () => openTab(k) }, g.label)));
+  // the shared workspaces of this modality (one per body region), a click away
+  const regions = curMod ? shared.filter((v) => viewMod(v) === curMod) : [];
+  const regionRow = regions.length ? h('nav', { class: 'row', 'aria-label': 'Shared workspaces of this modality' },
+    h('span', { class: 'muted small' }, 'Shared:'),
+    h('button', { class: 'btn xs', type: 'button', 'aria-pressed': String(isMod(ws.key)), onclick: () => { if (!isMod(ws.key)) openWs(`mod-${curMod}`); } }, 'Overview'),
+    regions.map((v) => h('button', { class: 'btn xs', type: 'button', 'aria-pressed': String(v.id === ws.sharedId),
+      onclick: () => { if (v.id === ws.sharedId) return; prefs.set('workspace.current', `shared:${v.id}`); reloadPage(); } },
+    v.name.replace(new RegExp(`^${GROUPS[curMod].label}\\s*·\\s*|^${curMod}\\s*·\\s*`), '')))) : null;
 
   page.replaceChildren(
     modTabs,
+    regionRow,
     linkEl,
     h('div', { class: 'row' },
       h('span', { class: 'pill' }, `${t('charts.workspace')}:`, wsSelect),

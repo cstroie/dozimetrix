@@ -69,6 +69,8 @@ export function serverOptions(cfg, update, select) {
   if (cfg.type === 'sdrl') {
     out.push(select('Reference', (DRL_SETS[cfg.set] ? cfg.set : SET), DRL_SETS, (v) => update({ set: v })));
     out.push(topSelect(cfg, select, update));
+    // groups with fewer patients are left out (a few studies make a ratio, not a practice)
+    out.push(select('Min n', String(cfg.drl_min_n ?? 1), { 1: '1', 5: '5', 10: '10', 20: '20', 30: '30' }, (v) => update({ drl_min_n: Number(v) })));
     return out;
   }
   out.push(select('Metric', metrics[cfg.metric] ? cfg.metric : Object.keys(metrics)[0], metrics, (v) => update({ metric: v })));
@@ -333,7 +335,7 @@ async function buildSize(cfg, q) {
 }
 
 async function buildDrl(cfg, q) {
-  const res = await drlCompare({ q: query(cfg, q), set: (DRL_SETS[cfg.set] ? cfg.set : SET), min_n: 1 });
+  const res = await drlCompare({ q: query(cfg, q), set: (DRL_SETS[cfg.set] ? cfg.set : SET), min_n: cfg.drl_min_n ?? 1 });
   for (const r of res.rows) {  // DAP rows in the shown unit; the ratios do not change
     const s = shownUnit(r.unit);
     if (!s) continue;
