@@ -984,6 +984,25 @@ EI_UNITS = [("fuji", "S"), ("carestream", "EI (mbels)"), ("kodak", "EI (mbels)")
             ("philips", "EI"), ("siemens", "EXI (µGy)")]
 
 
+def _image_identity(ds) -> dict:
+    """What the image-quality scoring needs from a projection image's header: its series, its
+    type (ORIGINAL/PRIMARY or derived) and a vendor's private exposure values (GE DEI)."""
+    from ..imagequality.indicator import ge_private
+
+    out: dict = {}
+    if ds.get("SeriesInstanceUID"):
+        out["series_uid"] = str(ds.SeriesInstanceUID)[:64]
+    itype = [str(x).upper() for x in _multi(ds.get("ImageType"))][:4]
+    if itype:
+        out["image_type"] = itype
+    if ds.get("PresentationIntentType"):
+        out["presentation_intent"] = str(ds.PresentationIntentType)[:16]
+    ge = ge_private(ds)
+    if ge:
+        out["ge"] = ge
+    return out
+
+
 def parse_header(ds) -> ParsedObject:
     study, patient, device = _header(ds)
     sop_class = str(ds.SOPClassUID)
@@ -1053,7 +1072,8 @@ def parse_header(ds) -> ParsedObject:
         "compression_force_n": _f(ds.get("CompressionForce")),
         "target_material": _s(ds.get("AnodeTargetMaterial"), 32),
         "extra_json": {"source": "header",
-                       "for_processing": sop_class in FOR_PROCESSING},
+                       "for_processing": sop_class in FOR_PROCESSING,
+                       **_image_identity(ds)},
     }
     return ParsedObject("header", str(ds.SOPInstanceUID), sop_class,
                         study=study, patient=patient, device=device, events=[event])

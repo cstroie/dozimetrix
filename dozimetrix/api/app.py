@@ -199,6 +199,7 @@ class DevicePatch(BaseModel):
     his_policy: str | None = None
     decommissioned: bool | None = None
     decommissioned_on: str | None = None
+    image_quality: bool | None = None
 
 
 class MergeIn(BaseModel):
@@ -902,6 +903,14 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         if out is None:
             raise HTTPException(404, "study not found")
         out["quality"] = quality.study_findings(session, study_id)
+        from ..imagequality.view import study_block
+
+        out["image_quality"] = iq = study_block(session, study_id, settings.data_dir)
+        if iq and not user.role_set() & {"pid", "admin"}:
+            # the image itself may carry burned-in identifiers: pid/admin only
+            iq["preview_hidden"] = True
+            for im in iq["images"]:
+                im["preview"] = False
         from .. import indications
 
         out["indication"] = indications.of_study(session, study_id)

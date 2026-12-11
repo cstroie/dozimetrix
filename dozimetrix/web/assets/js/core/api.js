@@ -625,6 +625,8 @@ export const checkHisServer = (id) => send('POST', `/api/his/servers/${id}/check
 /** POST /api/studies/{id}/his → queue the study for another HIS lookup (admin) */
 export const reanalyzeStudy = (id) => send('POST', `/api/studies/${id}/reanalyze`);
 export const refetchStudy = (id) => send('POST', `/api/studies/${id}/refetch`);
+/** POST /api/studies/{id}/image-quality → score the study's DX/CR images (admin; 409 when busy) */
+export const evaluateImageQuality = (id) => send('POST', `/api/studies/${id}/image-quality`);
 export const requeryHis = (id) => send('POST', `/api/studies/${id}/his`);
 
 /** GET /api/studies/{id}/dose-statement → { patient, exam, when, device, doses: [{ key, label,

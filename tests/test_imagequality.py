@@ -1,0 +1,379 @@
+"""Image quality of DX/CR images: the measurements on synthetic phantoms of known noise, blur,
+halo and clipping; the exposure indicators; the scoring; the cache; the import hook that keeps
+the image; the scorer run from the cache; the API."""
+
+import datetime as dt
+import os
+import time
+
+import pytest
+from pydicom.dataset import Dataset, FileMetaDataset
+from pydicom.uid import ExplicitVRLittleEndian
+from sqlalchemy import select
+
+from dozimetrix.imagequality import cache as iqcache
+from dozimetrix.imagequality import eligible, score
+from dozimetrix.imagequality.indicator import action, indicator
+from tests import dicom_factory as f
+
+np = pytest.importorskip("numpy")
+from dozimetrix.imagequality import metrics, png  # noqa: E402
+
+SECRET = b"t" * 32
+DX = "1.2.840.10008.5.1.4.1.1.1.1"
+SPACING = 0.2
+W, C = 2000, 2000  # window: display = (raw - 1000) / 2000
+
+
+def phantom(*, noise=20.0, blur=1.0, halo=0.0, background=True, mono1=False, clip=False,
+            size=512, study_uid="1.2.3.700", sop="1.2.3.700.1", seed=1, field=None):
+    """A soft-tissue block (display 0.5) with a bone rectangle (0.75) on a dark, flat background
+    (0.02), Gaussian noise of ``noise`` raw units (display noise = noise / 2000), edges blurred by
+    a Gaussian of ``blur`` pixels, optionally over-sharpened (unsharp mask of gain ``halo``)."""
+    rng = np.random.default_rng(seed)
+    img = np.full((size, size), 1000 + 0.02 * W if background else 1000 + 0.5 * W, np.float64)
+    a0, a1 = (size // 8, size - size // 8) if background else (0, size)
+    img[a0:a1, a0:a1] = 1000 + 0.5 * W
+    b0, b1 = size // 3, size - size // 3
+    img[b0:b1, b0 + 20:b1 - 20] = 1000 + 0.75 * W
+    if blur > 0:
+        img = _gauss(img, blur)
+    if halo > 0:
+        img = img + halo * (img - _gauss(img, 3.0))
+    img = img + rng.normal(0, noise, img.shape)
+    if clip:
+        img[a0 + 10:a0 + 60, a0 + 10:a1 - 10] = 16383
+    img = np.clip(img, 0, 16383)
+    if mono1:
+        img = 16383 - img
+    ds = f.header(Dataset(), study_uid=study_uid, sop_uid=sop, modality="DX")
+    ds.SOPClassUID = DX
+    ds.file_meta = FileMetaDataset()
+    ds.file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
+    ds.file_meta.MediaStorageSOPClassUID = DX
+    ds.file_meta.MediaStorageSOPInstanceUID = sop
+    ds.ImageType = ["ORIGINAL", "PRIMARY"]
+    ds.PresentationIntentType = "FOR PRESENTATION"
+    ds.Rows = ds.Columns = size
+    ds.BitsAllocated, ds.BitsStored, ds.HighBit, ds.PixelRepresentation = 16, 14, 13, 0
+    ds.SamplesPerPixel = 1
+    ds.PhotometricInterpretation = "MONOCHROME1" if mono1 else "MONOCHROME2"
+    ds.WindowCenter = (16383 - C) if mono1 else C
+    ds.WindowWidth = W
+    ds.ImagerPixelSpacing = [SPACING, SPACING]
+    ds.KVP, ds.Exposure, ds.ExposureTime = "60", "4", "20"
+    ds.AcquisitionDate, ds.AcquisitionTime = "20251106", "101500"
+    ds.BodyPartExamined, ds.ViewPosition = "KNEE", "AP"
+    ds.PixelData = img.astype(np.uint16).tobytes()
+    return ds
+
+
+def _gauss(img, s):
+    r = int(3 * s + 1)
+    k = np.exp(-0.5 * (np.arange(-r, r + 1) / s) ** 2)
+    k /= k.sum()
+    out = np.apply_along_axis(lambda v: np.convolve(np.pad(v, r, mode="edge"), k, "valid"), 0, img)
+    return np.apply_along_axis(lambda v: np.convolve(np.pad(v, r, mode="edge"), k, "valid"), 1, out)
+
+
+# ---------------------------------------------------------------------------- measurements
+
+
+def test_noise_is_measured_in_display_units_and_scales():
+    a = metrics.measure(phantom(noise=20))
+    b = metrics.measure(phantom(noise=40))
+    assert a["background"] is True
+    assert a["noise"] == pytest.approx(20 / W, rel=0.25)
+    assert b["noise"] / a["noise"] == pytest.approx(2.0, rel=0.15)
+
+
+def test_edge_width_follows_the_blur_in_mm():
+    sharp = metrics.measure(phantom(blur=1.0, noise=5))
+    soft = metrics.measure(phantom(blur=3.0, noise=5))
+    # 10-90 % of a Gaussian-blurred step: 2.56 sigma
+    assert soft["edge_mm"] == pytest.approx(2.56 * 3.0 * SPACING, rel=0.3)
+    assert soft["edge_mm"] > 1.8 * sharp["edge_mm"]
+
+
+def test_edge_enhancement_shows_as_halo():
+    plain = metrics.measure(phantom(halo=0.0, noise=5))
+    enhanced = metrics.measure(phantom(halo=1.5, noise=5))
+    assert enhanced["halo"] > plain["halo"] + 0.1
+
+
+def test_monochrome1_is_turned_and_measured_alike():
+    m2 = metrics.measure(phantom())
+    m1 = metrics.measure(phantom(mono1=True))
+    assert m1["background"] is True
+    assert m1["noise"] == pytest.approx(m2["noise"], rel=0.15)
+    assert m1["anatomy_frac"] == pytest.approx(m2["anatomy_frac"], abs=0.05)
+
+
+def test_framing_counts_the_empty_field():
+    m = metrics.measure(phantom())
+    # anatomy 384 px of 512 per side; with the 1 cm margin (50 px) 484 px: 1 - (484/512)^2 = 0.11
+    assert 0.05 < m["unused_frac"] < 0.15
+    full = metrics.measure(phantom(background=False))
+    assert full["background"] is False and full["unused_frac"] == 0
+
+
+def test_detector_clipping():
+    m = metrics.measure(phantom(clip=True))
+    assert m["clip_raw"] > 0.005
+    assert metrics.measure(phantom())["clip_raw"] == 0
+
+
+def test_preview_is_a_png():
+    data = png.preview(metrics.measure(phantom()))
+    assert data[:8] == b"\x89PNG\r\n\x1a\n" and len(data) > 1000
+
+
+def test_not_measurable_without_pixels():
+    ds = phantom()
+    del ds.PixelData
+    with pytest.raises(metrics.NotMeasurable):
+        metrics.measure(ds)
+
+
+# ------------------------------------------------------------------------------ indicators
+
+
+def test_iec_deviation_index_from_ei_and_target():
+    ds = Dataset()
+    ds.ExposureIndex, ds.TargetExposureIndex = "400", "200"
+    ind = indicator(ds)
+    assert ind["source"] == "iec" and ind["di"] == pytest.approx(3.01, abs=0.01)
+
+
+def test_ge_dei_from_the_private_block():
+    ds = Dataset()
+    block = ds.private_block(0x0011, "GEMS_GDXE_FALCON_04", create=True)
+    block.add_new(0x33, "DS", "0.5")
+    block.add_new(0x37, "DS", ["0.42", "1.27"])
+    block.add_new(0x12, "LT", "SMALL_PEDIATRIC")
+    ind = indicator(ds)
+    assert ind["source"] == "ge_dei" and ind["di"] == pytest.approx(-3.01, abs=0.01)
+    assert ind["size_class"] == "SMALL_PEDIATRIC" and ind["di_limits"][1] == pytest.approx(1.04,
+                                                                                           abs=0.01)
+    assert action(ind["di"], ind["di_limits"]) == "repeat"  # below TG-116's -3
+    assert action(0.0) == "target" and action(2.0) == "over" and action(3.5) == "excessive"
+    assert action(-1.5) == "under" and action(None) is None
+
+
+def test_only_original_presentation_images_are_eligible():
+    assert eligible(DX, {"image_type": ["ORIGINAL", "PRIMARY"]})
+    assert not eligible(DX, {"image_type": ["DERIVED", "SECONDARY"]})
+    assert not eligible("1.2.840.10008.5.1.4.1.1.1.1.1", {})  # for processing
+    assert not eligible("1.2.840.10008.5.1.4.1.1.7", {})  # secondary capture
+
+
+# --------------------------------------------------------------------------------- scoring
+
+
+class _Row:
+    def __init__(self, i, noise, mas=4.0):
+        self.id, self.noise, self.edge_mm, self.cnr = i, noise, 0.5, 20.0
+        self.halo, self.unused_frac, self.mas, self.kvp = 0.1, 0.1, mas, 60.0
+
+
+def _hist(n=40):
+    return [_Row(i, 0.010 + 0.0001 * i) for i in range(n)]
+
+
+def test_no_level_until_the_baseline_is_big_enough():
+    vals = {"noise": 0.011, "edge_mm": 0.5, "cnr": 20, "halo": 0.1, "unused_frac": 0.1}
+    r = score.score(vals, {"di": 0.0}, _hist(score.MIN_N - 1))
+    assert r["level"] is None and r["subscores"] == {"exposure": 100}
+
+
+def test_a_typical_image_is_good_and_a_noisy_one_is_marked_down():
+    typical = {"noise": 0.0115, "edge_mm": 0.5, "cnr": 20, "halo": 0.1, "unused_frac": 0.1}
+    r = score.score(typical, {"di": 0.0}, _hist())
+    assert r["level"] >= 4 and not r["suggestions"]
+    noisy = {**typical, "noise": 0.03}
+    r = score.score(noisy, {"di": -1.6, "mas": 4.0}, _hist())
+    assert r["subscores"]["noise"] == 0 and r["level"] <= 2
+    assert r["suggestions"][0]["code"] == "raise_mas"
+
+
+def test_dose_above_target_with_low_noise_suggests_less_mas():
+    vals = {"noise": 0.010, "edge_mm": 0.5, "cnr": 20, "halo": 0.1, "unused_frac": 0.1}
+    r = score.score(vals, {"di": 2.0, "mas": 8.0}, _hist())
+    assert any(s["code"] == "reduce_mas" for s in r["suggestions"])
+
+
+def test_baseline_keys_fall_back_to_anatomy_and_view():
+    class E:
+        anatomy, view = "Knee joint", "AP"
+    fine, coarse = score.baseline_keys(2, E(), None, "MEDIUM_PEDIATRIC")
+    assert coarse == "d2|aKNEE_JOINT|AP" and fine == coarse + "|cMEDIUM_PEDIATRIC"
+
+
+# ----------------------------------------------------------------------------------- cache
+
+
+def test_cache_keeps_files_private_and_prunes_by_age(tmp_path):
+    c = iqcache.ImageCache(tmp_path / "ic")
+    src = tmp_path / "x.dcm"
+    src.write_bytes(b"x")
+    p = c.put_file(src, "1.2.3", "1.2.3.4")
+    assert p.is_file() and not src.exists() and (p.stat().st_mode & 0o777) == 0o600
+    assert (p.parent.stat().st_mode & 0o777) == 0o700 and c.has("1.2.3", "1.2.3.4")
+    old = time.time() - 2 * 86400
+    os.utime(p, (old, old))
+    assert c.prune() == 1 and not p.parent.exists()
+
+
+# ------------------------------------------------------------------- import hook and scorer
+
+
+def _import(session, ds):
+    from dozimetrix.ingest.parse import parse
+    from dozimetrix.ingest.store import Store
+
+    return Store(session, SECRET, source="test").store(parse(ds))
+
+
+def test_a_flagged_device_queues_the_study_and_keeps_its_image(session):
+    from dozimetrix.db.models import Device, IqRequest
+
+    r = _import(session, phantom(study_uid="1.2.3.710", sop="1.2.3.710.1"))
+    assert r.status == "imported" and r.keep_image is None  # device not flagged
+    dev = session.scalar(select(Device).where(Device.station_name == "ROOM1"))
+    dev.image_quality = True
+    session.flush()
+    r = _import(session, phantom(study_uid="1.2.3.710", sop="1.2.3.710.2"))
+    assert r.keep_image == ("1.2.3.710", "1.2.3.710.2")
+    reqs = session.scalars(select(IqRequest).where(IqRequest.study_id == r.study_id)).all()
+    assert len(reqs) == 1 and reqs[0].status == "pending" and reqs[0].source == "ingest"
+    r = _import(session, phantom(study_uid="1.2.3.710", sop="1.2.3.710.3"))
+    assert len(session.scalars(select(IqRequest).where(
+        IqRequest.study_id == r.study_id)).all()) == 1  # one request while one waits
+
+
+def test_the_spool_worker_moves_a_kept_image_into_the_cache(tmp_path):
+    from dozimetrix.db.migrate import upgrade
+    from dozimetrix.db.models import Device
+    from dozimetrix.db.session import make_engine, make_sessionmaker
+    from dozimetrix.net.spool import Spool, SpoolWorker
+
+    url = f"sqlite:///{tmp_path / 'sw.sqlite3'}"  # its own database: the worker commits
+    upgrade(url)
+    maker = make_sessionmaker(make_engine(url))
+    with maker() as s:
+        _import(s, phantom(study_uid="1.2.3.720", sop="1.2.3.720.1"))
+        for d in s.scalars(select(Device).where(Device.station_name == "ROOM1")):
+            d.image_quality = True
+        s.commit()
+    spool = Spool(tmp_path / "spool")
+    ds = phantom(study_uid="1.2.3.720", sop="1.2.3.720.2")
+    spool.write("1.2.3.720.2", lambda p: ds.save_as(p, enforce_file_format=True))
+    w = SpoolWorker(spool, maker, SECRET, image_cache=tmp_path / "ic")
+    assert w.drain() == 1
+    assert iqcache.ImageCache(tmp_path / "ic").has("1.2.3.720", "1.2.3.720.2")
+    assert not list(spool.incoming.iterdir())
+
+
+def test_the_scorer_scores_cached_images_and_levels_them_once_the_baseline_fills(
+        tmp_path, session):
+    from dozimetrix.config import Settings
+    from dozimetrix.db.models import Device, ImageQuality, Study
+    from dozimetrix.imagequality import runner
+
+    c = iqcache.ImageCache(tmp_path / "imagecache")
+    study_uid = "1.2.3.730"
+    for i in range(score.MIN_N + 2):
+        ds = phantom(study_uid=study_uid, sop=f"{study_uid}.{i + 1}", seed=i,
+                     noise=20 if i < score.MIN_N + 1 else 60, size=384)
+        if i == 0:
+            _import(session, ds)
+            dev = session.scalar(select(Device).where(Device.station_name == "ROOM1"))
+            dev.image_quality = True
+            session.flush()
+        else:
+            _import(session, ds)
+        c.put_dataset(ds, study_uid, ds.SOPInstanceUID)
+    st = session.scalar(select(Study).where(Study.study_uid == study_uid))
+    out = runner.process(session, st.id, c, Settings(data_dir=tmp_path))
+    assert out["scored"] == score.MIN_N + 2 and out["failed"] == 0
+    rows = session.scalars(select(ImageQuality).where(ImageQuality.study_id == st.id)
+                           .order_by(ImageQuality.id)).all()
+    assert all(r.status == "done" and r.event_id is not None for r in rows)
+    assert rows[0].level is None  # scored before the baseline existed
+    runner.relevel(session, only_unlevelled=True, say=lambda _m: None)
+    assert all(r.level is not None for r in rows)
+    noisy = next(r for r in rows if r.sop_instance_uid.endswith(f".{score.MIN_N + 2}"))
+    typical = [r for r in rows if r is not noisy]
+    assert all(r.level == 5 for r in typical)  # alike: none marked down for noise of ranks
+    assert noisy.subscores["noise"] == 0 and noisy.level <= 2
+    assert any(s["code"] == "raise_mas" for s in noisy.suggestions)
+    assert c.path(study_uid, noisy.sop_instance_uid, ".png").is_file()
+    dev.image_quality = False
+    session.flush()
+
+
+def test_match_event_by_time_and_kv_for_a_dose_report_study():
+    from dozimetrix.imagequality.runner import match_event
+
+    class E:
+        def __init__(self, uid, t, kv):
+            self.event_uid, self.event_datetime, self.kvp, self.id = uid, t, kv, uid
+    t0 = dt.datetime(2025, 11, 6, 10, 15, 0)
+    evs = [E("a", t0 - dt.timedelta(seconds=40), 60), E("b", t0 + dt.timedelta(seconds=2), 60)]
+    ds = phantom()
+    assert match_event(ds, evs).event_uid == "b"
+    ds.IrradiationEventUID = "a"
+    assert match_event(ds, evs).event_uid == "a"
+
+
+# ------------------------------------------------------------------------------------- API
+
+
+def test_api_evaluate_is_admin_only_and_refuses_a_second_run(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from dozimetrix.api.app import create_app
+    from dozimetrix.config import Settings
+    from dozimetrix.db.migrate import upgrade
+    from dozimetrix.db.models import IqRequest, Study, User
+    from dozimetrix.db.session import make_engine, make_sessionmaker
+    from dozimetrix.imagequality import runner
+    from dozimetrix.security import hash_password
+
+    url = f"sqlite:///{tmp_path / 'iq.sqlite3'}"
+    upgrade(url)
+    engine = make_engine(url)
+    with make_sessionmaker(engine)() as s:
+        s.add_all([User(username="v", password_hash=hash_password("viewer-pass-1"), roles="viewer"),
+                   User(username="a", password_hash=hash_password("admin-pass-12"),
+                        roles="viewer,admin")])
+        from dozimetrix.seeds.loader import load_all
+
+        load_all(s)
+        s.add(Study(study_uid="9.9", modality="DX", source_kind="header", n_events=0))
+        s.add(Study(study_uid="9.8", modality="CT", source_kind="ct_rdsr", n_events=0))
+        s.commit()
+        dx = s.scalar(select(Study.id).where(Study.study_uid == "9.9"))
+        ct = s.scalar(select(Study.id).where(Study.study_uid == "9.8"))
+    spawned = []
+    monkeypatch.setattr(runner, "spawn", lambda settings, extra: spawned.append(extra))
+    client = TestClient(create_app(Settings(database_url=url, data_dir=tmp_path), engine=engine,
+                                   secret=SECRET))
+
+    def login(u, p):
+        client.cookies.clear()
+        assert client.post("/api/login", json={"username": u, "password": p}).status_code == 200
+    login("v", "viewer-pass-1")
+    assert client.post(f"/api/studies/{dx}/image-quality").status_code == 403
+    body = client.get(f"/api/studies/{dx}").json()["image_quality"]
+    assert body["images"] == [] and body["request"] is None
+    login("a", "admin-pass-12")
+    assert client.post(f"/api/studies/{ct}/image-quality").status_code == 400
+    assert client.post(f"/api/studies/{dx}/image-quality").status_code == 202
+    assert spawned == [["--pending"]]
+    assert client.post(f"/api/studies/{dx}/image-quality").status_code == 409
+    with make_sessionmaker(engine)() as s:
+        assert s.scalar(select(IqRequest.status).where(IqRequest.study_id == dx)) == "pending"
+    assert client.get(f"/api/studies/{dx}").json()["image_quality"]["request"]["status"] == \
+        "pending"
+    assert client.get(f"/api/studies/{dx}/image-quality/1/preview.png").status_code == 404

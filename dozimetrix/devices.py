@@ -86,7 +86,7 @@ def adopt(alias: Device, survivor: Device) -> None:
     settings, as a merge on the Devices page does."""
     alias.merged_into_id = survivor.id
     for f in ("is_local", "modality_override", "his_policy", "decommissioned",
-              "decommissioned_on"):
+              "decommissioned_on", "image_quality"):
         setattr(alias, f, getattr(survivor, f))
 
 

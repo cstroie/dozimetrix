@@ -91,6 +91,11 @@ def update_device(session: Session, device_id: int, patch: dict) -> dict:
         changes["decommissioned_on"] = (iso_day(phys.decommissioned_on), iso_day(day))
         for d in group:
             d.decommissioned_on = day
+    if "image_quality" in patch:
+        on = bool(patch["image_quality"])
+        changes["image_quality"] = (bool(phys.image_quality), on)
+        for d in group:
+            d.image_quality = on
     if not changes:
         raise AdminError("nothing to change")
     session.flush()
@@ -120,6 +125,7 @@ def merge_devices(session: Session, record_ids: list[int], survivor_id: int,
             d.his_policy = survivor.his_policy
             d.decommissioned = survivor.decommissioned
             d.decommissioned_on = survivor.decommissioned_on
+            d.image_quality = survivor.image_quality
             moved.append(d.id)
     if display_name:
         survivor.display_name = display_name.strip()[:128]

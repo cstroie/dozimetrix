@@ -167,6 +167,7 @@ def devices(session: Session) -> dict:
             "decommissioned": bool(d.decommissioned),
             "decommissioned_on": d.decommissioned_on.isoformat() if d.decommissioned_on
             else None,
+            "image_quality": bool(d.image_quality),
         })
     from .admin import dismissed
 

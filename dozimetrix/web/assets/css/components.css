@@ -434,3 +434,24 @@ dx-data-grid > .panel-head > .count-line { margin-right: auto; }
 /* the study title bar's buttons stay one group on one line: when they do not fit beside the badge or
    the unit switch, the whole group takes the next line */
 .head-acts { flex-wrap: nowrap; }
+
+/* Image quality panel of a DX/CR study (components/image-quality.js) */
+.iq-panel .iq-image { display: grid; grid-template-columns: 220px 1fr; gap: var(--sp-3); padding: 10px 12px; border-top: 1px solid var(--line); }
+.iq-panel .iq-preview img { display: block; max-width: 220px; max-height: 280px; border: 1px solid var(--line); }
+.iq-panel .iq-preview.none { width: 220px; padding: 12px 0; }
+.iq-panel .iq-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.iq-panel .iq-subs { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 2px 16px; margin-top: 6px; }
+.iq-panel .iq-sub { display: grid; grid-template-columns: 76px 1fr 28px; gap: 6px; align-items: center; }
+.iq-panel .iq-bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.iq-panel .iq-bar .fill { display: block; height: 100%; }
+.iq-panel .iq-bar .fill.ok { background: var(--ok); }
+.iq-panel .iq-bar .fill.warn { background: var(--warn); }
+.iq-panel .iq-bar .fill.alert { background: var(--alert); }
+.iq-panel .iq-sug { margin: 6px 0 0; padding-left: 0; list-style: none; font-size: var(--fs-sm); }
+.iq-panel .iq-sug li { margin: 3px 0; }
+.iq-panel .iq-details { margin-top: 6px; }
+.iq-panel .iq-empty, .iq-panel .iq-note { padding: 6px 12px; margin: 0; }
+@media (max-width: 767.98px) {
+  .iq-panel .iq-image { grid-template-columns: 1fr; }
+  .iq-panel .iq-preview img { max-width: 100%; }
+}

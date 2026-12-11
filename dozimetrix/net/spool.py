@@ -88,7 +88,8 @@ class SpoolWorker(threading.Thread):
     def __init__(self, spool: Spool, maker: sessionmaker[Session], secret: bytes,
                  keep: bool = False, interval: float = 1.0, batch: int = 100,
                  notify=None, device_alerts: bool = False, retention_days: int = 0,
-                 digests: bool | None = None):
+                 digests: bool | None = None, image_cache: Path | None = None,
+                 iq_kick: bool = False):
         super().__init__(name="dozimetrix-spool", daemon=True)
         self.spool, self.maker, self.secret = spool, maker, secret
         self.keep, self.interval, self.batch = keep, interval, batch
@@ -106,6 +107,12 @@ class SpoolWorker(threading.Thread):
         self.stats: dict[str, int] = {}
         self.retention_days = retention_days  # failed/ and archive/: 0 keeps everything
         self._last_prune = float("-inf")
+        # images of devices with image quality on go here instead of being deleted (and the
+        # live receiver prunes it and starts the scorer: iq_kick)
+        self.image_cache = image_cache
+        self.run_iq = iq_kick
+        self._last_iq = float("-inf")
+        self._last_cache_prune = float("-inf")
 
     def run(self) -> None:
         while not self.stop_event.is_set():
@@ -115,6 +122,7 @@ class SpoolWorker(threading.Thread):
                     self.digests()
                     self.repair_derived()
                     self.prune()
+                    self.image_quality()
                     self.dispatch()
                     self.stop_event.wait(self.interval)
             except Exception:  # keep the worker alive; the object stays in incoming/
@@ -245,6 +253,29 @@ class SpoolWorker(threading.Thread):
             log.info("removed %d spool files older than %d days", removed, days)
         return removed
 
+    def image_quality(self, every: float = 60.0) -> None:
+        """Hourly: drop cached images past their day. Every minute: start the scorer when
+        studies wait for it (its own process and lock: imagequality/runner.py)."""
+        if not self.run_iq:
+            return
+        now = time.monotonic()
+        try:
+            if self.image_cache is not None and now - self._last_cache_prune >= 3600:
+                self._last_cache_prune = now
+                from ..imagequality.cache import ImageCache
+
+                n = ImageCache(self.image_cache).prune()
+                if n:
+                    log.info("image cache: removed %d file(s) older than a day", n)
+            if now - self._last_iq >= every:
+                self._last_iq = now
+                from ..imagequality import runner
+
+                if runner.kick(self.maker):
+                    log.info("image quality: scorer started")
+        except Exception:  # noqa: BLE001 – never stops the import
+            self._failed("image_quality", "image quality housekeeping failed")
+
     def drain(self) -> int:
         """Import what is pending now; return the number of files handled."""
         self.spool.recover()
@@ -253,10 +284,10 @@ class SpoolWorker(threading.Thread):
             return 0
         # files leave the queue only once their rows are committed: a rollback puts the whole
         # batch back, so nothing is deleted or counted that the database does not hold
-        done: list[tuple[Path, str, str]] = []
+        done: list[tuple[Path, str, str, tuple[str, str] | None]] = []
 
         def put_back() -> None:
-            for work, _, _ in done:
+            for work, *_ in done:
                 work.rename(work.with_suffix(".dcm"))
             self.stats["retried"] = self.stats.get("retried", 0) + len(done)
 
@@ -266,15 +297,15 @@ class SpoolWorker(threading.Thread):
                 work = self.spool.claim(path)
                 if work is None:
                     continue
-                status, message = self._one(session, store, work)
+                status, message, keep = self._one(session, store, work)
                 if status == "retry":  # put it back, with the batch, and try again later
-                    done.append((work, status, message))
+                    done.append((work, status, message, keep))
                     log.warning("database error, will retry %s: %s", path.name,
                                 message.split(":", 1)[0])
                     session.rollback()
                     put_back()
                     return 0
-                done.append((work, status, message))
+                done.append((work, status, message, keep))
             try:
                 session.commit()
             except SQLAlchemyError as e:
@@ -282,28 +313,39 @@ class SpoolWorker(threading.Thread):
                 session.rollback()
                 put_back()
                 return 0
-        for work, status, message in done:
+        for work, status, message, keep in done:
             self.stats[status] = self.stats.get(status, 0) + 1
-            self._dispose(work, status, message)
+            self._dispose(work, status, message, keep)
         return len(done)
 
-    def _one(self, session: Session, store: Store, path: Path) -> tuple[str, str]:
+    def _one(self, session: Session, store: Store,
+             path: Path) -> tuple[str, str, tuple[str, str] | None]:
         try:
             ds = read(path)
             if "SOPInstanceUID" not in ds or "SOPClassUID" not in ds:
-                return "failed", "not a DICOM object (no SOP Instance/Class UID)"
+                return "failed", "not a DICOM object (no SOP Instance/Class UID)", None
             with session.begin_nested():
                 r = store.store(parse(ds))
-            return r.status, r.message
+            return r.status, r.message, r.keep_image
         except OperationalError as e:  # database unavailable/locked: not the object's fault
-            return "retry", f"{type(e).__name__}: {e}"
+            return "retry", f"{type(e).__name__}: {e}", None
         except IntegrityError as e:  # a concurrent import created the same row: try again
-            return "retry", f"{type(e).__name__}: {e}"
+            return "retry", f"{type(e).__name__}: {e}", None
         except Exception as e:
-            return "failed", f"{type(e).__name__}: {e}"
+            return "failed", f"{type(e).__name__}: {e}", None
 
-    def _dispose(self, path: Path, status: str, message: str) -> None:
+    def _dispose(self, path: Path, status: str, message: str,
+                 keep: tuple[str, str] | None = None) -> None:
         name = path.with_suffix(".dcm").name
+        if keep is not None and status != "failed" and self.image_cache is not None:
+            from ..imagequality.cache import ImageCache
+
+            try:  # the image is scored later (imagequality/runner.py) and kept a day
+                ImageCache(self.image_cache).put_file(path, *keep, move=not self.keep)
+                if not self.keep:
+                    return
+            except OSError:
+                log.warning("could not keep %s for image quality", name)
         if status == "failed":
             target = self.spool.failed / name
             shutil.move(path, target)

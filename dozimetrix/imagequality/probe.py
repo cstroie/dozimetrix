@@ -57,9 +57,10 @@ def describe(ds) -> list[str]:
             out.append(f"{kw}: {_value(ds[kw])}")
     for seq in ("VOILUTSequence", "ModalityLUTSequence", "PresentationLUTSequence"):
         if seq in ds:
-            item = ds[seq][0]
+            items = ds[seq].value
+            item = items[0]
             desc = item.get("LUTDescriptor")
-            out.append(f"{seq}: {len(ds[seq])} item(s), descriptor {list(desc) if desc else '?'}, "
+            out.append(f"{seq}: {len(items)} item(s), descriptor {list(desc) if desc else '?'}, "
                        f"explanation {item.get('LUTExplanation', '')!r}")
     out.append("-- private elements --")
     for elem in _walk(ds):

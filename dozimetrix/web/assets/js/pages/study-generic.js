@@ -10,6 +10,7 @@ import { hisPanel, weightNote } from '../components/his-panel.js';
 import { t } from '../core/i18n.js';
 import { num, smart, dap, dapUnit, clock, DAP_UNITS } from '../core/format.js';
 import { studyActions } from '../components/study-actions.js';
+import { attachImageQuality, iqColumn, iqPanel, evaluateButton } from '../components/image-quality.js';
 import { studyHref, setGlandularity, isSample } from '../core/api.js';
 import { studyNav } from '../core/study-nav.js';
 import { prefs } from '../core/prefs.js';
@@ -376,6 +377,12 @@ function rxColumns() {
   ];
 }
 
+// the IQ level right after DI (the exposure's own indicators side by side)
+function withIq(cols, s) {
+  const i = cols.findIndex((c) => c.key === 'deviation_index');
+  return [...cols.slice(0, i + 1), iqColumn(s), ...cols.slice(i + 1)];
+}
+
 // |DI| > 3: the detector dose is outside the target (IEC 62494-1); flagged, not alarmed
 function diCell(e) {
   if (e.deviation_index != null) {
@@ -502,6 +509,7 @@ export function renderStudy(page, s, { identityLink, docLinks, ackAlert }) {
   const KIND = { ct: ['CT series', 'series', 'grid.ct-series', ctColumns], nm: ['Administrations', 'administrations', 'grid.nm-admin', nmColumns],
     mg: ['Views', 'views', 'grid.mg-views', mgColumns], rx: ['Exposures', 'exposures', 'grid.rx-exposures', rxColumns] }[kind];
   ev.forEach((e) => { e._kg = p.weight_kg; });
+  if (kind === 'rx') attachImageQuality(s, ev);
   // PET/CT, SPECT/CT: the CT series above, the administrations in their own table below
   const admins = ev.filter((e) => e.agent !== undefined);
   let adminGrid = null;
@@ -515,7 +523,7 @@ export function renderStudy(page, s, { identityLink, docLinks, ackAlert }) {
   const shown = kind === 'ct' ? ev.filter((e) => e.agent === undefined) : ev;
   const grid = h('dx-data-grid', { class: 'study-events', label: KIND[0], noun: KIND[1], 'storage-key': KIND[2] },
     h('button', { slot: 'actions', class: 'btn', type: 'button', onclick: () => exportRows(s, kind) }, 'CSV'));
-  grid.columns = seedHidden(KIND[2], KIND[3]());
+  grid.columns = seedHidden(KIND[2], kind === 'rx' && s.image_quality ? withIq(KIND[3](), s) : KIND[3]());
   grid.rowId = (e) => e.no;
   grid.setState({ sort: 'no', dir: 'asc', page: 1, size: 500 });
   grid.fetcher = async ({ sort, dir }) => {
@@ -530,7 +538,7 @@ export function renderStudy(page, s, { identityLink, docLinks, ackAlert }) {
   page.replaceChildren(
     pageHead(title, {},
       alertChip(s.alerts),
-      h('span', { class: 'spacer' }), h('span', { class: 'actions-end head-acts' }, studyActions(s), h('button', { class: 'btn no-print', type: 'button', onclick: () => print() }, t('study.print')), studyNav(s.id))),
+      h('span', { class: 'spacer' }), h('span', { class: 'actions-end head-acts' }, evaluateButton(s), studyActions(s), h('button', { class: 'btn no-print', type: 'button', onclick: () => print() }, t('study.print')), studyNav(s.id))),
     h('div', { class: 'detail' },
       h('div', { class: 'side' },
         h('section', { class: 'panel', 'aria-label': 'Patient and exam' },
@@ -553,6 +561,7 @@ export function renderStudy(page, s, { identityLink, docLinks, ackAlert }) {
         alertsPanel(s.alerts),
         findings.length ? h('section', { class: 'panel' }, panelHead('Data quality', {}), ...findings) : null),
       h('div', { class: 'main' }, kind === 'nm' ? timelinePanel(kind, shown, grid) : drlPanel(kind, shown, grid, dapUnit), grid, adminGrid,
+        kind === 'rx' ? iqPanel(s, shown) : null,
         h('p', { class: 'muted small' }, ct
           ? 'DRL per series: the national DLP for the exam and age group where the country has national DRLs, else RP 185; CTDIvol from RP 185 (head by age, body by weight). Localizers excluded.'
           : kind === 'nm' ? 'Administered activity per injection; a delayed scan of the same injection counts it once, on the first study.'

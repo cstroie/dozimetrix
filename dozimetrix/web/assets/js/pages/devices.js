@@ -93,6 +93,22 @@ function statusCell(main) {
       : null);
 }
 
+/** Image quality on: every new DX/CR study of the device is scored (imagequality/). */
+function iqCell(main) {
+  const mod = main.modality_override || main.modality;
+  if (!['DX', 'CR'].includes(mod)) return h('span', { class: 'muted' }, '—');
+  return h('label', { class: 'row', style: { gap: '4px', 'flex-wrap': 'nowrap' },
+    title: 'Score the diagnostic image quality of every new study. Its images are kept one day. A device that sends a dose report (RDSR) does not send its images with it: they are fetched from the PACS for every study (load on the PACS).' },
+  h('input', { type: 'checkbox', checked: !!main.image_quality, 'aria-label': `Image quality scoring for ${main.display_name}`,
+    onchange: (e) => {
+      const on = e.target.checked;
+      const msg = `${main.display_name}: image quality ${on ? 'on' : 'off'}`;
+      if (!isSample) { save(updateDevice(main.id, { image_quality: on }), msg); return; }
+      main.image_quality = on;
+      toast(`${msg} (sample mode, this page only)`);
+    } }), h('span', { class: 'small' }, 'score'));
+}
+
 function renderTable(tbody) {
   clear(tbody);
   for (const recs of visibleGroups()) {
@@ -133,6 +149,7 @@ function renderTable(tbody) {
           : save(updateDevice(main.id, { his_policy: e.target.value }), `${main.display_name}: HIS ${e.target.value}`)) },
       [['full', 'full'], ['patient', 'patient'], ['none', 'off']].map(([v, l]) =>
         h('option', { value: v, selected: v === (main.his_policy || 'full') }, l)))),
+      h('td', {}, iqCell(main)),
       h('td', {}, statusCell(main)),
       h('td', { class: 'r num' }, num(total)),
       h('td', {}, lastTag(last, main.decommissioned))));
@@ -150,6 +167,7 @@ function renderTable(tbody) {
             ? h('button', { class: 'btn xs', type: 'button', title: 'Make this record a separate device again',
               onclick: () => save(splitDevice(r.id), `${r.station} split off`) }, 'Split')
             : null),
+          h('td', {}),
           h('td', {}),
           h('td', { class: 'r num' }, num(r.studies)),
           h('td', { class: 'mono muted' }, dateTime(r.last_study).slice(0, 10))));
@@ -293,8 +311,8 @@ function render() {
             h('th', { scope: 'col' }, h('input', { type: 'checkbox', 'aria-label': 'Select all shown devices',
               checked: visibleGroups().length > 0 && visibleGroups().every((g) => selected.has(g[0].id)),
               onchange: (e) => { for (const g of visibleGroups()) { if (e.target.checked) selected.add(g[0].id); else selected.delete(g[0].id); } render(); } })),
-            ['Display name', 'Manufacturer · model', 'Serial', 'Station', 'Modality', 'Origin', 'HIS', 'Status', 'Studies', 'Last study']
-              .map((x, i) => h('th', { scope: 'col', class: i === 8 ? 'r' : '' }, x)))),
+            ['Display name', 'Manufacturer · model', 'Serial', 'Station', 'Modality', 'Origin', 'HIS', 'Image quality', 'Status', 'Studies', 'Last study']
+              .map((x, i) => h('th', { scope: 'col', class: i === 9 ? 'r' : '' }, x)))),
           tbody))),
       inspector()));
   renderTable(tbody);

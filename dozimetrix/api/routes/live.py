@@ -58,9 +58,12 @@ def register(app, h) -> dict:
                              .order_by(Alert.id)).all()
         his = session.get(HisLookup, sid)
         pat = session.get(Patient, st.patient_id) if st.patient_id else None
+        from ...imagequality.view import stamp as iq_stamp
+
         return {"at": st.updated_at, "events": list(ev), "alerts": [list(a) for a in al],
                 "his": [his.status, his.fetched_at] if his else None,
-                "patient": pat.updated_at if pat else None}
+                "patient": pat.updated_at if pat else None,
+                "iq": iq_stamp(session, sid) if st.modality in ("DX", "CR") else None}
 
     def his_waiting(session) -> dict:
         """Why pending HIS lookups wait: due now, a retry later (forms come late) or history

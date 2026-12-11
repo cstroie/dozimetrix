@@ -1,0 +1,107 @@
+// Image quality of a DX/CR study's images (imagequality/ on the server): the level column of the
+// exposures table, the panel below it (sub-scores, suggestions, the marked preview) and the
+// "Evaluate image quality" button (admin; the server enforces the role).
+import { h, toast, panel, loading } from '../core/dom.js';
+import { confirmDialog } from '../core/confirm.js';
+import { num } from '../core/format.js';
+import { evaluateImageQuality, isSample } from '../core/api.js';
+
+const LEVEL_TAG = { 5: 'ok', 4: 'ok', 3: 'info', 2: 'warn', 1: 'alert' };
+const SUBS = [['exposure', 'Exposure'], ['noise', 'Noise'], ['sharpness', 'Sharpness'],
+  ['contrast', 'Contrast'], ['processing', 'Processing'], ['framing', 'Framing']];
+const SEV_TAG = { 3: 'alert', 2: 'warn', 1: 'info' };
+const DI_SRC = { iec: 'DI (IEC 62494-1)', ge_dei: 'DI ≈ 10·log10(GE DEI)' };
+
+const waiting = (iq) => ['pending', 'running'].includes(iq?.request?.status);
+
+/** Attach each image's result to its exposure row (``e._iq``). */
+export function attachImageQuality(s, events) {
+  const by = new Map((s.image_quality?.images || []).filter((i) => i.event_uid).map((i) => [i.event_uid, i]));
+  events.forEach((e) => { e._iq = by.get(e.uid) || null; });
+}
+
+/** The exposures table's IQ column. */
+export function iqColumn(s) {
+  return { key: 'iq', label: 'IQ', sortable: false, render: (e) => iqCell(e, s.image_quality) };
+}
+
+function iqCell(e, iq) {
+  const r = e._iq;
+  if (!r) return waiting(iq) ? h('span', { class: 'muted', title: 'Being evaluated' }, '…') : '';
+  if (r.status !== 'done') return h('span', { class: 'muted', title: r.reason || r.status }, r.status);
+  if (r.level == null) return h('span', { class: 'muted', title: `Baseline building: ${r.baseline.n} of ${r.baseline.min} comparable images` }, `n ${r.baseline.n}/${r.baseline.min}`);
+  return h('a', { href: `#iq-${r.id}`, class: `tag ${LEVEL_TAG[r.level]}`, title: `${r.label} (${num(r.overall, 0)}/100): see Image quality below` }, r.label);
+}
+
+/** The "Evaluate image quality" button, for DX/CR studies. */
+export function evaluateButton(s) {
+  if (isSample || !['DX', 'CR'].includes(s.modality)) return null;
+  const iq = s.image_quality;
+  const b = h('button', { class: 'btn no-print', type: 'button', disabled: waiting(iq),
+    title: 'Score the diagnostic image quality of each exposure: from the image cache, else the images are fetched from the PACS' }, 'Evaluate image quality');
+  b.addEventListener('click', async () => {
+    const cached = (iq?.images || []).some((i) => i.preview);
+    if (!cached && !(await confirmDialog('The images of this study are fetched from the PACS (full size), kept one day and scored. This is recorded in the audit log.', { title: 'Evaluate image quality', label: 'Fetch and evaluate' }))) return;
+    b.disabled = true;
+    try { await evaluateImageQuality(s.id); toast('Evaluation started: the results appear here when done'); } catch (err) { toast(err.message); b.disabled = false; }
+  });
+  return b;
+}
+
+function status(iq) {
+  const r = iq.request;
+  if (!r) return iq.device_enabled ? 'Scored automatically for this device' : 'Not evaluated (Evaluate image quality fetches the images from the PACS)';
+  const at = r.at ? r.at.replace('T', ' ') : '';
+  if (r.status === 'pending') return `Queued ${at}`;
+  if (r.status === 'running') return `Evaluating since ${at}`;
+  if (r.status === 'failed') return `Failed ${at}: ${r.reason || ''}`;
+  return `Evaluated ${at}${r.reason ? ` · ${r.reason}` : ''}`;
+}
+
+/** The Image quality panel (null for a study that is not DX/CR). */
+export function iqPanel(s, events) {
+  const iq = s.image_quality;
+  if (!iq) return null;
+  const no = new Map(events.map((e) => [e.uid, e.no]));
+  const body = iq.images.length ? iq.images.map((r) => imageCard(s, r, no.get(r.event_uid), iq))
+    : [h('p', { class: 'muted small iq-empty' }, waiting(iq) ? loading('Evaluating…') : 'No image scored yet.')];
+  return panel('Image quality', { sub: status(iq), cls: 'iq-panel' }, ...body,
+    h('p', { class: 'muted small iq-note' }, 'Relative to the baseline: this device\'s scored images of the same exam, projection and size. Sub-scores 100 = as good as most; the level is not a diagnosis (readers\' grades will anchor it). Noise is read at mid-grey of the display; DI by AAPM TG-116.'));
+}
+
+function imageCard(s, r, no, iq) {
+  const head = h('div', { class: 'iq-head' },
+    h('strong', {}, no ? `Exposure ${no}` : 'Image'),
+    r.level != null ? h('span', { class: `tag ${LEVEL_TAG[r.level]}` }, r.label) : null,
+    r.overall != null ? h('span', { class: 'mono small' }, `${num(r.overall, 0)}/100`) : null,
+    r.status !== 'done' ? h('span', { class: 'tag warn', title: r.reason || '' }, r.status) : null,
+    r.level == null && r.status === 'done' ? h('span', { class: 'muted small' }, `baseline building: ${r.baseline.n}/${r.baseline.min} comparable images`) : null,
+    r.di != null ? h('span', { class: 'mono small', title: DI_SRC[r.di_source] || '' }, `DI ${num(r.di, 1)}${r.di_source === 'ge_dei' ? ' (GE)' : ''}${r.di_action ? ` · ${r.di_action}` : ''}`) : null);
+  const subs = h('div', { class: 'iq-subs' }, SUBS.filter(([k]) => r.subscores[k] != null).map(([k, label]) => {
+    const v = r.subscores[k];
+    return h('div', { class: 'iq-sub' }, h('span', { class: 'small' }, label),
+      h('span', { class: 'iq-bar', title: `${label}: ${v}/100` }, h('span', { class: `fill ${v < 30 ? 'alert' : v < 50 ? 'warn' : 'ok'}`, style: { width: `${v}%` } })),
+      h('span', { class: 'mono small r' }, String(v)));
+  }));
+  const sug = r.suggestions.length ? h('ul', { class: 'iq-sug' }, r.suggestions.map((x) => h('li', {},
+    h('span', { class: `tag ${SEV_TAG[x.severity] || 'info'}` }, x.severity >= 3 ? 'act' : x.severity === 2 ? 'improve' : 'note'), ' ', x.text)))
+    : (r.status === 'done' && r.level != null ? h('p', { class: 'small m0' }, 'Nothing to improve found.') : null);
+  const m = r.measures || {};
+  const pct = (v) => (v == null ? '—' : `${num(v * 100, 1)} %`);
+  const details = h('details', { class: 'iq-details small' }, h('summary', {}, 'Measurements'),
+    h('dl', { class: 'kv' },
+      h('dt', {}, 'Noise (mid-grey)'), h('dd', { class: 'mono' }, m.noise == null ? '—' : `${num(m.noise * 100, 2)} % of the display range`),
+      h('dt', {}, 'Edge width 10–90 %'), h('dd', { class: 'mono' }, m.edge_mm == null ? '—' : `${num(m.edge_mm, 2)} mm (p90 ${num(m.edge_p90_mm, 2)}; direction ratio ${num(m.edge_anisotropy, 2)})`),
+      h('dt', {}, 'Edge overshoot'), h('dd', { class: 'mono' }, pct(m.halo)),
+      h('dt', {}, 'Bone/soft-tissue CNR'), h('dd', { class: 'mono' }, m.cnr == null ? '—' : num(m.cnr, 1)),
+      h('dt', {}, 'Display range used'), h('dd', { class: 'mono' }, pct(m.range_used)),
+      h('dt', {}, 'Clipped'), h('dd', { class: 'mono' }, `detector ${pct(m.clip_raw)} · black ${pct(m.clip_black)} · white ${pct(m.clip_white)}`),
+      h('dt', {}, 'Empty field'), h('dd', { class: 'mono' }, pct(m.unused_frac)),
+      h('dt', {}, 'Field'), h('dd', { class: 'mono' }, m.field_mm ? `${num(m.field_mm[0] / 10, 1)} × ${num(m.field_mm[1] / 10, 1)} cm` : '—'),
+      h('dt', {}, 'Baseline'), h('dd', { class: 'mono' }, `${r.baseline.key || '—'} (n ${r.baseline.n ?? 0})`),
+      r.size_class ? [h('dt', {}, 'Console size class'), h('dd', { class: 'mono' }, r.size_class)] : null));
+  const img = r.preview ? h('a', { href: `/api/studies/${s.id}/image-quality/${r.id}/preview.png`, target: '_blank', rel: 'noopener', class: 'iq-preview', title: 'Open the preview (green: field, cyan: anatomy, yellow: noise tiles, magenta: edges, red: clipped)' },
+    h('img', { src: `/api/studies/${s.id}/image-quality/${r.id}/preview.png`, alt: `Preview of exposure ${no || ''} with the measured regions marked`, loading: 'lazy' }))
+    : (iq.preview_hidden ? null : h('div', { class: 'iq-preview none muted small' }, 'Image no longer cached'));
+  return h('div', { class: 'iq-image', id: `iq-${r.id}` }, img, h('div', { class: 'iq-text' }, head, subs, sug, details));
+}

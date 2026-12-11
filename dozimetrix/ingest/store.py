@@ -58,6 +58,8 @@ class Result:
     study_id: int | None = None
     events_added: int = 0
     message: str = ""
+    # (study uid, sop uid): the received image is kept in the image cache, not deleted
+    keep_image: tuple[str, str] | None = None
 
 
 DERIVE_FAILED = "derive failed"  # in IngestedObject.message: see maintenance.repair_failed_derive
@@ -248,10 +250,12 @@ class Store:
 
         existing = list(self.session.scalars(select(Event).where(Event.study_id == study.id)))
         plan = plan_merge(existing, obj.events, obj.kind, normalize=zero_as_missing)
+        keep = self._image_quality(obj, device, study)
         if plan.superseded:
             self._record(obj, study.id, "superseded", "study has a dose report", seen)
             return self._count(Result("superseded", study.id,
-                                      message="a dose report already covers this study"))
+                                      message="a dose report already covers this study",
+                                      keep_image=keep))
         for e in plan.delete:
             self.session.delete(e)
         for old, values in plan.update:
@@ -283,7 +287,25 @@ class Store:
                      seen)
         self.stats["events_added"] += added
         self.stats["studies_new" if new_study else "studies_updated"] += 1
-        return self._count(Result("imported", study.id, added))
+        return self._count(Result("imported", study.id, added, keep_image=keep))
+
+    def _image_quality(self, obj: ParsedObject, device, study) -> tuple[str, str] | None:
+        """A device with image quality on: queue the study for scoring (once while one waits),
+        and keep a received DX/CR image for it (its (study, sop) uids), not deleted."""
+        if device is None or not device.image_quality or study.modality not in ("DX", "CR"):
+            return None
+        from ..db.models import IqRequest
+        from ..imagequality import eligible
+
+        waiting = self.session.scalar(select(IqRequest.id).where(
+            IqRequest.study_id == study.id, IqRequest.status.in_(("pending", "running"))))
+        if waiting is None:
+            self.session.add(IqRequest(study_id=study.id, source="ingest", status="pending"))
+            self.stats["iq_queued"] += 1
+        if obj.kind == "header" and obj.events and eligible(
+                obj.sop_class_uid, obj.events[0].get("extra_json") or {}):
+            return study.study_uid, obj.sop_instance_uid
+        return None
 
     # ------------------------------------------------------------------ helpers
 

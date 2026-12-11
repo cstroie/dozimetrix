@@ -790,6 +790,68 @@ def _cmd_patient(args: argparse.Namespace) -> int:
     return 0
 
 
+def _image_cache(s):
+    """Where DX/CR images wait a day for their image-quality scoring (imagequality/cache.py)."""
+    from pathlib import Path
+
+    return Path(s.data_dir) / "imagecache"
+
+def _cmd_iq(args: argparse.Namespace) -> int:
+    """Image quality: score what waits, one study, one file, or re-level from the stored
+    measurements (imagequality/)."""
+    import logging
+
+    from .db.session import make_engine, make_sessionmaker
+    from .imagequality import runner
+
+    logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(name)s %(message)s")
+    if args.file:
+        import json
+
+        import pydicom
+
+        from .imagequality import metrics, score
+        from .imagequality.indicator import indicator
+
+        for f in args.file:
+            ds = pydicom.dcmread(f)
+            try:
+                m = metrics.measure(ds)
+            except metrics.NotMeasurable as e:
+                print(f"{f}: not measured: {e}")
+                continue
+            ind = indicator(ds)
+            out = {k: v for k, v in m.items() if not k.startswith("_")
+                   and k not in ("noise_tiles", "edge_points")}
+            out["indicator"] = ind
+            out["absolute"] = score.score(
+                {k: m[k] for k in ("noise", "edge_mm", "cnr", "halo", "unused_frac")},
+                {"di": ind.get("di"), "di_limits": ind.get("di_limits"),
+                 "di_source": ind.get("source"), "clip_raw": m["clip_raw"],
+                 "clip_black": m["clip_black"], "clip_white": m["clip_white"],
+                 "offset": m["offset"]}, [])
+            if args.preview:
+                from .imagequality.png import preview
+
+                with open(args.preview, "wb") as fh:
+                    fh.write(preview(m))
+            print(f"{f}:")
+            print(json.dumps(out, indent=1, default=str))
+        return 0
+    s = load_settings()
+    maker = make_sessionmaker(make_engine(args.url or s.database_url))
+    if args.relevel:
+        with maker() as session:
+            runner.relevel(session)
+        return 0
+    if args.study is None and not args.pending:
+        print("give --pending, --study ID, --relevel or FILE ...")
+        return 2
+    out = runner.run(maker, s, study_id=args.study, by=args.by)
+    print(out)
+    return 1 if out.get("busy") else 0
+
+
 def _cmd_iq_probe(args: argparse.Namespace) -> int:
     """Fetch one DX/CR image of a device from the PACS into memory and describe it (phase 0 of
     the image-quality work: compression, VOI LUT, spacing, vendor exposure tags)."""
@@ -816,15 +878,15 @@ def _cmd_iq_probe(args: argparse.Namespace) -> int:
         print("the PACS returned no DX/CR image for that study")
         return 1
     print(f"series: {series['modality']} {series['description']!r}, {series['instances']} image(s)")
-    for line in probe.describe(ds) + probe.pixels(ds):
-        print(line)
-    if args.save:
+    if args.save:  # first: a failure below must not need another C-GET
         import os
 
         fd = os.open(args.save, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "wb") as f:
             ds.save_as(f, enforce_file_format=True)
         print(f"saved to {args.save}")
+    for line in probe.describe(ds) + probe.pixels(ds):
+        print(line)
     return 0
 
 
@@ -857,7 +919,8 @@ def _cmd_study_refetch(args: argparse.Namespace) -> int:
         session.add(AuditLog(username=args.by or f"cli:{getpass.getuser()}", action="refetch",
                              target=f"study:{args.study}", detail=out))
         session.commit()
-    worker = SpoolWorker(Spool(s.spool_dir), maker, _secret(), keep=s.keep_received)
+    worker = SpoolWorker(Spool(s.spool_dir), maker, _secret(), keep=s.keep_received,
+                         image_cache=_image_cache(s))
 
     def drain() -> int:
         total = 0
@@ -1352,7 +1415,8 @@ def _cmd_receive(args: argparse.Namespace) -> int:
     maker = make_sessionmaker(make_engine(args.url or s.database_url))
     worker = SpoolWorker(spool, maker, _secret(), keep=s.keep_received,
                          notify=s.notify, device_alerts=True, digests=True,
-                         retention_days=s.spool_retention_days)
+                         retention_days=s.spool_retention_days,
+                         image_cache=_image_cache(s), iq_kick=True)
     from .net import nodes
 
     while True:  # a database that is down at start (reboot, maintenance) is waited for
@@ -1573,7 +1637,8 @@ def _cmd_qr(args: argparse.Namespace) -> int:
     except _Usage as e:
         print(e)
         return 2
-    worker = SpoolWorker(Spool(s.spool_dir), maker, _secret(), keep=s.keep_received)
+    worker = SpoolWorker(Spool(s.spool_dir), maker, _secret(), keep=s.keep_received,
+                         image_cache=_image_cache(s))
 
     def drain() -> int:
         n = total = 0
@@ -1860,6 +1925,19 @@ def build_parser() -> argparse.ArgumentParser:
     sf.add_argument("--by", help="user name for the audit log")
     sf.add_argument("--url")
     sf.set_defaults(func=_cmd_study_refetch)
+
+    iq = sub.add_parser("iq", help="image quality of DX/CR images: score the studies waiting, "
+                                   "one study, image files, or re-level")
+    iq.add_argument("file", nargs="*", help="DICOM files: measure and print (no database)")
+    iq.add_argument("--pending", action="store_true", help="score the studies waiting")
+    iq.add_argument("--study", type=int, help="score one study now (its images fetched if "
+                                              "not cached)")
+    iq.add_argument("--relevel", action="store_true",
+                    help="score every image again from its stored measurements")
+    iq.add_argument("--preview", help="with one FILE: write its preview PNG here")
+    iq.add_argument("--by", help="user name (the request's author)")
+    iq.add_argument("--url")
+    iq.set_defaults(func=_cmd_iq)
 
     ip = sub.add_parser("iq-probe", help="fetch one DX/CR image of a device from the PACS "
                                          "and describe it (image quality, phase 0)")

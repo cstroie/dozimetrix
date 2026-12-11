@@ -116,6 +116,9 @@ class Device(TimestampMixin, Base):
     # out of service: its studies still import and count; device alerts and the digest skip it
     decommissioned: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     decommissioned_on: Mapped[dt.date | None] = mapped_column(Date)  # optional, when known
+    # score the diagnostic image quality of every new DX/CR study (imagequality/): its images are
+    # kept a day, or fetched from the PACS when the device sends a dose report
+    image_quality: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
     __table_args__ = (
         Index("ix_device_observer", "device_observer_uid"),
@@ -691,6 +694,70 @@ class CtCentering(Base):
     body_h_mm: Mapped[float | None] = mapped_column(Float)
     method: Mapped[str | None] = mapped_column(AsciiId(24))  # data_collection_center | image_center
     measured_at: Mapped[dt.datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class IqRequest(Base):
+    """A study waiting for its image-quality scoring (imagequality/runner.py): queued at ingest
+    for a device with ``image_quality`` on, or by an admin from the study page."""
+
+    __tablename__ = "iq_request"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    study_id: Mapped[int] = mapped_column(ForeignKey("study.id", ondelete="CASCADE"), index=True)
+    source: Mapped[str] = mapped_column(AsciiId(8))  # ingest | user
+    status: Mapped[str] = mapped_column(AsciiId(8), index=True)  # pending running done failed
+    reason: Mapped[str | None] = mapped_column(Text(255))
+    requested_by: Mapped[str | None] = mapped_column(Text(64))
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, server_default=func.now())
+    claimed_at: Mapped[dt.datetime | None] = mapped_column(DateTime)
+    finished_at: Mapped[dt.datetime | None] = mapped_column(DateTime)
+
+
+class ImageQuality(Base):
+    """The diagnostic image quality of one DX/CR image (imagequality/). Levels 1-5 (Poor ..
+    Excellent) are relative to the image's baseline group until radiologist grades anchor them."""
+
+    __tablename__ = "image_quality"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    study_id: Mapped[int] = mapped_column(ForeignKey("study.id", ondelete="CASCADE"), index=True)
+    # header events are replaced when a dose report arrives: the score outlives the link
+    event_id: Mapped[int | None] = mapped_column(ForeignKey("event.id", ondelete="SET NULL"),
+                                                 index=True)
+    sop_instance_uid: Mapped[str] = mapped_column(AsciiId(64), unique=True)
+    series_uid: Mapped[str | None] = mapped_column(AsciiId(64))
+    status: Mapped[str] = mapped_column(AsciiId(8))  # done | failed | skipped
+    reason: Mapped[str | None] = mapped_column(Text(255))
+    algo_version: Mapped[int] = mapped_column(SmallInteger, default=1)
+    computed_at: Mapped[dt.datetime] = mapped_column(DateTime, server_default=func.now())
+    acquired_at: Mapped[dt.datetime | None] = mapped_column(DateTime)
+    level: Mapped[int | None] = mapped_column(SmallInteger)  # 1 Poor .. 5 Excellent
+    baseline_key: Mapped[str | None] = mapped_column(AsciiId(128), index=True)
+    baseline_n: Mapped[int | None] = mapped_column(Integer)
+    # the exposure indicator the image carries (indicator.py): IEC DI, or a vendor's converted
+    di: Mapped[float | None] = mapped_column(Float)
+    di_source: Mapped[str | None] = mapped_column(AsciiId(16))  # iec | ge_dei
+    noise: Mapped[float | None] = mapped_column(Float)  # relative to the display range
+    clip_frac: Mapped[float | None] = mapped_column(Float)
+    edge_mm: Mapped[float | None] = mapped_column(Float)
+    cnr: Mapped[float | None] = mapped_column(Float)
+    halo: Mapped[float | None] = mapped_column(Float)
+    unused_frac: Mapped[float | None] = mapped_column(Float)
+    subscores: Mapped[dict | None] = mapped_column(JSONType)
+    suggestions: Mapped[list | None] = mapped_column(JSONType)
+    metrics: Mapped[dict | None] = mapped_column(JSONType)  # everything, overlay geometry too
+
+
+class ImageGrade(Base):
+    """A reader's grade of one image (visual grading, 1-5), to anchor the image-quality levels.
+    Keyed by SOP Instance UID so it survives a re-fetch of the study."""
+
+    __tablename__ = "image_grade"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sop_instance_uid: Mapped[str] = mapped_column(AsciiId(64), index=True)
+    study_id: Mapped[int | None] = mapped_column(ForeignKey("study.id", ondelete="SET NULL"))
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    grade: Mapped[int] = mapped_column(SmallInteger)
+    criteria: Mapped[dict | None] = mapped_column(JSONType)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, server_default=func.now())
 
 
 class CtKFactor(Base):

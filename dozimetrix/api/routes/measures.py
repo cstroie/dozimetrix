@@ -259,6 +259,55 @@ def register(app, h) -> dict:
                              stderr=subprocess.STDOUT, start_new_session=True)
         return {"queued": True}
 
+    @app.post("/api/studies/{study_id}/image-quality", status_code=202)
+    def study_image_quality(study_id: int, request: Request, user: User = Depends(admin_user),
+                            session: Session = Depends(db)):
+        """Score the image quality of this study's DX/CR images now, in a detached process:
+        from the cache, else fetched from the PACS (imagequality/runner.py)."""
+        import datetime as dt
+
+        from ...db.models import IqRequest
+        from ...imagequality import runner
+
+        st = session.get(Study, study_id)
+        if st is None:
+            raise HTTPException(404, "study not found")
+        if st.modality not in ("DX", "CR"):
+            raise HTTPException(400, "image quality is scored for DX and CR studies only")
+        recent = dt.datetime.now() - dt.timedelta(minutes=10)
+        busy = session.scalar(select(IqRequest.id).where(
+            IqRequest.study_id == study_id,
+            ((IqRequest.status == "running") & (IqRequest.claimed_at >= recent))
+            | ((IqRequest.status == "pending") & (IqRequest.source == "user"))))
+        if busy is not None:
+            raise HTTPException(409, "this study is already being evaluated")
+        session.add(IqRequest(study_id=study_id, source="user", status="pending",
+                              requested_by=user.username))
+        _audit(session, request, user, "study.iq.queued", f"study:{study_id}", None)
+        session.commit()
+        if not runner.busy(settings):
+            runner.spawn(settings, ["--pending"])
+        # else the running scorer takes it next (it loops until nothing is ready)
+        return {"queued": True}
+
+    @app.get("/api/studies/{study_id}/image-quality/{iq_id}/preview.png")
+    def study_image_quality_preview(study_id: int, iq_id: int,
+                                    user: User = Depends(current_user),
+                                    session: Session = Depends(db)):
+        """The image's preview with the measured regions marked, while it is cached (a day).
+        The image may carry burned-in identifiers: users with the pid or admin role only."""
+        from fastapi.responses import FileResponse
+
+        from ...imagequality.view import preview_path
+
+        if not user.role_set() & {"pid", "admin"}:
+            raise HTTPException(403, "the image is shown to users with the pid role")
+        p = preview_path(session, study_id, iq_id, settings.data_dir)
+        if p is None:
+            raise HTTPException(404, "not in the image cache (kept one day)")
+        return FileResponse(p, media_type="image/png",
+                            headers={"Cache-Control": "no-store, private"})
+
     @app.post("/api/import/sizes")
     def import_sizes(request: Request, apply: bool = False,
                      body: bytes = Body(..., media_type="text/csv"),
