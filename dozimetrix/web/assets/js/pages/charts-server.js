@@ -343,7 +343,7 @@ async function buildDrl(cfg, q) {
     for (const g of r.groups) scaleKeys(g, STAT_KEYS, s[0]);
     r.unit = unitLabel(s[1]);
   }
-  const all = res.rows.filter((r) => r.groups.length && r.groups[0].ratio != null);
+  const all = res.rows.filter((r) => r.groups.length && r.groups[0].ratio != null && r.groups[0].n >= (cfg.drl_min_n ?? 1));
   const lim = topOf(cfg, DEFAULT_TOP);  // the highest median / DRL ratios, kept in the server's order
   const keep = all.length > lim ? new Set([...all].sort((a, b) => b.groups[0].ratio - a.groups[0].ratio).slice(0, lim)) : null;
   const rows = keep ? all.filter((r) => keep.has(r)) : all;
