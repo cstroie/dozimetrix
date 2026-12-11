@@ -197,3 +197,28 @@ def test_proposed_targets_sheet(session):
     row = next(x for x in lines if x.startswith("Sheet,torace ap"))
     assert ",420.0," in row and "factory default" in row  # proposed: 2 significant figures
     assert not any(x.startswith("Sheet,cap") for x in lines)  # too few for a target
+
+
+def test_a_placeholder_di_is_not_a_measurement(session):
+    """A room sending −21474836.48 (INT_MIN / 100) must not reach the P5 or the share outside."""
+    from sqlalchemy import select
+
+    from dozimetrix.maintenance import repair_target0_di
+    from dozimetrix.stats import METRICS
+
+    assert exposure.stored_di(-21474836.48, 250.0) is None
+    assert exposure.stored_di(-450.0, 250.0) is None and exposure.stored_di(-21.0, 250.0) == -21.0
+    assert exposure.deviation_index(None, 1e-6, 250.0) is None
+    dev = _room(session, "Sentinel", [{"protocol": "Torace AP", "exposure_index": 300.0,
+                                       "target_exposure_index": 250.0,
+                                       "deviation_index": -21474836.48}]
+                + [{"protocol": "Torace AP", "exposure_index": 300.0,
+                    "target_exposure_index": 250.0, "deviation_index": 0.8}] * 3)
+    rep = exposure.build(session, [Study.device_id == dev.id])
+    row = rep["rows"][0]
+    assert row["p5_di"] > 0.7 and row["outside_pct"] == 0.0
+    di = METRICS["di"].column
+    vals = session.scalars(select(di).select_from(Event).join(Study)
+                           .where(Study.device_id == dev.id)).all()
+    assert sorted(v for v in vals if v is not None) == [0.8] * 3
+    assert repair_target0_di(session)["per_device"].get(dev.id) == 1

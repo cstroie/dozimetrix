@@ -39,6 +39,15 @@ from .devices import device_names, physical_ids
 from .grid import Grid
 from .qa import Factors
 
+# |DI| above this is not a measurement (EI 1000× off its target): some rooms send placeholders
+# such as −21474836.48 (INT_MIN / 100) or values ×10; reports, charts and lists ignore them.
+DI_MAX = 30.0
+
+
+def plausible_di(col):
+    """The DI column, NULL where it is out of range (see DI_MAX)."""
+    return case((func.abs(col) <= DI_MAX, col), else_=None)
+
 
 @dataclass(frozen=True)
 class Metric:
@@ -70,7 +79,7 @@ METRICS: dict[str, Metric] = {
     "kvp": Metric("event", Event.kvp, "kV", "kVp"),
     "mas": Metric("event", Event.mas, "mA.s", "mAs"),
     "ei": Metric("event", Event.exposure_index, "1", "Exposure index"),
-    "di": Metric("event", Event.deviation_index, "1", "Deviation index"),
+    "di": Metric("event", plausible_di(Event.deviation_index), "1", "Deviation index"),
     "sid": Metric("event", Event.sid_mm, "mm", "Source–image distance"),
     "agd": Metric("event", Event.agd, "mGy", "AGD per view"),
     "agd_breast": Metric("study", func.coalesce(Study.agd_left, Study.agd_right), "mGy",

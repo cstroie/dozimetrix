@@ -23,15 +23,17 @@ from sqlalchemy.orm import Session
 
 from ..db.models import Event, ExposureBand, Study
 from ..protocols import family
-from ..stats import describe, median, quantile
+from ..stats import DI_MAX, describe, median, quantile
 
 DI_HIGH, DI_LOW = 3.0, -2.0  # IEC 62494-1 / AAPM TG-116: overexposed above, noisy below
 
 
 def stored_di(di: float | None, target: float | None) -> float | None:
     """A device's DI, unless it states no target (target 0: Siemens Fluorospot Compact rooms
-    send DI 0.0 with target 0 when no target is configured; that is not 'on target')."""
-    if di is None or (target is not None and target <= 0):
+    send DI 0.0 with target 0 when no target is configured; that is not 'on target'), and
+    unless it is a placeholder rather than a measurement (|DI| above DI_MAX, e.g. −21474836.48)."""
+    if di is None or (target is not None and target <= 0) or not math.isfinite(di) \
+            or abs(di) > DI_MAX:
         return None
     return di
 
@@ -42,7 +44,8 @@ def deviation_index(di: float | None, ei: float | None, target: float | None) ->
     if di is not None:
         return di
     if ei and target and ei > 0 and target > 0:
-        return 10.0 * math.log10(ei / target)
+        d = 10.0 * math.log10(ei / target)
+        return d if abs(d) <= DI_MAX else None
     return None
 
 

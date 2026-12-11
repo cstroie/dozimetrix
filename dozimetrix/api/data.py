@@ -25,6 +25,7 @@ from ..patient_age import format_age
 from ..qa import Factors, factor_at
 from ..query import QueryError, checked_conditions, conditions, parse, refuse_errors
 from ..reports.exposure import stored_di
+from ..stats import plausible_di
 
 YEAR_DAYS = 365.25
 STALE_DAYS = 2
@@ -287,8 +288,8 @@ def _technique(session: Session, ids: list[int]) -> dict[int, dict]:
     if not ids:
         return {}
     q = (select(Event.study_id, func.max(Event.kvp), func.min(Event.exposure_index),
-                func.max(Event.exposure_index), func.min(Event.deviation_index),
-                func.max(Event.deviation_index))
+                func.max(Event.exposure_index), func.min(plausible_di(Event.deviation_index)),
+                func.max(plausible_di(Event.deviation_index)))
          .where(Event.study_id.in_(ids)).group_by(Event.study_id))
     return {sid: {"kvp_max": _r(kv, 1), "ei_min": _r(e0, 0), "ei_max": _r(e1, 0),
                   "di_min": _r(d0, 1), "di_max": _r(d1, 1)}

@@ -1530,7 +1530,7 @@ def _cmd_repair_di(args: argparse.Namespace) -> int:
             session.add(AuditLog(username=f"cli:{getpass.getuser()}", action="repair.di_target0",
                                  target=None, detail=out))
         session.commit()
-    print(f"{out['events']} exposure(s) with a DI but target EI 0, per device {out['per_device']}")
+    print(f"{out['events']} exposure(s) with a DI but target EI 0, or a placeholder DI, per device {out['per_device']}")
     print(f"emptied; undo file {out['undo']}" if out.get("undo") else
           "dry run: --apply empties them (an undo file is written first)")
     return 0
@@ -2121,7 +2121,8 @@ def build_parser() -> argparse.ArgumentParser:
     q.set_defaults(func=_cmd_qr)
 
     rd = sub.add_parser("repair-di", help="exposures stored with a deviation index although "
-                        "their target EI is 0 (no target configured): count, or empty them")
+                        "their target EI is 0 (no target configured), or with a placeholder "
+                        "DI (e.g. -21474836.48): count, or empty them")
     rd.add_argument("--apply", action="store_true", help="empty them (an undo file first)")
     rd.add_argument("--undo-file", help="where the undo JSON lines go (default in data_dir)")
     rd.add_argument("--url")

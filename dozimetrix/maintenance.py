@@ -16,6 +16,7 @@ from . import settings_keys
 from .db.models import AppSetting, Device, Event, IngestedObject, Patient, Study
 from .hybrid import NM_MODALITIES
 from .security import pseudonym
+from .stats import DI_MAX
 
 
 def recompute_ct_columns(session: Session, study_ids: list[int] | None = None) -> int:
@@ -193,7 +194,8 @@ def forget_studies(session: Session, study_ids: list[int]) -> dict:
 
 def repair_target0_di(session: Session, undo_path: str | None = None) -> dict:
     """Exposures stored with a DI although their target EI is 0 (no target configured: the
-    Siemens Fluorospot Compact mobile rooms send DI 0.0 then). Counts per device; with
+    Siemens Fluorospot Compact mobile rooms send DI 0.0 then), or with a placeholder DI out of
+    range (|DI| above ``stats.DI_MAX``, e.g. −21474836.48). Counts per device; with
     ``undo_path``, writes each (event id, study id, old DI) there as JSON lines first, then
     empties those DIs. Imports since the fix store none (``reports.exposure.stored_di``)."""
     import json
@@ -202,7 +204,9 @@ def repair_target0_di(session: Session, undo_path: str | None = None) -> dict:
     rows = session.execute(
         select(Event.id, Event.study_id, Event.deviation_index, Study.device_id)
         .join(Study, Study.id == Event.study_id)
-        .where(Event.target_exposure_index <= 0, Event.deviation_index.is_not(None))).all()
+        .where(Event.deviation_index.is_not(None),
+               (Event.target_exposure_index <= 0) | (func.abs(Event.deviation_index) > DI_MAX))
+    ).all()
     out = {"events": len(rows), "per_device": dict(Counter(r.device_id for r in rows))}
     if undo_path is None or not rows:
         return out
