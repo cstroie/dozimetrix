@@ -111,6 +111,116 @@ def overview(session: Session, now: dt.datetime, specs_dir=None) -> dict:
             "feeds": feeds(session, now)}
 
 
+# the extra overview panels (GET /api/overview/more): fetched after the page is drawn
+DRL_DAYS = 90        # "this quarter": the last 90 days
+DRL_MIN_N = 10       # patients in a group before its median is set against the DRL
+ROOM_WEEKS = 12      # a room's usual: the 12 weeks before this one
+ROOM_DRIFT = 1.3     # this week's dose this many times its usual (or 1/x) is flagged
+ROOM_MIN_BASE = 5    # studies of one description before it has a usual dose
+
+
+def overview_more(session: Session, now: dt.datetime, registers: bool) -> dict:
+    """Doses vs DRL (last 90 days), rooms this week vs their usual, and the work to act on
+    (``registers``: the user may see follow-ups and incidents)."""
+    return {"drl": _overview_drl(session, now), "rooms": _overview_rooms(session, now),
+            "todo": _overview_todo(session, now) if registers else None}
+
+
+def _overview_drl(session: Session, now: dt.datetime) -> dict:
+    from .. import drl as drl_mod
+    from .. import pack
+
+    set_key = pack.default_set(session)
+    try:
+        conds = checked_conditions(f"origin:local date:{DRL_DAYS}d", now, overrides(session))
+        res = drl_mod.compare(session, conds, set_key, min_n=DRL_MIN_N,
+                              physical=physical_ids(session), names=device_names(session))
+    except drl_mod.DRLError:
+        return {"set": set_key, "groups": []}
+    per: dict[str, dict] = {}
+    for r in res["rows"]:
+        g = (r.get("groups") or [None])[0]
+        if not g or g.get("ratio") is None or g["n"] < DRL_MIN_N:
+            continue
+        x = per.setdefault(r["group"], {"group": r["group"], "judged": 0, "above": 0,
+                                        "well_above": 0, "top": []})
+        x["judged"] += 1
+        x["above"] += g["status"] in ("above", "well_above")
+        x["well_above"] += g["status"] == "well_above"
+        x["top"].append({"exam": r["exam"], "meaning": r["exam_meaning"],
+                         "band": r.get("band_label"), "quantity": r["quantity"],
+                         "ratio": round(g["ratio"], 2), "n": g["n"], "status": g["status"]})
+    order = [c for c, _l, _m in GROUPS]
+    out = sorted(per.values(), key=lambda x: order.index(x["group"]) if x["group"] in order else 99)
+    for x in out:
+        x["top"] = sorted(x["top"], key=lambda t: -t["ratio"])[:3]
+    return {"set": set_key, "name": res.get("name"), "days": DRL_DAYS, "min_n": DRL_MIN_N,
+            "groups": out}
+
+
+def _overview_rooms(session: Session, now: dt.datetime) -> list[dict]:
+    """Per local room: studies this week (last 7 days) and their dose against the room's usual
+    for the same study description over the 12 weeks before (median of the ratios)."""
+    from statistics import median as _median
+
+    phys = physical_ids(session)
+    devs = {d.id: d for d in session.scalars(select(Device).where(Device.is_local.is_(True)))}
+    if not devs:
+        return []
+    week0 = now - dt.timedelta(days=7)
+    start = week0 - dt.timedelta(weeks=ROOM_WEEKS)
+    dose = func.coalesce(Study.total_dlp, Study.total_dap)
+    rows = session.execute(
+        select(Study.device_id, Study.modality, Study.study_datetime, Study.study_description,
+               Study.total_dlp, Study.total_dap)
+        .where(Study.study_datetime >= start, Study.study_datetime < now,
+               Study.device_id.in_(list(devs)), dose > 0)).all()
+    base: dict[tuple, list] = defaultdict(list)
+    week: dict[int, list] = defaultdict(list)
+    n_week: Counter = Counter()
+    n_base: Counter = Counter()
+    mods: dict[int, Counter] = defaultdict(Counter)
+    for did, mod, when, desc_, dlp, dap in rows:
+        p = phys.get(did, did)
+        v = dlp if mod == "CT" else (dap or dlp)
+        if not v:
+            continue
+        mods[p][mod] += 1
+        key = (p, (desc_ or "").strip().casefold())
+        if when >= week0:
+            n_week[p] += 1
+            week[p].append((key, v))
+        else:
+            n_base[p] += 1
+            base[key].append(v)
+    usual = {k: _median(v) for k, v in base.items() if len(v) >= ROOM_MIN_BASE}
+    out = []
+    for p in set(n_week) | set(n_base):
+        d = devs.get(p)
+        if d is None or d.decommissioned or not (n_week[p] or n_base[p] >= ROOM_WEEKS):
+            continue  # nothing this week and next to nothing before: not a room to watch
+        ratios = [v / usual[k] for k, v in week[p] if usual.get(k)]
+        ratio = round(_median(ratios), 2) if len(ratios) >= ROOM_MIN_BASE else None
+        out.append({"device_id": p, "name": d.display_name or d.station_name or f"#{p}",
+                    "modality": mods[p].most_common(1)[0][0], "week": n_week[p],
+                    "usual_week": round(n_base[p] / ROOM_WEEKS),
+                    "dose_vs_usual": ratio, "compared": len(ratios),
+                    "flag": ratio is not None and (ratio >= ROOM_DRIFT or ratio <= 1 / ROOM_DRIFT)})
+    return sorted(out, key=lambda r: (-r["week"], r["name"]))
+
+
+def _overview_todo(session: Session, now: dt.datetime) -> dict:
+    from .. import followup, incidents
+
+    f = followup.listing(session, "pending", now.date(), limit=0)
+    inc = incidents.listing(session, "open", limit=0)
+    return {"followups_open": f["counts"].get("open", 0),
+            "followups_informed": f["counts"].get("informed", 0),
+            "followups_overdue": f["overdue"],
+            "incidents_open": inc["counts"].get("open", 0),
+            "incidents_unassessed": inc["unassessed"] or 0}
+
+
 def feeds(session: Session, now: dt.datetime, limit: int = 20) -> list[dict]:
     phys = physical_ids(session)
     devs = {d.id: d for d in session.scalars(select(Device).where(Device.is_local.is_(True)))}

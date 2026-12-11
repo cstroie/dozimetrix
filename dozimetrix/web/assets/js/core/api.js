@@ -160,6 +160,11 @@ export async function overview() {
   return isSample ? sample('overview.json') : remote('/api/overview');
 }
 
+/** GET /api/overview/more → { drl, rooms, todo }: the overview's slower panels (none in sample mode) */
+export async function overviewMore() {
+  return isSample ? { drl: { groups: [] }, rooms: [], todo: null } : remote('/api/overview/more');
+}
+
 /** GET /api/devices → { records: [...], merge_suggestions: [...] } */
 export async function devices() {
   return isSample ? sample('devices.json') : remote('/api/devices');

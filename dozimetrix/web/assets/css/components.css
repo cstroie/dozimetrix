@@ -160,6 +160,26 @@ dx-chart { display: block; min-width: 0; }
 /* panels of different heights: fill column by column, no gap under the short ones */
 .cols.stack { display: block; columns: 400px; column-gap: var(--sp-3); }
 .cols.stack > * { break-inside: avoid; margin: 0 0 var(--sp-3); }
+/* the overview: three columns of panels (each column its own stack), two then one on narrower screens */
+.cols3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); align-items: start; }
+.cols3 > .col { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+/* two columns: the panels flow into balanced columns (as the old overview did) */
+@media (max-width: 1279.98px) {
+  .cols3 { display: block; columns: 2; column-gap: var(--sp-3); }
+  .cols3 > .col { display: contents; }
+  .cols3 > .col > * { break-inside: avoid; margin: 0 0 var(--sp-3); }
+}
+.drl-top { list-style: none; margin: 0; padding: 0 12px 10px; }
+.drl-top li { display: flex; gap: 8px; align-items: baseline; font-size: var(--fs-xs); padding: 2px 0; }
+.drl-top li .t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drl-top li .v { font-family: var(--font-mono); }
+.drl-mod { display: flex; gap: 8px; align-items: center; padding: 8px 12px 4px; flex-wrap: wrap; }
+.drl-mod .code { font-weight: 600; min-width: 48px; }
+.todo { list-style: none; margin: 0; padding: 4px 0; }
+.todo li { display: flex; gap: 8px; align-items: center; padding: 6px 12px; border-top: 1px solid var(--line); }
+.todo li:first-child { border-top: 0; }
+.todo li .tag { min-width: 32px; justify-content: center; text-align: center; }
+.todo li a { flex: 1 1 auto; }
 /* a small panel table: not the data grid's 860 px minimum, cells wrap */
 table.grid.svc-table { width: 100%; min-width: 0; table-layout: auto; }
 .grid.svc-table td { vertical-align: top; white-space: normal; max-width: none; overflow: visible; }
@@ -274,7 +294,10 @@ table.grid.svc-table { width: 100%; min-width: 0; table-layout: auto; }
   .queue li > .tag { grid-column: 1 / -1; }
   .queue li > span:nth-child(4) { display: none; }
   .queue .acts { grid-column: 1 / -1; }
-  .cols > .lookup-panel { order: -1; }
+  .cols > .lookup-panel, .cols3 .lookup-panel { order: -1; }
+  .cols3 { display: grid; grid-template-columns: minmax(0, 1fr); columns: auto; }
+  .cols3 > .col { display: contents; }
+  .cols3 > .col > * { margin: 0; }  /* one column: the panels are the grid's items, so the order above works */
   .cols.stack { display: grid; grid-template-columns: minmax(0, 1fr); columns: auto; }  /* one column: a grid again, so the order above works */
   .cols.stack > * { margin: 0; }
 }

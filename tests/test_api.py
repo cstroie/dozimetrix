@@ -240,6 +240,18 @@ def test_overview_and_pages(client):
     assert client.get("/api/lookup", params={"q": "P-ABCDE"}).json()[0]["accession"] == "A1"
 
 
+def test_overview_more_panels(client):
+    login(client, "viewer", "viewer-pass-1")
+    more = client.get("/api/overview/more").json()
+    assert set(more) == {"drl", "rooms", "todo"} and more["todo"] is None  # registers need a role
+    assert more["drl"]["days"] == 90 and isinstance(more["drl"]["groups"], list)
+    for r in more["rooms"]:
+        assert {"name", "modality", "week", "usual_week", "dose_vs_usual", "flag"} <= set(r)
+    login(client, "regist", "regist-pass-12")
+    todo = client.get("/api/overview/more").json()["todo"]
+    assert {"followups_open", "followups_overdue", "incidents_open"} <= set(todo)
+
+
 def _add_device_with_study(client, name, serial, uid, modality="DX"):
     url = str(client.app.state.settings.database_url)
     with make_sessionmaker(make_engine(url))() as s:

@@ -1,11 +1,12 @@
-// Overview: studies per modality, alert queue, device feed health, exam lookup.
+// Overview: studies per modality, alert queue, work to act on, doses vs DRL, rooms this week,
+// device feed health, services, exam lookup. The slower panels (/api/overview/more) fill in after.
 
 import '../components/dx-shell.js';
 import { h, append, loading, clear, toast, panelHead, pageHead } from '../core/dom.js';
 import { t } from '../core/i18n.js';
 import { num, ago, dateTime } from '../core/format.js';
 import { live } from '../core/live.js';
-import { overview, lookup, studyHref, studyLabel, ackAlert, deadlineDone, isSample, dropCache } from '../core/api.js';
+import { overview, overviewMore, lookup, studyHref, studyLabel, ackAlert, deadlineDone, isSample, dropCache } from '../core/api.js';
 
 // the API's groups are CT, DX, RF, XA, MG, NM, PT; anything else takes the accent
 const MOD_COLOR = { CT: '--m-ct', DX: '--m-dx', CR: '--m-dx', RF: '--m-rf', XA: '--m-xa', MG: '--m-mg', NM: '--m-nm', PT: '--m-pt' };
@@ -39,7 +40,7 @@ function alertHref(a) {
   return studyHref(a.study_id != null ? { id: a.study_id } : { accession: a.accession });
 }
 
-const QUEUE_MAX = 10;  // the overview shows the most recent open alerts; the full list is on alerts.html
+const QUEUE_MAX = 5;  // the overview shows the most recent open alerts; the full list is on alerts.html
 
 function alertQueue(allAlerts, now, total) {
   const alerts = allAlerts.slice(0, QUEUE_MAX);
@@ -72,7 +73,7 @@ function alertQueue(allAlerts, now, total) {
         } }, t('overview.ack'))));
     list.append(li);
   }
-  const open = total ?? allAlerts.length;  // the API lists the newest 10 and sends the total
+  const open = total ?? allAlerts.length;  // the API lists the newest few and sends the total
   return h('section', { class: 'panel', id: 'alerts', 'aria-labelledby': 'h-q' },
     panelHead(t('overview.alerts'), { id: 'h-q' }, h('span', { class: 'tag alert' }, `${open} open`),
       open > alerts.length ? h('a', { class: 'btn xs ghost', href: 'alerts.html' }, t('overview.allalerts').replace('{n}', open)) : null),
@@ -101,6 +102,74 @@ function feedHealth(feeds, now) {
   return h('section', { class: 'panel', 'aria-labelledby': 'h-f' },
     panelHead(t('overview.feeds'), { id: 'h-f' }, stale ? h('span', { class: 'tag warn' }, `${stale} ${t('overview.stale')}`) : null),
     grid, h('p', { class: 'muted', style: { 'font-size': '11px', padding: '0 12px 10px' } }, `${t('overview.feed.hint')} * today, still filling.`));
+}
+
+/* ---------- the slower panels: drawn as placeholders, filled from /api/overview/more ---------- */
+
+const fmtX = (x) => `${x.toFixed(2)}×`;
+const sub = (key, vars) => Object.entries(vars).reduce((s, [k, v]) => s.replace(`{${k}}`, v), t(key));
+
+function drlPanel(drl, labels) {
+  const body = !drl.groups.length
+    ? [h('p', { class: 'muted small', style: { padding: '10px 12px' } }, sub('overview.drl.none', { n: drl.min_n ?? 10 }))]
+    : drl.groups.map((g) => [
+      h('div', { class: 'drl-mod' },
+        h('span', { class: 'code', style: { color: `var(${modColor(g.group)})` } }, labels[g.group] || g.group),
+        h('span', { class: 'muted small' }, sub('overview.drl.judged', { n: g.judged })),
+        h('span', { class: `tag ${g.above ? 'warn' : 'ok'}` }, sub('overview.drl.above', { n: g.above })),
+        g.well_above ? h('span', { class: 'tag alert' }, sub('overview.drl.well', { n: g.well_above })) : null),
+      h('ul', { class: 'drl-top' }, g.top.map((x) => h('li', {},
+        h('span', { class: 't', title: `${x.meaning} · ${x.band || ''} · ${x.quantity} · n ${x.n}` }, `${x.meaning}${x.band ? ` · ${x.band}` : ''}`),
+        h('span', { class: 'muted small mono' }, `n ${num(x.n)}`),
+        h('span', { class: `v ${x.status === 'well_above' ? 'alert' : x.status === 'above' ? 'warn' : ''}`,
+          style: { color: x.status === 'well_above' ? 'var(--alert)' : x.status === 'above' ? 'var(--warn)' : 'var(--text)' } }, fmtX(x.ratio)))))]);
+  return h('section', { class: 'panel', 'aria-labelledby': 'h-drl' },
+    panelHead(sub('overview.drl', { n: drl.days ?? 90 }), { id: 'h-drl' }, h('a', { class: 'btn xs ghost', href: 'drl.html' }, `${t('overview.open')} →`)),
+    body, h('p', { class: 'muted', style: { 'font-size': '11px', padding: '0 12px 10px' } }, sub('overview.drl.hint', { n: drl.min_n ?? 10, set: drl.name || drl.set || 'DRL' })));
+}
+
+function roomsPanel(rooms) {
+  const rows = rooms.map((r) => h('tr', {},
+    h('td', {}, h('span', { style: { color: `var(${modColor(r.modality)})` } }, '■ '), r.name),
+    h('td', { class: 'num mono' }, num(r.week), h('span', { class: 'muted small' }, ` / ${num(r.usual_week)}`)),
+    h('td', { class: 'num mono' }, r.dose_vs_usual == null ? h('span', { class: 'muted' }, '—')
+      : r.flag ? h('span', { class: 'tag warn' }, fmtX(r.dose_vs_usual)) : fmtX(r.dose_vs_usual))));
+  return h('section', { class: 'panel', 'aria-labelledby': 'h-rooms' },
+    panelHead(t('overview.rooms'), { id: 'h-rooms' }, rooms.some((r) => r.flag) ? h('span', { class: 'tag warn' }, String(rooms.filter((r) => r.flag).length)) : null),
+    h('table', { class: 'grid svc-table' },
+      h('thead', {}, h('tr', {}, h('th', {}, t('overview.device')),
+        h('th', { class: 'num' }, `${t('overview.rooms.studies')} / ${t('overview.rooms.usual')}`), h('th', { class: 'num' }, t('overview.rooms.dose')))),
+      h('tbody', {}, rows)),
+    h('p', { class: 'muted', style: { 'font-size': '11px', padding: '6px 12px 10px' } }, t('overview.rooms.hint')));
+}
+
+function todoPanel(todo) {
+  const items = [
+    [todo.followups_open, 'overview.todo.inform', 'followups.html', 'warn'],
+    [todo.followups_informed, 'overview.todo.skin', 'followups.html', ''],
+    [todo.followups_overdue, 'overview.todo.overdue', 'followups.html', 'alert'],
+    [todo.incidents_unassessed, 'overview.todo.unassessed', 'incidents.html', 'warn'],
+    [todo.incidents_open, 'overview.todo.incidents', 'incidents.html', ''],
+  ].filter(([n]) => n > 0);
+  const total = (todo.followups_open || 0) + (todo.followups_informed || 0) + (todo.incidents_open || 0);
+  return h('section', { class: 'panel', 'aria-labelledby': 'h-todo' },
+    panelHead(t('overview.todo'), { id: 'h-todo' }, total ? h('span', { class: 'tag warn' }, String(total)) : null),
+    items.length ? h('ul', { class: 'todo' }, items.map(([n, key, href, level]) => h('li', {},
+      h('span', { class: `tag ${level}` }, num(n)), h('a', { href }, t(key)))))
+      : h('p', { class: 'muted small', style: { padding: '10px 12px' } }, t('overview.todo.none')));
+}
+
+const slot = (title) => h('section', { class: 'panel' }, panelHead(title), loading(t('state.loading')));
+
+async function fillMore(slots, labels) {
+  try {
+    const more = await overviewMore();
+    slots.drl.replaceWith(drlPanel(more.drl, labels));
+    slots.rooms.replaceWith(more.rooms?.length ? roomsPanel(more.rooms) : h('span', { hidden: true }));
+    slots.todo.replaceWith(more.todo ? todoPanel(more.todo) : h('span', { hidden: true }));
+  } catch (err) {
+    for (const el of Object.values(slots)) el.replaceWith(h('section', { class: 'panel' }, h('p', { class: 'muted small', style: { padding: '10px 12px' } }, err.message)));
+  }
 }
 
 // background services (live): redrawn in place by the `services` topic
@@ -185,13 +254,18 @@ async function render(quiet = false) {
   if (!quiet) page.replaceChildren(h('div', { class: 'state', 'aria-busy': 'true' }, h('span', { class: 'skeleton' }), h('span', { class: 'skeleton', style: { width: '60%' } })));
   try {
     const data = await overview();
+    const slots = { todo: slot(t('overview.todo')), drl: slot(sub('overview.drl', { n: 90 })), rooms: slot(t('overview.rooms')) };
     page.replaceChildren(
       pageHead(t('overview.title'), { style: { 'align-items': 'baseline', gap: '12px' } },
         h('span', { class: 'muted mono' }, dateTime(data.generated))),
       // replaceChildren() would print a null as the text "null" (no deadline left to show)
       ...[deadlinePanel(data.deadlines, render),
         kpis(data.modalities),
-        h('div', { class: 'cols stack mt-3' }, alertQueue(data.alerts, data.generated, data.alerts_open), feedHealth(data.feeds, data.generated), servicesPanel(), lookupPanel())].filter(Boolean));
+        h('div', { class: 'cols3 mt-3' },
+          h('div', { class: 'col' }, alertQueue(data.alerts, data.generated, data.alerts_open), slots.todo),
+          h('div', { class: 'col' }, slots.drl, slots.rooms),
+          h('div', { class: 'col' }, feedHealth(data.feeds, data.generated), servicesPanel(), lookupPanel()))].filter(Boolean));
+    fillMore(slots, Object.fromEntries(data.modalities.map((m) => [m.code, m.label])));
   } catch (err) {
     page.replaceChildren(h('div', { class: 'state' }, h('span', { class: 'tag alert' }, 'Error'), t('state.error'),
       h('span', { class: 'muted mono' }, err.message), h('button', { class: 'btn', type: 'button', onclick: render }, t('state.retry'))));

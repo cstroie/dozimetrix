@@ -662,6 +662,13 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
     def overview(user: User = Depends(current_user), session: Session = Depends(db)):
         return data.overview(session, clock(), settings.specs_dir)
 
+    @app.get("/api/overview/more")
+    def overview_more(user: User = Depends(current_user), session: Session = Depends(db)):
+        """The overview's slower panels: doses vs DRL, rooms this week, work to act on."""
+        registers = bool(user.role_set() & {"exporter", "admin"})
+        return rc.get(session, "overview-more", (registers, clock().strftime("%Y-%m-%d %H")),
+                      lambda: data.overview_more(session, clock(), registers))
+
     @app.get("/api/devices")
     def devices(user: User = Depends(current_user), session: Session = Depends(db)):
         # counts per device and modality over every study: shared for the cache's ttl
