@@ -145,6 +145,17 @@ def test_iec_deviation_index_from_ei_and_target():
     assert ind["source"] == "iec" and ind["di"] == pytest.approx(3.01, abs=0.01)
 
 
+def test_an_ei_without_a_target_gives_no_di_but_is_kept():
+    ds = Dataset()  # Siemens Fluorospot Compact with no target configured
+    ds.ExposureIndex, ds.TargetExposureIndex, ds.DeviationIndex = "1750", "0", "0"
+    ind = indicator(ds)
+    assert ind["di"] is None and ind["source"] is None and ind["ei"] == 1750.0
+    from dozimetrix.reports.exposure import deviation_index, stored_di
+    assert stored_di(0.0, 0.0) is None and stored_di(5.0, 250.0) == 5.0
+    assert stored_di(0.3, None) == 0.3  # no target stated: the device's DI stands
+    assert deviation_index(0.0, 1750.0, 0.0) is None
+
+
 def test_ge_dei_from_the_private_block():
     ds = Dataset()
     block = ds.private_block(0x0011, "GEMS_GDXE_FALCON_04", create=True)
@@ -224,6 +235,19 @@ def test_a_ge_dei_out_of_band_counts_only_when_the_noise_agrees():
     assert [(s["code"], s["severity"]) for s in young["suggestions"]] == [("reduce_mas", 2)]
     iec = score.score(vals, {"di": -6.5, "di_source": "iec", "mas": 4.0}, _hist())
     assert iec["di_confirmed"] is True and iec["subscores"]["exposure"] == 10  # IEC: trusted
+
+
+def test_an_ei_well_above_the_exams_usual_suggests_less_mas_without_a_tg116_action():
+    hist = _hist()
+    for r in hist:
+        r.ei = 400.0
+    vals = {"noise": 0.0101, "edge_mm": 0.5, "cnr": 20, "halo": 0.1, "unused_frac": 0.1}
+    r = score.score(vals, {"ei": 1750.0, "mas": 4.0}, hist)
+    assert r["di_action"] is None and r["ei_rel"]["median"] == 400.0
+    assert r["ei_rel"]["db"] == pytest.approx(6.41, abs=0.01) and r["level"] == 5
+    assert [s["code"] for s in r["suggestions"]] == ["reduce_mas"]
+    usual = score.score(vals, {"ei": 450.0, "mas": 4.0}, hist)
+    assert not usual["suggestions"]
 
 
 def test_processing_is_shown_but_not_part_of_the_level():

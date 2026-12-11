@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 
 from ..dicom.sr import Node, code_in, parse_dt, tree
 from ..patient_age import parse_dicom_age
+from ..reports.exposure import stored_di
 from . import dosepage
 
 RDSR_TITLE = "113701"  # X-Ray Radiation Dose Report
@@ -606,7 +607,7 @@ def parse_projection(ds, root: Node) -> ParsedObject:
             "field_w_mm": ev.num("113789", "mm"), "field_h_mm": ev.num("113788", "mm"),
             "primary_angle": ev.num("112011"), "secondary_angle": ev.num("112012"),
             "exposure_index": ev.num("113845"), "target_exposure_index": ev.num("113846"),
-            "deviation_index": ev.num("113847"),
+            "deviation_index": stored_di(ev.num("113847"), ev.num("113846")),
             "agd": ev.num("111631", "mGy"), "esd": ev.num("111636", "mGy"),
             "compression_thickness_mm": ev.num("111633", "mm"),
             "compression_force_n": ev.num("111647", "N"),
@@ -1061,7 +1062,8 @@ def parse_header(ds) -> ParsedObject:
         "esd": _f(ds.get("EntranceDoseInmGy")),
         "exposure_index": _f(ds.get("ExposureIndex")),
         "target_exposure_index": _f(ds.get("TargetExposureIndex")),
-        "deviation_index": _f(ds.get("DeviationIndex")),
+        "deviation_index": stored_di(_f(ds.get("DeviationIndex")),
+                                     _f(ds.get("TargetExposureIndex"))),
         "ei_vendor_value": _f(ds.get("RelativeXRayExposure")),
         "ei_vendor_unit": ei_unit if ds.get("RelativeXRayExposure") is not None else None,
         "sid_mm": sid, "ssd_mm": _f(ds.get("DistanceSourceToPatient")),

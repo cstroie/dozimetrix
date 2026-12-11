@@ -83,7 +83,9 @@ function imageCard(s, r, no, iq) {
     r.overall != null ? h('span', { class: 'mono small' }, `${num(r.overall, 0)}/100`) : null,
     r.status !== 'done' ? h('span', { class: 'tag warn', title: r.reason || '' }, r.status) : null,
     r.level == null && r.status === 'done' ? h('span', { class: 'muted small' }, `baseline building: ${r.baseline.n}/${r.baseline.min} comparable images`) : null,
-    r.di != null ? h('span', { class: 'mono small', title: DI_SRC[r.di_source] || '' }, `DI ${num(r.di, 1)}${r.di_source === 'ge_dei' ? ' (GE)' : ''}${r.di_action ? ` · ${r.di_action}${r.di_confirmed === false ? ' (not borne out by the noise)' : ''}` : ''}`) : null);
+    r.di != null ? h('span', { class: 'mono small', title: DI_SRC[r.di_source] || '' }, `DI ${num(r.di, 1)}${r.di_source === 'ge_dei' ? ' (GE)' : ''}${r.di_action ? ` · ${r.di_action}${r.di_confirmed === false ? ' (not borne out by the noise)' : ''}` : ''}`)
+      : (r.ei != null ? h('span', { class: 'mono small', title: 'Exposure index without a target (none configured on the device): compared with this exam\'s usual EI on this room' },
+        `EI ${num(r.ei, 0)}${r.ei_rel ? ` · ${num(10 ** (r.ei_rel.db / 10), 1)}× usual (median ${num(r.ei_rel.median, 0)})` : ' · no target'}`) : null));
   const subs = h('div', { class: 'iq-subs' }, SUBS.filter(([k]) => r.subscores[k] != null).map(([k, label]) => {
     const v = r.subscores[k];
     return h('div', { class: 'iq-sub' }, h('span', { class: 'small' }, label),

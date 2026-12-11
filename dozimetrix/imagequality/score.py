@@ -45,6 +45,7 @@ INFO_ONLY = {"processing"}
 # the least scale a difference is measured in: (share of the median, absolute)
 FLOOR = {"noise": (0.10, 0.0), "sharpness": (0.10, 0.02), "contrast": (0.10, 0.0),
          "processing": (0.15, 0.02), "framing": (0.0, 0.05)}
+EI_REL_HIGH = 3.0  # dB above the exam's usual EI (2x) before a dose note, without a target
 DI_SCORE = {"target": 100, "over": 75, "under": 55, "excessive": 35, "repeat": 10}
 
 
@@ -77,7 +78,7 @@ def history(session: Session, key: str, exclude_id: int | None = None) -> list:
     from ..db.models import ImageQuality as IQ
 
     q = (select(IQ.id, IQ.noise, IQ.edge_mm, IQ.cnr, IQ.halo, IQ.unused_frac, Event.mas,
-                Event.kvp)
+                Event.kvp, Event.exposure_index.label("ei"))
          .outerjoin(Event, Event.id == IQ.event_id)
          .where(IQ.baseline_key == key, IQ.status == "done")
          .order_by(IQ.id.desc()).limit(HISTORY))
@@ -100,7 +101,7 @@ def _coarse_history(session: Session, coarse: str, exclude_id: int | None) -> li
     from ..db.models import ImageQuality as IQ
 
     q = (select(IQ.id, IQ.noise, IQ.edge_mm, IQ.cnr, IQ.halo, IQ.unused_frac, Event.mas,
-                Event.kvp)
+                Event.kvp, Event.exposure_index.label("ei"))
          .outerjoin(Event, Event.id == IQ.event_id)
          .where(or_(IQ.baseline_key == coarse,
                     IQ.baseline_key.like(coarse.replace("_", r"\_") + "|%", escape="\\")),
@@ -182,6 +183,7 @@ def score(values: dict, ctx: dict, hist: list) -> dict:
     clip_raw = ctx.get("clip_raw") or 0
     if clip_raw > 0.002:
         exp.append(max(10.0, 70 - clip_raw * 1000))
+    ei_rel = _ei_vs_usual(ctx.get("ei"), hist) if act is None else None
     if exp:
         subs["exposure"] = min(exp)
 
@@ -202,11 +204,23 @@ def score(values: dict, ctx: dict, hist: list) -> dict:
     return {"subscores": {k: round(v) for k, v in subs.items()},
             "z": {k: round(v, 2) for k, v in zs.items()},
             "overall": None if overall is None else round(overall, 1), "level": level,
-            "di_action": act, "di_confirmed": confirmed if act else None,
+            "di_action": act, "di_confirmed": confirmed if act else None, "ei_rel": ei_rel,
             "noise_z": None if resid_z is None else round(resid_z, 2),
             "suggestions": suggestions(subs, ctx, used, resid_z, values,
                                        unconfirmed=act if confirmed is False else None,
-                                       unchecked=confirmed is None)}
+                                       unchecked=confirmed is None, ei_rel=ei_rel,
+                                       noise_z=zs.get("noise"))}
+
+
+def _ei_vs_usual(ei: float | None, hist: list) -> dict | None:
+    """An EI with no target against the exam's usual EI on the same room: {"db", "median", "n"}
+    (dB above the baseline's median EI). Not a TG-116 DI: the room's usual may itself be high;
+    it says which exposures stand out from the room's own practice."""
+    eis = sorted(e for e in (getattr(r, "ei", None) for r in hist) if e and e > 0)
+    if not ei or ei <= 0 or len(eis) < MIN_N:
+        return None
+    med = eis[len(eis) // 2] if len(eis) % 2 else (eis[len(eis) // 2 - 1] + eis[len(eis) // 2]) / 2
+    return {"db": round(10 * math.log10(ei / med), 2), "median": round(med, 1), "n": len(eis)}
 
 
 def _noise_agrees(act: str, noise_z: float | None, resid_z: float | None) -> bool:
@@ -222,7 +236,8 @@ def _noise_agrees(act: str, noise_z: float | None, resid_z: float | None) -> boo
 
 def suggestions(subs: dict, ctx: dict, act: str | None, z: float | None,
                 values: dict, unconfirmed: str | None = None,
-                unchecked: bool = False) -> list[dict]:
+                unchecked: bool = False, ei_rel: dict | None = None,
+                noise_z: float | None = None) -> list[dict]:
     """What could be done better, most important first: {code, text, severity 1-3}.
     ``act`` is the DI action trusted; ``unconfirmed`` a vendor one the noise does not back;
     ``unchecked``: a vendor one with no baseline yet to check it against (advice kept, one
@@ -265,6 +280,10 @@ def suggestions(subs: dict, ctx: dict, act: str | None, z: float | None,
         more = f" about {pct:.0f} % more than needed" if pct and pct > 0 else ""
         add("reduce_mas", f"Detector dose above target{di_txt},{more}, with acceptable noise: "
             "the mAs can be reduced", 3 if act == "excessive" else 2)
+    if ei_rel and ei_rel["db"] > EI_REL_HIGH and not noisy and (noise_z is None or noise_z <= 0):
+        add("reduce_mas", f"Detector dose {10 ** (ei_rel['db'] / 10):.1f}x this exam's usual on "
+            f"this room (EI {ctx['ei']:.0f} against a median {ei_rel['median']:.0f}; no target "
+            "is configured), with low noise: the mAs can likely be reduced", 2)
     clip_raw = ctx.get("clip_raw") or 0
     if clip_raw > 0.002:
         add("burned_out", f"{clip_raw * 100:.1f} % of the anatomy is saturated at the detector "

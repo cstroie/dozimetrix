@@ -379,7 +379,8 @@ def score_file(session: Session, st, events: list, path: Path, cache: ImageCache
     if preview:
         cache.put_bytes(preview, st.study_uid, sop, ".png")
     kvp = (ev.kvp if ev is not None else None) or _f(ds.get("KVP"))
-    mas = (ev.mas if ev is not None else None) or _f(ds.get("Exposure"))
+    uas = _f(ds.get("ExposureInuAs"))
+    mas = (ev.mas if ev is not None else None) or (uas / 1000 if uas else _f(ds.get("Exposure")))
     t_s = (ev.exposure_time_s if ev is not None else None)
     if t_s is None and _f(ds.get("ExposureTime")) is not None:
         t_s = _f(ds.get("ExposureTime")) / 1000
@@ -387,6 +388,8 @@ def score_file(session: Session, st, events: list, path: Path, cache: ImageCache
            "clip_raw": m["clip_raw"], "clip_black": m["clip_black"],
            "clip_white": m["clip_white"], "offset": m["offset"],
            "anisotropy": m["edge_anisotropy"], "kvp": kvp, "mas": mas, "time_s": t_s}
+    if ind.get("di") is None:  # no DI: the EI alone, compared within the baseline
+        ctx["ei"] = ind.get("ei") or (ev.exposure_index if ev is not None else None)
     for k in ("noise", "edge_mm", "cnr", "halo", "unused_frac"):
         setattr(row, k, m[k])
     row.clip_frac = m["clip_raw"]
@@ -416,7 +419,7 @@ def _apply_score(session: Session, row, fine: str, coarse: str) -> None:
     row.level = res["level"]
     row.subscores = {**res["subscores"], "_overall": res["overall"]}
     row.suggestions = res["suggestions"]
-    kept = ("z", "di_action", "di_confirmed", "noise_z")
+    kept = ("z", "di_action", "di_confirmed", "ei_rel", "noise_z")
     row.metrics = {**(row.metrics or {}), "score": {**{k: res[k] for k in kept}, "baseline": key},
                    "keys": [fine, coarse]}
 

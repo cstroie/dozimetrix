@@ -19,6 +19,10 @@
   bilateral views change what GE's region measures). The scoring therefore takes a GE DI out
   of its band only when the image's noise agrees (``score.score``).
 
+* **IEC EI without a target** (Target EI 0, or absent; Siemens Fluorospot Compact mobile rooms
+  in 2026-12): no DI. The EI is kept and compared with the exam's usual EI on the same room
+  (``score.score``), which is a local comparison, not a TG-116 action.
+
 Header only (no pixels, no numpy): also used at import to keep these values with the exposure.
 """
 
@@ -75,6 +79,8 @@ def indicator(ds) -> dict:
     IEC values win over a vendor's."""
     ei, tgt, di = (_f(ds.get(k)) for k in ("ExposureIndex", "TargetExposureIndex",
                                             "DeviationIndex"))
+    if tgt is not None and tgt <= 0:
+        di = None  # no target configured (Siemens sends DI 0 with target 0): no DI
     if di is None and ei and tgt and ei > 0 and tgt > 0:
         di = 10 * math.log10(ei / tgt)
     if di is not None:
@@ -82,7 +88,8 @@ def indicator(ds) -> dict:
     ge = ge_private(ds)
     if ge.get("dei") and ge["dei"] > 0:
         return {**ge, **ge_di(ge["dei"], ge.get("dei_limits")), "source": "ge_dei"}
-    return {"di": None, "source": None, **ge}
+    # an EI without a target still tells the detector dose: compared within the exam's baseline
+    return {"di": None, "source": None, **ge, **({"ei": ei, "ei_target": None} if ei else {})}
 
 
 def ge_di(dei: float, limits: list[float] | None) -> dict:

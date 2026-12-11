@@ -28,8 +28,17 @@ from ..stats import describe, median, quantile
 DI_HIGH, DI_LOW = 3.0, -2.0  # IEC 62494-1 / AAPM TG-116: overexposed above, noisy below
 
 
+def stored_di(di: float | None, target: float | None) -> float | None:
+    """A device's DI, unless it states no target (target 0: Siemens Fluorospot Compact rooms
+    send DI 0.0 with target 0 when no target is configured; that is not 'on target')."""
+    if di is None or (target is not None and target <= 0):
+        return None
+    return di
+
+
 def deviation_index(di: float | None, ei: float | None, target: float | None) -> float | None:
-    """The stored DI, else 10·log10(EI / target)."""
+    """The stored DI (when a target is set), else 10·log10(EI / target)."""
+    di = stored_di(di, target)
     if di is not None:
         return di
     if ei and target and ei > 0 and target > 0:
