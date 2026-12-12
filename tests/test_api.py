@@ -1682,3 +1682,17 @@ def test_pacs_sr_is_admin_only_and_needs_a_pacs(client):
     assert block["node"] is None and block["why"] == "no PACS node is configured"
     r = client.post(f"/api/studies/{sid}/pacs-sr")
     assert r.status_code == 400 and "no PACS node" in r.text
+
+
+def test_patient_studies_endpoint(client):
+    login(client, "viewer", "viewer-pass-1")
+    r = client.get("/api/studies/1/patient-studies")
+    assert r.status_code == 200
+    res = r.json()
+    assert res["total"] == 1 and res["pseudo_id"] == "P-ABCDE-12345"
+    assert [(x["id"], x["current"]) for x in res["rows"]] == [(1, True)]
+    assert "POPESCU" not in r.text and "2041187" not in r.text and "1959" not in r.text
+    assert client.get("/api/studies/2/patient-studies").json()["rows"] == []
+    assert client.get("/api/studies/9999/patient-studies").status_code == 404
+    client.cookies.clear()
+    assert client.get("/api/studies/1/patient-studies").status_code == 401

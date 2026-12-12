@@ -929,6 +929,14 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
                 im["preview"] = False
         return out
 
+    @app.get("/api/studies/{study_id}/patient-studies")
+    def patient_studies(study_id: int, user: User = Depends(current_user),
+                        session: Session = Depends(db)):
+        out = data.patient_studies(session, study_id)
+        if out is None:
+            raise HTTPException(404, "study not found")
+        return out
+
     # ------------------------------------------------------------------ plan of measures
     from .routes import measures as _r_measures
 

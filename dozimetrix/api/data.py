@@ -805,6 +805,31 @@ def _previous(session: Session, s: Study, weeks: int = 12) -> list[dict]:
             for o in session.scalars(q)]
 
 
+def patient_studies(session: Session, study_id: int, around: int = 50) -> dict | None:
+    """The patient's studies, earlier and later, as study-list rows, newest first: the study page's
+    overview of the patient's history. A window of up to ``around`` studies on each side of this
+    one, so this study is always in its own table; ``total`` counts them all."""
+    s = session.get(Study, study_id)
+    if s is None:
+        return None
+    if s.patient_id is None:
+        return {"rows": [], "total": 0, "pseudo_id": None}
+    order = sorted(session.execute(select(Study.id, Study.study_datetime)
+                                   .where(Study.patient_id == s.patient_id)).all(),
+                   key=lambda r: (r[1] or dt.datetime.min, r[0]))
+    at = next(i for i, (sid, _) in enumerate(order) if sid == s.id)
+    ids = [sid for sid, _ in order[max(at - around, 0):at + around + 1]]
+    rows = session.execute(_base().where(Study.id.in_(ids))).all()
+    rows.sort(key=lambda r: ids.index(r[0].id), reverse=True)
+    protocols = _protocols(session, ids)
+    technique = _technique(session, ids)
+    flags = study_flags(session, ids)
+    names = device_names(session)
+    out = [{**_study_row(o, d, p, protocols.get(o.id), names, technique.get(o.id),
+                         flags.get(o.id, [])), "current": o.id == s.id} for o, d, p in rows]
+    return {"rows": out, "total": len(order), "pseudo_id": s.patient.pseudo_id if s.patient else None}
+
+
 def ct_acquisitions(session: Session, q: str, now: dt.datetime, limit: int = 50000) -> list:
     """Non-localizer CT events of the studies matching q, one row per acquisition. Every
     filter of q applies, as on the statistics panels beside these on the same page: a chart
