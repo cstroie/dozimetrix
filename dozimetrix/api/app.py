@@ -609,7 +609,8 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         return {**_me(user), "alert_colors": siteconf.stored(session).get("alert_colors") or {}}
 
     # a user's own settings on the server (chart workspaces, saved study queries), small
-    PREF_KEY = re.compile(r"(workspace[A-Za-z0-9._ \-]{0,100}|studies\.saved)")
+    # a workspace keeps its name as the user wrote it ("My audit · CT 2026 H2"): any printable text
+    PREF_KEY = re.compile(r"(workspace[^\x00-\x1f\x7f/\\]{0,100}|studies\.saved)")
 
     @app.get("/api/me/prefs/{key}")
     def get_pref(key: str, user: User = Depends(current_user),

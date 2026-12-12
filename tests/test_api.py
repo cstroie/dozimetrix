@@ -119,6 +119,11 @@ def test_workspaces_are_kept_per_user(client):
     assert client.put("/api/me/prefs/workspace.Audit", json={"value": ws}).status_code == 200
     assert client.get("/api/me/prefs/workspace.Audit").json()["value"] == ws
     assert client.get("/api/me/prefs/theme").status_code == 400
+    # a name as written, with a middle dot and diacritics (charts.js encodes it in the URL)
+    key = "workspace.My audit · CT 2026 H2 – toracică"
+    assert client.put(f"/api/me/prefs/{key}", json={"value": ws}).status_code == 200
+    assert client.get(f"/api/me/prefs/{key}").json()["value"] == ws
+    assert client.get("/api/me/prefs/workspace.a%01b").status_code == 400
     login(client, "phys", "phys-pass-12")  # another user does not see it
     assert client.get("/api/me/prefs/workspace.Audit").json()["value"] is None
 
