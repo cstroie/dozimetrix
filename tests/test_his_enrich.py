@@ -1,5 +1,6 @@
 """HIS enrichment end to end against the synthetic stub: queue, match, sizes, safety rules."""
 
+import contextlib
 import datetime as dt
 
 import pytest
@@ -203,7 +204,8 @@ def test_a_dead_his_session_is_logged_in_again_not_paused(session, stub, his):
     _ingest(session, "1.9.90")
     _run(session)
     stub.broken_session, stub.logout_heals = True, True
-    later = [_ingest(session, f"1.9.9{i}", pid=GIRL) for i in range(1, 8)]
+    for i in range(1, 8):
+        _ingest(session, f"1.9.9{i}", pid=GIRL)
     _run(session)  # no HisError: the session was reset after the first five "not found"
     assert stub.logouts == 1
 
@@ -349,6 +351,7 @@ def test_worker_survives_a_database_lock_timeout(monkeypatch, capsys):
     """The nightly maintain holds study rows; a lock wait timeout in the worker's batch must
     not end the process (nothing restarts it): it waits and carries on."""
     import argparse
+
     from sqlalchemy.exc import OperationalError
 
     from dozimetrix import cli
@@ -381,10 +384,8 @@ def test_worker_survives_a_database_lock_timeout(monkeypatch, capsys):
     monkeypatch.setattr(servers, "write_status", lambda *a, **k: None)
     monkeypatch.setattr("time.sleep", fake_sleep)
     args = argparse.Namespace(limit=10, dry_run=False, once=False, verbose=False)
-    try:
+    with contextlib.suppress(Stop):
         cli._his_run(Session(), None, args)
-    except Stop:
-        pass
     assert len(calls) >= 2 and Session.rolled == 1 and sleeps[0] == 60
     assert "database busy" in capsys.readouterr().out
 

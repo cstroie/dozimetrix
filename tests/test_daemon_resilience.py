@@ -1,6 +1,7 @@
 """The daemons survive what goes wrong: a failed qr run, a config mid-edit, a dead process."""
 
 import argparse
+import contextlib
 import os
 import shutil
 import subprocess
@@ -96,7 +97,5 @@ def test_ctl_ensure_restarts_only_the_dead_daemons(tmp_path):
         assert "qr was not running" in out and "web was not running" not in out
     finally:
         for pid in pids().values():
-            try:
+            with contextlib.suppress(OSError, ValueError):
                 os.kill(int(pid), 9)
-            except (OSError, ValueError):
-                pass

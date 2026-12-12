@@ -32,7 +32,8 @@ from sqlalchemy.orm import Session
 
 from ..classify import normalise, view_code
 from ..db.models import Classification, Code, CodeSystem, Event, Study
-from ..specs.kinds.outliers import operator as operator_name, operator_aliases
+from ..specs.kinds.outliers import operator as operator_name
+from ..specs.kinds.outliers import operator_aliases
 
 GAP_MIN = 10.0
 MIN_N = 50
