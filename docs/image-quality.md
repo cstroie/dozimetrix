@@ -89,15 +89,16 @@ attenuating, scaled 0..1. The processing is part of what is judged, so it is not
 | Measure | Method | Reference |
 |---|---|---|
 | Field | the image minus constant borders and the DICOM rectangular shutter | — |
-| Anatomy | below the valley after the histogram's lowest peak, if that peak is dark, flat and 3-90 % of the field (direct exposure); else the whole field | — |
+| Anatomy | below the valley after the histogram's lowest peak, if that peak is dark, flat and 3-90 % of the field (direct exposure); else the whole field. A constant mid-grey (a rotated image's padded corners) is not anatomy | — |
 | Noise | Immerkær's estimate per 64-px tile inside the anatomy, away from the skin line, no clipped pixel. Reported as the **median of the mid-grey tiles** (display 0.3-0.7). The display curve shapes it: on a knee, 0.004 in dark soft tissue and 0.014 at mid-grey. The whole curve by level is stored | Immerkær, CVIU 1996;64:300 |
 | Noise cross-check | median \|finest diagonal Haar coefficient\| / 0.6745 (structure included) | Donoho & Johnstone, Biometrika 1994;81:425 |
-| Clipping | anatomy at the detector's stored-value limit (burned out); anatomy at display black/white (lost to the window) | TG-116: repeat an over-exposure only if clipped |
-| Sharpness | 10-90 % rise distance in mm across the 0.5 % strongest edges inside the anatomy: not within a profile's length + 2 mm of the anatomy outline (skin line), nor beside window-clipped pixels (side markers, burned-in text). The ratio between edge directions flags motion | Marziliano et al., ICIP 2002 |
+| Clipping | anatomy at the detector's stored-value limit (burned out); anatomy at display black/white (lost to the window), counted at least 2 mm inside the outline (the mask's edge holds black air) | TG-116: repeat an over-exposure only if clipped |
+| Sharpness | 10-90 % rise distance in mm across the 0.5 % strongest edges inside the anatomy: not within a profile's length + 2 mm of the anatomy outline (skin line), nor beside window-clipped pixels (side markers, burned-in text). The ratio between edge directions flags motion. With an overshoot above 100 % of the step, or a width under one pixel, the width is the processing's: shown as not measurable, and the image left out of the sharpness baseline | Marziliano et al., ICIP 2002 |
 | Halo | overshoot beyond the two plateaus / step height, at the same edges | heuristic; no published threshold |
 | Contrast | two classes of the anatomy (Otsu): difference / noise (CNR); the display range used (p2-p98) | — |
 | Framing | the field beyond the anatomy + 1 cm (empty exposed area); anatomy at the field border per side; anatomy centre against field centre | — |
-| Chest only (exam XR-CHEST, XR-CHESTBED) | the noise at lung level as well (tiles of display 0.05-0.3), the CNR read as lung/soft tissue, and the field below the lung bases: the lowest row of the anatomy's dark (Otsu) class that holds ≥ 15 % of the row, followed down from the row with the most. More than 5 cm suggests collimating at the bottom (heuristic, uncalibrated; it finds about the costophrenic angles) | — |
+| Cut-off (hand, finger, thumb, foot, forefoot, toe) | the limb enters the field from one side; anatomy along ≥ 30 % of two sides or more is cut off: an "act" suggestion, and framing capped at 10. Knee, elbow, wrist and long bones cross two sides by design and are not checked | heuristic |
+| Chest only (exam XR-CHEST, XR-CHESTBED) | the noise at lung level as well (tiles of display 0.05-0.3), the CNR read as lung/soft tissue, and the field below the lung bases: the anatomy's dark (Otsu) class in the central half of each row (flank soft tissue and a child's bowel gas lie outside it), followed down from the row with the most until under 5 %; a base in the upper half of the field (a broad heart shadow hiding the lungs) is reported as not found. More than 5 cm suggests collimating at the bottom (heuristic, uncalibrated; it finds about the costophrenic angles) | — |
 
 On the Discovery: about 0.3-0.6 s and 150 MB per image.
 

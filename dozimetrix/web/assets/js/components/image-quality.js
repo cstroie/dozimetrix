@@ -102,7 +102,7 @@ function imageCard(s, r, no, iq) {
     h('dl', { class: 'kv' },
       h('dt', {}, 'Noise (mid-grey)'), h('dd', { class: 'mono' }, m.noise == null ? '—' : `${num(m.noise * 100, 2)} % of the display range`),
       m.chest ? [h('dt', {}, t('iq.noise_lung')), h('dd', { class: 'mono' }, m.noise_lung == null ? '—' : `${num(m.noise_lung * 100, 2)} %`)] : null,
-      h('dt', {}, 'Edge width 10–90 %'), h('dd', { class: 'mono' }, m.edge_mm == null ? '—' : `${num(m.edge_mm, 2)} mm (p90 ${num(m.edge_p90_mm, 2)}; direction ratio ${num(m.edge_anisotropy, 2)})`),
+      h('dt', {}, 'Edge width 10–90 %'), h('dd', { class: 'mono' }, m.edge_mm == null ? (m.edge_note === 'processing' ? t('iq.edge_processing') : '—') : `${num(m.edge_mm, 2)} mm (p90 ${num(m.edge_p90_mm, 2)}; direction ratio ${num(m.edge_anisotropy, 2)})`),
       h('dt', {}, 'Edge overshoot'), h('dd', { class: 'mono' }, pct(m.halo)),
       h('dt', {}, m.chest ? t('iq.cnr_chest') : 'Bone/soft-tissue CNR'), h('dd', { class: 'mono' }, m.cnr == null ? '—' : num(m.cnr, 1)),
       h('dt', {}, 'Display range used'), h('dd', { class: 'mono' }, pct(m.range_used)),

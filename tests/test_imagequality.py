@@ -27,18 +27,29 @@ W, C = 2000, 2000  # window: display = (raw - 1000) / 2000
 
 def phantom(*, noise=20.0, blur=1.0, halo=0.0, background=True, mono1=False, clip=False,
             size=512, study_uid="1.2.3.700", sop="1.2.3.700.1", seed=1, field=None,
-            marker=False, chest=False):
+            marker=False, chest=False, strip=False, slots=False, cut=False, padded=False):
     """A soft-tissue block (display 0.5) with a bone rectangle (0.75) on a dark, flat background
     (0.02), Gaussian noise of ``noise`` raw units (display noise = noise / 2000), edges blurred by
     a Gaussian of ``blur`` pixels, optionally over-sharpened (unsharp mask of gain ``halo``).
     ``marker``: a burned-in white letter-sized block in the soft tissue. ``chest``: instead, the
-    trunk with air beside it, two dark lungs (0.06-0.29) down to row 300 and a bright abdomen below."""
+    trunk with air beside it, two dark lungs (0.06-0.29) down to row 300 and a bright abdomen below.
+    ``strip``: a thin bright line along the right edge (a detector edge); ``slots``: narrow black
+    gaps cut into the anatomy from its top (air between fingers); ``cut``: the anatomy runs out of
+    the field at the bottom and the right. ``padded``: a rotated image's corners, a constant grey."""
     rng = np.random.default_rng(seed)
     img = np.full((size, size), 1000 + 0.02 * W if background else 1000 + 0.5 * W, np.float64)
     a0, a1 = (size // 8, size - size // 8) if background else (0, size)
     img[a0:a1, a0:a1] = 1000 + 0.5 * W
     b0, b1 = size // 3, size - size // 3
     img[b0:b1, b0 + 20:b1 - 20] = 1000 + 0.75 * W
+    if cut:
+        img[a0:, a0:] = 1000 + 0.5 * W
+        img[b0:, b0 + 20:] = 1000 + 0.75 * W
+    if slots:
+        for x in range(a0 + 60, a1 - 60, 40):
+            img[a0:a0 + 120, x:x + 8] = 900  # below the window: display black
+    if strip:
+        img[:, -6:] = 1000 + 0.6 * W
     if marker:
         img[a0 + 40:a0 + 70, a0 + 40:a0 + 62] = 1000 + 1.2 * W  # beyond the window: display white
     if chest:
@@ -53,6 +64,9 @@ def phantom(*, noise=20.0, blur=1.0, halo=0.0, background=True, mono1=False, cli
     if halo > 0:
         img = img + halo * (img - _gauss(img, 3.0))
     img = img + rng.normal(0, noise, img.shape)
+    if padded:  # after the noise: padding is exactly constant
+        yy, xx = np.mgrid[:size, :size]
+        img[(yy + xx < 100) | (yy + xx > 2 * size - 100)] = 1000 + 0.3 * W
     if clip:
         img[a0 + 10:a0 + 60, a0 + 10:a1 - 10] = 16383
     img = np.clip(img, 0, 16383)
@@ -187,6 +201,49 @@ def test_chest_exams_are_known_by_dozimetrix_exam_codes(session):
     assert not _is_chest(session, code("nom-rx", "XR-KNEE"))
     assert not _is_chest(session, code("other-system", "XR-CHEST"))
     assert not _is_chest(session, None)
+
+
+def test_heavy_edge_enhancement_gives_no_width():
+    # overshoot or a sub-pixel 10-90 % rise: the width is the processing's
+    m = metrics.measure(phantom(halo=3.0))
+    assert m["edge_mm"] is None and m["edge_anisotropy"] is None and m["edge_note"] == "processing"
+    assert m["halo"] > 0.5
+    plain = metrics.measure(phantom())
+    assert plain["edge_note"] is None and plain["edge_mm"] > 0
+
+
+def test_air_between_fingers_is_not_clipped_anatomy():
+    ds = phantom(slots=True)
+    raw, disp, _ = metrics.display(ds)
+    closed, _ = metrics.anatomy_mask(disp, metrics.field_box(ds, disp))
+    assert (disp[closed] <= 0.003).mean() > 0.02  # the closing folds the gaps into the anatomy
+    assert metrics.measure(ds)["clip_black"] < 0.002
+
+
+def test_field_contact_is_read_inside_a_bright_edge_strip():
+    m = metrics.measure(phantom(strip=True))
+    assert m["anatomy_box"][3] == 512 and m["touches"]["right"] < 0.05  # the strip is not contact
+    t = metrics.measure(phantom(cut=True))["touches"]
+    assert t["bottom"] > 0.5 and t["right"] > 0.5 and t["top"] < 0.05
+
+
+def test_a_hand_reaching_two_field_sides_is_cut_off():
+    vals = {"noise": 0.0115, "edge_mm": 0.5, "cnr": 20, "halo": 0.1, "unused_frac": 0.0}
+    two = {"di": 0.0, "limb_end": True, "touches": {"top": 0.0, "bottom": 0.87, "left": 0.0, "right": 0.85}}
+    r = score.score(vals, two, _hist())
+    assert r["suggestions"][0]["code"] == "cut_off" and r["suggestions"][0]["severity"] == 3
+    assert "bottom and right" in r["suggestions"][0]["text"] and r["subscores"]["framing"] <= 10
+    one = {**two, "touches": {"top": 0.0, "bottom": 0.53, "left": 0.0, "right": 0.02}}  # the forearm
+    assert not score.score(vals, one, _hist())["suggestions"]
+    knee = {**two, "limb_end": False}  # crosses two sides by design
+    assert not score.score(vals, knee, _hist())["suggestions"]
+
+
+def test_a_rotated_images_padding_is_not_anatomy():
+    m = metrics.measure(phantom(padded=True))
+    corner = [(y, x) for y, x in m["edge_points"] if y + x < 130 or y + x > 2 * 512 - 130]
+    assert not corner  # the padding's straight edge is not an anatomy edge
+    assert all(y + x > 100 for y, x in m["noise_tiles"])
 
 
 def test_detector_clipping():

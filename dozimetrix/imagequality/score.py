@@ -48,6 +48,8 @@ FLOOR = {"noise": (0.10, 0.0), "sharpness": (0.10, 0.02), "contrast": (0.10, 0.0
 # a chest field reaching further than this below the lung bases (metrics.lung_base, which finds
 # about the costophrenic angles): the upper abdomen in the beam. Heuristic, uncalibrated.
 BELOW_LUNGS_MM = 50.0
+# a limb's end (hand, foot, digits) reaching this share of two field sides or more: cut off
+CUT_TOUCH = 0.3
 EI_REL_HIGH = 3.0  # dB above the exam's usual EI (2x) before a dose note, without a target
 DI_SCORE = {"target": 100, "over": 75, "under": 55, "excessive": 35, "repeat": 10}
 
@@ -207,6 +209,8 @@ def score(values: dict, ctx: dict, hist: list) -> dict:
     off = ctx.get("offset") or (0, 0)
     if max(abs(off[0]), abs(off[1])) > 0.15 and "framing" in subs:
         subs["framing"] = min(subs["framing"], 60.0)
+    if cut_sides(ctx) and "framing" in subs:  # a tight field that misses anatomy is no good frame
+        subs["framing"] = min(subs["framing"], 10.0)
 
     level = overall = None
     rel = [k for k in subs if k in RELATIVE]
@@ -223,6 +227,15 @@ def score(values: dict, ctx: dict, hist: list) -> dict:
                                        unconfirmed=act if confirmed is False else None,
                                        unchecked=confirmed is None, ei_rel=ei_rel,
                                        noise_z=zs.get("noise"))}
+
+
+def cut_sides(ctx: dict) -> list[str]:
+    """The field sides a limb's end reaches (see CUT_TOUCH), when it reaches two or more: the
+    limb enters from one side, so a second one means anatomy left outside. [] otherwise."""
+    if not ctx.get("limb_end"):
+        return []
+    sides = [k for k, v in (ctx.get("touches") or {}).items() if v >= CUT_TOUCH]
+    return sides if len(sides) >= 2 else []
 
 
 def _ei_vs_usual(ei: float | None, hist: list) -> dict | None:
@@ -323,6 +336,11 @@ def suggestions(subs: dict, ctx: dict, act: str | None, z: float | None,
         uf = values.get("unused_frac") or 0
         add("collimate", f"Field larger than the anatomy ({uf * 100:.0f} % of the exposed area "
             "empty beyond 1 cm): collimate tighter", 2)
+    cut = cut_sides(ctx)
+    if cut:
+        add("cut_off", f"Anatomy reaches the {' and '.join(cut)} edges of the field: part of it is "
+            "probably outside; check the whole region is shown before accepting, and open the "
+            "collimation on that side next time", 3)
     below = ctx.get("below_lungs_mm")
     if below is not None and below > BELOW_LUNGS_MM:
         add("collimate_bottom", f"Field reaches {below / 10:.1f} cm below the lung bases: the upper "
