@@ -406,7 +406,7 @@ def score_file(session: Session, st, events: list, path: Path, cache: ImageCache
            "clip_white": m["clip_white"], "offset": m["offset"],
            "anisotropy": m["edge_anisotropy"], "kvp": kvp, "mas": mas, "time_s": t_s,
            "below_lungs_mm": m["below_lungs_mm"], "touches": m["touches"],
-           "limb_end": exam in LIMB_END_CODES}
+           "limb_end": exam in LIMB_END_CODES, "background": m["background"]}
     if ind.get("di") is None:  # no DI: the EI alone, compared within the baseline
         ctx["ei"] = ind.get("ei") or (ev.exposure_index if ev is not None else None)
     for k in ("noise", "edge_mm", "cnr", "halo", "unused_frac"):
@@ -427,6 +427,7 @@ def _apply_score(session: Session, row, fine: str, coarse: str) -> None:
 
     key, hist = score.pick_baseline(session, fine, coarse, exclude_id=row.id)
     ctx = dict((row.metrics or {}).get("ctx") or {})
+    ctx.setdefault("background", (row.metrics or {}).get("background"))  # older contexts lack it
     kvs = [r.kvp for r in hist if r.kvp]
     if ctx.get("kvp") and len(kvs) >= score.MIN_N:
         ctx["kvp_share"] = sum(1 for k in kvs if k < ctx["kvp"]) / len(kvs)

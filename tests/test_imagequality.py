@@ -233,6 +233,11 @@ def test_a_hand_reaching_two_field_sides_is_cut_off():
     r = score.score(vals, two, _hist())
     assert r["suggestions"][0]["code"] == "cut_off" and r["suggestions"][0]["severity"] == 3
     assert "bottom and right" in r["suggestions"][0]["text"] and r["subscores"]["framing"] <= 10
+    assert "collimate" not in [x["code"] for x in r["suggestions"]]  # the field is too small, not large
+    band = {**two, "touches": {"top": 1.0, "bottom": 0.35, "left": 0.09, "right": 0.09}}  # a ruler
+    assert not score.score(vals, band, _hist())["suggestions"]
+    no_bg = {**two, "background": False}  # no background: the whole field reads as anatomy
+    assert not score.score(vals, no_bg, _hist())["suggestions"]
     one = {**two, "touches": {"top": 0.0, "bottom": 0.53, "left": 0.0, "right": 0.02}}  # the forearm
     assert not score.score(vals, one, _hist())["suggestions"]
     knee = {**two, "limb_end": False}  # crosses two sides by design

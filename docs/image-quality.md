@@ -97,7 +97,7 @@ attenuating, scaled 0..1. The processing is part of what is judged, so it is not
 | Halo | overshoot beyond the two plateaus / step height, at the same edges | heuristic; no published threshold |
 | Contrast | two classes of the anatomy (Otsu): difference / noise (CNR); the display range used (p2-p98) | — |
 | Framing | the field beyond the anatomy + 1 cm (empty exposed area); anatomy at the field border per side; anatomy centre against field centre | — |
-| Cut-off (hand, finger, thumb, foot, forefoot, toe) | the limb enters the field from one side; anatomy along ≥ 30 % of two sides or more is cut off: an "act" suggestion, and framing capped at 10. Knee, elbow, wrist and long bones cross two sides by design and are not checked | heuristic |
+| Cut-off (hand, finger, thumb, foot, forefoot, toe) | the limb enters the field from one side; anatomy along 30-95 % of two sides or more is cut off (a side covered end to end is a ruler or positioning aid; no check without a background): an "act" suggestion, and framing capped at 10. Knee, elbow, wrist and long bones cross two sides by design and are not checked | heuristic |
 | Chest only (exam XR-CHEST, XR-CHESTBED) | the noise at lung level as well (tiles of display 0.05-0.3), the CNR read as lung/soft tissue, and the field below the lung bases: the anatomy's dark (Otsu) class in the central half of each row (flank soft tissue and a child's bowel gas lie outside it), followed down from the row with the most until under 5 %; a base in the upper half of the field (a broad heart shadow hiding the lungs) is reported as not found. More than 5 cm suggests collimating at the bottom (heuristic, uncalibrated; it finds about the costophrenic angles) | — |
 
 On the Discovery: about 0.3-0.6 s and 150 MB per image.

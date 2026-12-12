@@ -48,8 +48,11 @@ FLOOR = {"noise": (0.10, 0.0), "sharpness": (0.10, 0.02), "contrast": (0.10, 0.0
 # a chest field reaching further than this below the lung bases (metrics.lung_base, which finds
 # about the costophrenic angles): the upper abdomen in the beam. Heuristic, uncalibrated.
 BELOW_LUNGS_MM = 50.0
-# a limb's end (hand, foot, digits) reaching this share of two field sides or more: cut off
+# a limb's end (hand, foot, digits) reaching this share of two field sides or more: cut off.
+# A side covered from end to end (CUT_FULL) is not counted: a hand or foot is narrower than the
+# side, so that is a ruler or positioning aid along it, or a field with no background found
 CUT_TOUCH = 0.3
+CUT_FULL = 0.95
 EI_REL_HIGH = 3.0  # dB above the exam's usual EI (2x) before a dose note, without a target
 DI_SCORE = {"target": 100, "over": 75, "under": 55, "excessive": 35, "repeat": 10}
 
@@ -232,9 +235,9 @@ def score(values: dict, ctx: dict, hist: list) -> dict:
 def cut_sides(ctx: dict) -> list[str]:
     """The field sides a limb's end reaches (see CUT_TOUCH), when it reaches two or more: the
     limb enters from one side, so a second one means anatomy left outside. [] otherwise."""
-    if not ctx.get("limb_end"):
+    if not ctx.get("limb_end") or ctx.get("background") is False:
         return []
-    sides = [k for k, v in (ctx.get("touches") or {}).items() if v >= CUT_TOUCH]
+    sides = [k for k, v in (ctx.get("touches") or {}).items() if CUT_TOUCH <= v < CUT_FULL]
     return sides if len(sides) >= 2 else []
 
 
@@ -332,7 +335,7 @@ def suggestions(subs: dict, ctx: dict, act: str | None, z: float | None,
         add("blur", ("Edges blurred along one direction: probable motion" if motion else
                      "Edges blurred for this exam") + long_t
             + "; immobilise, and shorten the time (higher mA, same mAs)", 2)
-    if subs.get("framing", 100) < 50:
+    if subs.get("framing", 100) < 50 and not cut_sides(ctx):  # a cut-off's low framing is the field too small
         uf = values.get("unused_frac") or 0
         add("collimate", f"Field larger than the anatomy ({uf * 100:.0f} % of the exposed area "
             "empty beyond 1 cm): collimate tighter", 2)
