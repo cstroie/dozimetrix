@@ -29,7 +29,7 @@ from pathlib import Path
 from sqlalchemy import or_, select, true, update
 from sqlalchemy.orm import Session
 
-from . import ALGO_VERSION, eligible
+from . import ALGO_VERSION, CHEST_CODES, eligible
 from .cache import ImageCache, safe_name
 
 log = logging.getLogger("dozimetrix.iq")
@@ -329,6 +329,17 @@ def _f(v) -> float | None:
     return x if math.isfinite(x) else None
 
 
+def _is_chest(session: Session, band) -> bool:
+    """The exposure's exam is a chest radiograph (by Dozimetrix's own exam codes)."""
+    if band is None or not band.exam_code_id:
+        return False
+    from ..db.models import Code, CodeSystem
+
+    row = session.execute(select(CodeSystem.key, Code.code).join(Code, Code.system_id == CodeSystem.id)
+                          .where(Code.id == band.exam_code_id)).first()
+    return row is not None and tuple(row) in CHEST_CODES
+
+
 def score_file(session: Session, st, events: list, path: Path, cache: ImageCache) -> str:
     """Measure and score one cached image; its row (and preview) written. done|failed|skipped."""
     import pydicom
@@ -364,7 +375,7 @@ def score_file(session: Session, st, events: list, path: Path, cache: ImageCache
         dev = physical_id(d) if d is not None else dev
     fine, coarse = score.baseline_keys(dev or 0, ev, band, ind.get("size_class"))
     try:
-        m = metrics.measure(ds)
+        m = metrics.measure(ds, chest=_is_chest(session, band))
     except metrics.NotMeasurable as e:
         row.status, row.reason, row.level = "failed", str(e)[:255], None
         row.baseline_key = fine
@@ -387,7 +398,8 @@ def score_file(session: Session, st, events: list, path: Path, cache: ImageCache
     ctx = {"di": ind.get("di"), "di_limits": ind.get("di_limits"), "di_source": ind.get("source"),
            "clip_raw": m["clip_raw"], "clip_black": m["clip_black"],
            "clip_white": m["clip_white"], "offset": m["offset"],
-           "anisotropy": m["edge_anisotropy"], "kvp": kvp, "mas": mas, "time_s": t_s}
+           "anisotropy": m["edge_anisotropy"], "kvp": kvp, "mas": mas, "time_s": t_s,
+           "below_lungs_mm": m["below_lungs_mm"]}
     if ind.get("di") is None:  # no DI: the EI alone, compared within the baseline
         ctx["ei"] = ind.get("ei") or (ev.exposure_index if ev is not None else None)
     for k in ("noise", "edge_mm", "cnr", "halo", "unused_frac"):

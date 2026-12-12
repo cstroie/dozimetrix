@@ -18,15 +18,19 @@ part of what is judged, so it is not undone.
   0.6745 (Donoho & Johnstone 1994), structure included;
 * **clipping**: the share of anatomy pixels at the detector's stored-value limit (burn-out) and
   at the display's black or white (soft tissue or bone lost to the window);
-* **edges**: the strongest edges inside the anatomy (not the field border, not the skin line),
-  a profile across
+* **edges**: the strongest edges inside the anatomy (not the field border, not the skin line:
+  points within a profile's length plus ``OUTLINE_MM`` of the anatomy's outline are left out;
+  nor beside window-clipped pixels, which are side markers and burned-in text), a profile across
   each: 10-90 % rise distance in mm (Marziliano et al. 2002, as a width), its spread by edge
   direction (blur along one direction = motion), and the overshoot beyond the two plateaus as a
   share of the step (halo from edge enhancement);
 * **contrast**: two classes of the anatomy (Otsu: soft tissue / bone): their difference over the
   noise (CNR), and the share of the display range the anatomy uses (2nd-98th percentile);
 * **framing**: the empty part of the field around the anatomy (beyond 1 cm), anatomy touching
-  the field border per side, and the anatomy's centre against the field's.
+  the field border per side, and the anatomy's centre against the field's;
+* **chest** (``measure(ds, chest=True)``): the noise at lung level as well (tiles of displayed
+  level 0.05-0.3, the lungs on a chest display), and how far the field reaches below the lung
+  bases (``lung_base``: the lowest row of the dark region that holds the most lung).
 
 Each is a number; what is good or bad for an exam comes from the baseline (score.py).
 """
@@ -40,6 +44,9 @@ MID = (0.3, 0.7)  # the displayed levels the noise is read at
 EDGE_HALF = 12  # profile half length, pixels
 MAX_EDGES = 600
 DOWN = 4
+OUTLINE_MM = 2.0  # edge points keep this far from the anatomy outline, beyond the profile
+LUNG = (0.05, 0.3)  # displayed levels of the lungs on a chest image
+MAX_TILES = 400  # noise tiles kept for the preview: an even sample of those used
 
 
 class NotMeasurable(Exception):
@@ -138,6 +145,17 @@ def _erode(m, r: int):
         for dx in range(2 * r + 1):
             out &= p[dy:dy + h, dx:dx + w]
     return out
+
+
+def _coarse_dilate(m, r: int):
+    """Dilation by about r * DOWN pixels, done on the downsampled mask (a coarse cell is set
+    when any of its pixels is: a thin mark is not lost)."""
+    np = _np()
+    h, w = m.shape
+    hh, ww = -(-h // DOWN) * DOWN, -(-w // DOWN) * DOWN
+    p = np.pad(m, ((0, hh - h), (0, ww - w)), mode="constant", constant_values=False)
+    small = _shift_or(p.reshape(hh // DOWN, DOWN, ww // DOWN, DOWN).any(axis=(1, 3)), r)
+    return small.repeat(DOWN, 0).repeat(DOWN, 1)[:h, :w]
 
 
 def _coarse_erode(mask, r: int):
@@ -282,9 +300,9 @@ def haar_mad(disp, mask) -> float | None:
 # ------------------------------------------------------------------------------ edges
 
 
-def edges(disp, mask, box, spacing_mm: float, background: bool = False):
+def edges(disp, mask, box, spacing_mm: float, background: bool = False, avoid=None):
     """Edge width (10-90 %, mm), halo (overshoot / step) and width by direction, from profiles
-    across the strongest gradients of the anatomy."""
+    across the strongest gradients of the anatomy. ``avoid``: pixels no profile may start on."""
     np = _np()
     top, bottom, left, right = box
     d = disp
@@ -297,8 +315,12 @@ def edges(disp, mask, box, spacing_mm: float, background: bool = False):
     inner = np.zeros_like(mask)
     inner[top + margin:bottom - margin, left + margin:right - margin] = True
     # inside the anatomy, not on the skin line: its edge against the background is where the
-    # processing's enhancement and the dark halo show most, and it is not anatomy detail
-    sel = inner & (_coarse_erode(mask, 2) if background else mask)
+    # processing's enhancement and the dark halo show most, and it is not anatomy detail. A
+    # profile is EDGE_HALF long, so the points keep that far and OUTLINE_MM more from the outline.
+    r = math.ceil((EDGE_HALF + OUTLINE_MM / spacing_mm) / DOWN)
+    sel = inner & (_coarse_erode(mask, r) if background else mask)
+    if avoid is not None:
+        sel &= ~avoid
     cand = g[sel]
     if cand.size < 100:
         return None
@@ -393,8 +415,34 @@ def spacing(ds) -> tuple[float, str]:
     raise NotMeasurable("no pixel spacing")
 
 
-def measure(ds) -> dict:
-    """All measurements of one image (raises NotMeasurable with the reason)."""
+def lung_base(disp, mask, box) -> int | None:
+    """The row (full resolution) where the lungs of a chest image end: the anatomy's dark class
+    (Otsu) per row, smoothed, and the run of rows holding at least 15 % of it around the row that
+    holds the most, followed down. None when it is not found, or ends in the upper third."""
+    np = _np()
+    top, bottom, left, right = box
+    small = _downsample(disp[top:bottom, left:right], DOWN)
+    m = mask[top:bottom, left:right][::DOWN, ::DOWN][:small.shape[0], :small.shape[1]]
+    a = small[m]
+    if a.size < 1000:
+        return None
+    low = (small <= otsu(a)) & m
+    width = m.sum(axis=1)
+    frac = np.where(width > 0.2 * small.shape[1], low.sum(axis=1) / np.maximum(width, 1), 0.0)
+    frac = np.convolve(frac, np.ones(5) / 5, mode="same")
+    i = int(np.argmax(frac))
+    if frac[i] < 0.15:
+        return None
+    while i + 1 < frac.size and frac[i + 1] >= 0.15:
+        i += 1
+    if i < frac.size / 3:
+        return None
+    return top + (i + 1) * DOWN
+
+
+def measure(ds, chest: bool = False) -> dict:
+    """All measurements of one image (raises NotMeasurable with the reason). ``chest``: a chest
+    exam, which adds the lung-level noise and the field below the lungs."""
     np = _np()
     raw, disp, stored_max = display(ds)
     sp, sp_src = spacing(ds)
@@ -409,7 +457,7 @@ def measure(ds) -> dict:
     # away from the skin line (its gradient is not noise)
     flat = (disp <= 0.003) | (disp >= 0.997)  # clipped by the window: no noise to see
     sig, tiles = immerkaer_tiles(disp, (_coarse_erode(mask, 2) if background else mask) & ~flat)
-    noise, noise_tiles, noise_by_level = None, [], {}
+    noise, noise_tiles, noise_by_level, noise_lung = None, [], {}, None
     if sig.size >= 4:
         means = np.array([float(disp[y:y + TILE, x:x + TILE].mean()) for y, x in tiles])
         for lo in range(10):  # the noise curve by displayed level (the VOI LUT shapes it)
@@ -424,6 +472,9 @@ def measure(ds) -> dict:
             pick = sig <= np.quantile(sig, 0.2)
             noise = float(np.mean(sig[pick]))
         noise_tiles = [list(map(int, t)) for t, keep in zip(tiles, pick, strict=False) if keep]
+        lung = (means >= LUNG[0]) & (means < LUNG[1])
+        if chest and lung.sum() >= 8:
+            noise_lung = float(np.median(sig[lung]))
     mad = haar_mad(disp, mask)
 
     a = disp[mask]
@@ -437,7 +488,14 @@ def measure(ds) -> dict:
     if lo_c.size and hi_c.size and noise:
         cnr = float((hi_c.mean() - lo_c.mean()) / noise)
 
-    e = edges(disp, mask, box, sp, background) or {}
+    # side markers and burned-in text are white (or black) on the display: no edge beside them
+    avoid = _coarse_dilate(flat, math.ceil((EDGE_HALF + 2) / DOWN)) if flat.any() else None
+    e = edges(disp, mask, box, sp, background, avoid) or {}
+
+    below = None
+    if chest:
+        base = lung_base(disp, mask, box)
+        below = round((bottom - base) * sp, 1) if base is not None else None
 
     ys = np.flatnonzero(mask[top:bottom, left:right].mean(axis=1) > 0.02)
     xs = np.flatnonzero(mask[top:bottom, left:right].mean(axis=0) > 0.02)
@@ -463,7 +521,11 @@ def measure(ds) -> dict:
         "anatomy_box": [top + at, top + ab, left + al, left + ar], "background": background,
         "anatomy_frac": round(n_anat / field_px, 4),
         "noise": noise, "noise_mad": mad, "noise_by_level": noise_by_level,
-        "noise_tiles": noise_tiles[:400], "tile": TILE,
+        "noise_lung": noise_lung, "chest": chest, "below_lungs_mm": below,
+        # an even sample, so the preview shows where the median came from (the first ones in
+        # row order would be only the top of the image)
+        "noise_tiles": noise_tiles[::max(1, -(-len(noise_tiles) // MAX_TILES))],
+        "noise_tiles_n": len(noise_tiles), "tile": TILE,
         "clip_raw": clip_raw, "clip_black": clip_disp_black, "clip_white": clip_disp_white,
         "range_used": p98 - p2, "p2": p2, "p98": p98, "cnr": cnr,
         "edge_mm": e.get("edge_mm"), "edge_p90_mm": e.get("edge_p90_mm"),

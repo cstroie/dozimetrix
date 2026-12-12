@@ -45,6 +45,9 @@ INFO_ONLY = {"processing"}
 # the least scale a difference is measured in: (share of the median, absolute)
 FLOOR = {"noise": (0.10, 0.0), "sharpness": (0.10, 0.02), "contrast": (0.10, 0.0),
          "processing": (0.15, 0.02), "framing": (0.0, 0.05)}
+# a chest field reaching further than this below the lung bases (metrics.lung_base, which finds
+# about the costophrenic angles): the upper abdomen in the beam. Heuristic, uncalibrated.
+BELOW_LUNGS_MM = 50.0
 EI_REL_HIGH = 3.0  # dB above the exam's usual EI (2x) before a dose note, without a target
 DI_SCORE = {"target": 100, "over": 75, "under": 55, "excessive": 35, "repeat": 10}
 
@@ -320,6 +323,10 @@ def suggestions(subs: dict, ctx: dict, act: str | None, z: float | None,
         uf = values.get("unused_frac") or 0
         add("collimate", f"Field larger than the anatomy ({uf * 100:.0f} % of the exposed area "
             "empty beyond 1 cm): collimate tighter", 2)
+    below = ctx.get("below_lungs_mm")
+    if below is not None and below > BELOW_LUNGS_MM:
+        add("collimate_bottom", f"Field reaches {below / 10:.1f} cm below the lung bases: the upper "
+            "abdomen is irradiated for nothing; collimate at the bottom", 2)
     off = ctx.get("offset") or (0, 0)
     if max(abs(off[0]), abs(off[1])) > 0.15:
         add("centre", "Anatomy off the centre of the field: centre the beam on it", 1)

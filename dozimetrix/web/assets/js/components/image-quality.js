@@ -4,6 +4,7 @@
 import { h, toast, panel, loading } from '../core/dom.js';
 import { confirmDialog } from '../core/confirm.js';
 import { num } from '../core/format.js';
+import { t } from '../core/i18n.js';
 import { evaluateImageQuality, isSample } from '../core/api.js';
 
 const LEVEL_TAG = { 5: 'ok', 4: 'ok', 3: 'info', 2: 'warn', 1: 'alert' };
@@ -100,12 +101,14 @@ function imageCard(s, r, no, iq) {
   const details = h('details', { class: 'iq-details small' }, h('summary', {}, 'Measurements'),
     h('dl', { class: 'kv' },
       h('dt', {}, 'Noise (mid-grey)'), h('dd', { class: 'mono' }, m.noise == null ? '—' : `${num(m.noise * 100, 2)} % of the display range`),
+      m.chest ? [h('dt', {}, t('iq.noise_lung')), h('dd', { class: 'mono' }, m.noise_lung == null ? '—' : `${num(m.noise_lung * 100, 2)} %`)] : null,
       h('dt', {}, 'Edge width 10–90 %'), h('dd', { class: 'mono' }, m.edge_mm == null ? '—' : `${num(m.edge_mm, 2)} mm (p90 ${num(m.edge_p90_mm, 2)}; direction ratio ${num(m.edge_anisotropy, 2)})`),
       h('dt', {}, 'Edge overshoot'), h('dd', { class: 'mono' }, pct(m.halo)),
-      h('dt', {}, 'Bone/soft-tissue CNR'), h('dd', { class: 'mono' }, m.cnr == null ? '—' : num(m.cnr, 1)),
+      h('dt', {}, m.chest ? t('iq.cnr_chest') : 'Bone/soft-tissue CNR'), h('dd', { class: 'mono' }, m.cnr == null ? '—' : num(m.cnr, 1)),
       h('dt', {}, 'Display range used'), h('dd', { class: 'mono' }, pct(m.range_used)),
       h('dt', {}, 'Clipped'), h('dd', { class: 'mono' }, `detector ${pct(m.clip_raw)} · black ${pct(m.clip_black)} · white ${pct(m.clip_white)}`),
       h('dt', {}, 'Empty field'), h('dd', { class: 'mono' }, pct(m.unused_frac)),
+      m.chest ? [h('dt', {}, t('iq.below_lungs')), h('dd', { class: 'mono' }, m.below_lungs_mm == null ? t('iq.not_found') : `${num(m.below_lungs_mm / 10, 1)} cm`)] : null,
       h('dt', {}, 'Field'), h('dd', { class: 'mono' }, m.field_mm ? `${num(m.field_mm[0] / 10, 1)} × ${num(m.field_mm[1] / 10, 1)} cm` : '—'),
       h('dt', {}, 'Baseline'), h('dd', { class: 'mono' }, `${r.baseline.key || '—'} (n ${r.baseline.n ?? 0})`),
       r.size_class ? [h('dt', {}, 'Console size class'), h('dd', { class: 'mono' }, r.size_class)] : null));

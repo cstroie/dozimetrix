@@ -93,10 +93,11 @@ attenuating, scaled 0..1. The processing is part of what is judged, so it is not
 | Noise | Immerkær's estimate per 64-px tile inside the anatomy, away from the skin line, no clipped pixel. Reported as the **median of the mid-grey tiles** (display 0.3-0.7). The display curve shapes it: on a knee, 0.004 in dark soft tissue and 0.014 at mid-grey. The whole curve by level is stored | Immerkær, CVIU 1996;64:300 |
 | Noise cross-check | median \|finest diagonal Haar coefficient\| / 0.6745 (structure included) | Donoho & Johnstone, Biometrika 1994;81:425 |
 | Clipping | anatomy at the detector's stored-value limit (burned out); anatomy at display black/white (lost to the window) | TG-116: repeat an over-exposure only if clipped |
-| Sharpness | 10-90 % rise distance in mm across the 0.5 % strongest edges inside the anatomy (not the skin line). The ratio between edge directions flags motion | Marziliano et al., ICIP 2002 |
+| Sharpness | 10-90 % rise distance in mm across the 0.5 % strongest edges inside the anatomy: not within a profile's length + 2 mm of the anatomy outline (skin line), nor beside window-clipped pixels (side markers, burned-in text). The ratio between edge directions flags motion | Marziliano et al., ICIP 2002 |
 | Halo | overshoot beyond the two plateaus / step height, at the same edges | heuristic; no published threshold |
 | Contrast | two classes of the anatomy (Otsu): difference / noise (CNR); the display range used (p2-p98) | — |
 | Framing | the field beyond the anatomy + 1 cm (empty exposed area); anatomy at the field border per side; anatomy centre against field centre | — |
+| Chest only (exam XR-CHEST, XR-CHESTBED) | the noise at lung level as well (tiles of display 0.05-0.3), the CNR read as lung/soft tissue, and the field below the lung bases: the lowest row of the anatomy's dark (Otsu) class that holds ≥ 15 % of the row, followed down from the row with the most. More than 5 cm suggests collimating at the bottom (heuristic, uncalibrated; it finds about the costophrenic angles) | — |
 
 On the Discovery: about 0.3-0.6 s and 150 MB per image.
 
@@ -141,6 +142,8 @@ On the Discovery: about 0.3-0.6 s and 150 MB per image.
 - An Image quality panel per image: level, sub-score bars, suggestions, measurements, and the
   preview while cached.
   - Preview colours: green field, cyan anatomy, yellow noise tiles, magenta edges, red clipped.
+    At most 400 noise tiles are drawn: an even sample of those used, so they show where the
+    median came from.
   - The preview is shown only to the pid, reader and admin roles: an image may carry burned-in
     identifiers.
   - Readers' grades per image (blind and study-page apart), the reader's own, and a Grade button.

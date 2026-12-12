@@ -12,7 +12,8 @@ from .score import LEVELS, MIN_N
 
 SHOWN = ("noise", "noise_mad", "edge_mm", "edge_p90_mm", "edge_anisotropy", "halo", "cnr",
          "range_used", "clip_raw", "clip_black", "clip_white", "unused_frac", "anatomy_frac",
-         "field_mm", "spacing_mm", "background", "offset", "noise_by_level")
+         "field_mm", "spacing_mm", "background", "offset", "noise_by_level", "chest", "noise_lung",
+         "below_lungs_mm")
 
 
 def _r(v, n=4):

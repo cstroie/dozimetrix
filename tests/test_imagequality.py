@@ -26,16 +26,28 @@ W, C = 2000, 2000  # window: display = (raw - 1000) / 2000
 
 
 def phantom(*, noise=20.0, blur=1.0, halo=0.0, background=True, mono1=False, clip=False,
-            size=512, study_uid="1.2.3.700", sop="1.2.3.700.1", seed=1, field=None):
+            size=512, study_uid="1.2.3.700", sop="1.2.3.700.1", seed=1, field=None,
+            marker=False, chest=False):
     """A soft-tissue block (display 0.5) with a bone rectangle (0.75) on a dark, flat background
     (0.02), Gaussian noise of ``noise`` raw units (display noise = noise / 2000), edges blurred by
-    a Gaussian of ``blur`` pixels, optionally over-sharpened (unsharp mask of gain ``halo``)."""
+    a Gaussian of ``blur`` pixels, optionally over-sharpened (unsharp mask of gain ``halo``).
+    ``marker``: a burned-in white letter-sized block in the soft tissue. ``chest``: instead, the
+    trunk with air beside it, two dark lungs (0.06-0.29) down to row 300 and a bright abdomen below."""
     rng = np.random.default_rng(seed)
     img = np.full((size, size), 1000 + 0.02 * W if background else 1000 + 0.5 * W, np.float64)
     a0, a1 = (size // 8, size - size // 8) if background else (0, size)
     img[a0:a1, a0:a1] = 1000 + 0.5 * W
     b0, b1 = size // 3, size - size // 3
     img[b0:b1, b0 + 20:b1 - 20] = 1000 + 0.75 * W
+    if marker:
+        img[a0 + 40:a0 + 70, a0 + 40:a0 + 62] = 1000 + 1.2 * W  # beyond the window: display white
+    if chest:
+        img[:, :] = 1000 + 0.5 * W
+        ramp = 1000 + np.linspace(0.06, 0.29, 170)[None, :] * W  # not flat: lungs are not background
+        img[60:300, 60:230] = ramp
+        img[60:300, 282:452] = ramp[:, ::-1]
+        img[300:, :] = 1000 + 0.75 * W
+        img[:, :20] = img[:, -20:] = 1000 + 0.02 * W  # air beside the trunk: the real background
     if blur > 0:
         img = _gauss(img, blur)
     if halo > 0:
@@ -115,6 +127,66 @@ def test_framing_counts_the_empty_field():
     assert 0.05 < m["unused_frac"] < 0.15
     full = metrics.measure(phantom(background=False))
     assert full["background"] is False and full["unused_frac"] == 0
+
+
+def test_preview_tiles_are_spread_over_the_image(monkeypatch):
+    monkeypatch.setattr(metrics, "MAX_TILES", 6)
+    m = metrics.measure(phantom(noise=5))
+    assert m["noise_tiles_n"] > 6 and len(m["noise_tiles"]) <= 6
+    rows = [y for y, _ in m["noise_tiles"]]
+    assert max(rows) - min(rows) >= 128  # not only the first rows of tiles
+
+
+def test_edges_keep_off_the_outline_and_the_markers():
+    m = metrics.measure(phantom(noise=5, marker=True))
+    a0, a1 = 512 // 8, 512 - 512 // 8
+    # a profile is 12 px long, plus 2 mm (10 px at 0.2 mm): nothing within 22 px of the outline
+    assert m["edge_n"] and all(min(y - a0, a1 - y, x - a0, a1 - x) >= 22 for y, x in m["edge_points"])
+    near_marker = [(y, x) for y, x in m["edge_points"] if a0 + 20 <= y <= a0 + 90 and a0 + 20 <= x <= a0 + 82]
+    assert not near_marker
+
+
+def test_chest_lung_noise_and_field_below_the_lungs():
+    m = metrics.measure(phantom(noise=20, background=False, chest=True), chest=True)
+    assert m["chest"] is True
+    assert m["noise_lung"] == pytest.approx(20 / W, rel=0.3)
+    assert m["below_lungs_mm"] == pytest.approx((512 - 300) * SPACING, abs=3)
+    plain = metrics.measure(phantom(noise=20, background=False, chest=True))
+    assert plain["noise_lung"] is None and plain["below_lungs_mm"] is None
+
+
+def test_a_long_chest_field_suggests_collimating_at_the_bottom():
+    vals = {"noise": 0.0115, "edge_mm": 0.5, "cnr": 20, "halo": 0.1, "unused_frac": 0.1}
+    long_ = score.score(vals, {"di": 0.0, "below_lungs_mm": 70.0}, _hist())
+    assert [x["code"] for x in long_["suggestions"]] == ["collimate_bottom"]
+    assert "7.0 cm" in long_["suggestions"][0]["text"]
+    assert not score.score(vals, {"di": 0.0, "below_lungs_mm": 30.0}, _hist())["suggestions"]
+
+
+def test_chest_exams_are_known_by_dozimetrix_exam_codes(session):
+    from types import SimpleNamespace
+
+    from dozimetrix.db.models import Code, CodeSystem
+    from dozimetrix.imagequality.runner import _is_chest
+
+    def code(system, value):
+        cs = session.scalar(select(CodeSystem).where(CodeSystem.key == system))
+        if cs is None:
+            cs = CodeSystem(key=system, name=system)
+            session.add(cs)
+            session.flush()
+        c = session.scalar(select(Code).where(Code.system_id == cs.id, Code.code == value))
+        if c is None:
+            c = Code(system_id=cs.id, code=value, meaning=value)
+            session.add(c)
+            session.flush()
+        return SimpleNamespace(exam_code_id=c.id)
+
+    assert _is_chest(session, code("nom-rx", "XR-CHEST"))
+    assert _is_chest(session, code("nom-rx", "XR-CHESTBED"))
+    assert not _is_chest(session, code("nom-rx", "XR-KNEE"))
+    assert not _is_chest(session, code("other-system", "XR-CHEST"))
+    assert not _is_chest(session, None)
 
 
 def test_detector_clipping():

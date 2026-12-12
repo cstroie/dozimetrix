@@ -10,7 +10,9 @@ from __future__ import annotations
 
 DX_PRESENTATION = {"1.2.840.10008.5.1.4.1.1.1": "CR",  # CR
                    "1.2.840.10008.5.1.4.1.1.1.1": "DX"}  # DX for presentation
-ALGO_VERSION = 1
+ALGO_VERSION = 2  # 2: edges away from the outline and the markers; chest lung noise, field below
+# the lungs (Dozimetrix's own exam codes: a chest exam is measured with ``chest=True``)
+CHEST_CODES = {("nom-rx", "XR-CHEST"), ("nom-rx", "XR-CHESTBED")}
 
 
 def eligible(sop_class_uid: str, info: dict) -> bool:
