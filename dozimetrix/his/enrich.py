@@ -4,10 +4,12 @@ Flow per study (queued in ``his_lookup`` when the study is first stored):
 1. find the patient by the study's patient ID (a national ID, or a HIS patient code);
    reject a HIS record whose birth date is far from the header's (another person's ID);
 2. sex and birth date: CNP > HIS > DICOM (demographics.reconcile), exact ages recomputed;
-3. device policy ``full``: the patient's requests of the matching type whose order time is
-   in [exam − window_before_h (default a week), exam + window_after_h]; the closest one before the exam wins
-   (body region as tie-break); its order form gives weight, height, pregnancy, ward,
-   requester, indication, guideline decision → ``study_request``;
+3. device policy ``full``: the gateway says which request the study belongs to
+   (``POST /fhir/ServiceRequest/$match``: it weighs the order and performed times, the
+   accession, the patient's other studies that day, requests already linked to another
+   study). Only a ``matched`` answer graded certain or probable is used; the order form then
+   gives weight, height, pregnancy, ward, requester, indication, guideline decision →
+   ``study_request``;
 4. weight / height by rank: measured > request same day > request ≤ 72 h > DICOM header /
    legacy import > HIS chart (undated) > estimates. A value replaces only a lower rank, and
    only when plausible for the age and sex (growth tables for children, wide bounds otherwise);
@@ -44,7 +46,7 @@ from ..db.models import (
     StudyRequest,
 )
 from . import servers
-from .hippobridge import HisError, HisPatient, HisRequest, HisRequestStub
+from .hippobridge import HisError, HisMatch, HisPatient, HisRequest
 
 log = logging.getLogger(__name__)
 
@@ -54,25 +56,9 @@ RECENT = dt.timedelta(days=3)  # newer studies are retried and never wait for ba
 PEAK_COOLDOWN_S = 60  # history in peak hours (outside the backfill hours): one study, then rest
 NOT_FOUND_RECHECK = 5  # consecutive "patient not found" answers before re-verifying the login
 CHILD_DAYS = 6575  # 18 years: history lookups do children first
-# An order written long before its exam (planned CT) misses the window. Then a few orders
-# no study uses yet are opened for the time they were performed (one HIS call each):
-PERFORMED_LOOKBACK = dt.timedelta(days=30)  # orders written up to this long before the exam
-PERFORMED_TOLERANCE = dt.timedelta(hours=2)  # HIS performed time vs DICOM time (device clocks)
-PERFORMED_MAX_OPEN = 3  # orders opened per study, newest first
-
 RANK = {None: 0, SizeSource.estimated_reference: 1, SizeSource.estimated_visual: 1,
         SizeSource.his_chart_undated: 2, SizeSource.dicom_unknown: 3, SizeSource.imported: 3,
         SizeSource.chart_72h: 4, SizeSource.chart_same_day: 5, SizeSource.measured: 6}
-
-
-def kinds_for(modality: str | None) -> list[str]:
-    """HIS request types to look in, in order."""
-    m = (modality or "").upper()
-    if m == "CT":
-        return ["ct"]
-    if m in ("RF", "XA"):
-        return ["radio", "rads"]
-    return ["radio"]
 
 
 # ---------------------------------------------------------------------------- plausibility
@@ -116,64 +102,6 @@ def plausible_height(m: float | None, age_days: int | None, weight_kg: float | N
         if not 8 <= bmi <= 70:
             return f"BMI {bmi:.0f} with the weight"
     return None
-
-
-# ------------------------------------------------------------------------------ matching
-
-
-def choose_request(stubs: list[HisRequestStub], when: dt.datetime, before_h: int, after_h: int,
-                   region_hint: str | None = None) -> tuple[HisRequestStub | None, float | None]:
-    """The request ordered closest before the exam (or just after), with a score 0–1."""
-    lo, hi = when - dt.timedelta(hours=before_h), when + dt.timedelta(hours=after_h)
-    cands = [s for s in stubs if s.authored_on and lo <= s.authored_on <= hi]
-    if not cands:
-        return None, None
-
-    def key(s):
-        delta = (when - s.authored_on).total_seconds()
-        late = delta < 0  # ordered after the exam: less likely
-        region_ok = bool(region_hint and s.region and region_hint.lower() in s.region.lower())
-        return (late, not region_ok, abs(delta))
-
-    cands.sort(key=key)
-    best = cands[0]
-    hours = abs((when - best.authored_on).total_seconds()) / 3600
-    score = max(0.0, 1.0 - hours / max(before_h, 1))
-    if len(cands) > 1 and abs(key(cands[1])[2] - key(best)[2]) < 3600 \
-            and key(cands[1])[:2] == key(best)[:2]:
-        score /= 2  # two candidates within the hour: ambiguous
-    return best, round(score, 2)
-
-
-def choose_performed(session: Session, server: HisServer, study: Study, client,
-                     stubs: list[HisRequestStub], when: dt.datetime,
-                     opened: dict) -> tuple[HisRequest | None, float | None]:
-    """The order performed closest to the exam, among the few written up to
-    PERFORMED_LOOKBACK before it that no other study uses. `opened` caches order forms
-    per run (request id -> HisRequest | None)."""
-    lo, hi = when - PERFORMED_LOOKBACK, when + PERFORMED_TOLERANCE
-    cands = [s for s in stubs if s.id and s.authored_on and lo <= s.authored_on <= hi]
-    if not cands:
-        return None, None
-    used = set(session.scalars(
-        select(StudyRequest.request_id)
-        .where(StudyRequest.his_server_id == server.id, StudyRequest.study_id != study.id,
-               StudyRequest.request_id.in_([s.id[:32] for s in cands]))))
-    cands = [s for s in cands if s.id[:32] not in used]
-    cands.sort(key=lambda s: s.authored_on, reverse=True)
-    best, best_delta = None, None
-    for stub in cands[:PERFORMED_MAX_OPEN]:
-        if stub.id not in opened:
-            opened[stub.id] = client.get_request(stub.id)
-        req = opened[stub.id]
-        if req is None or req.performed_at is None:
-            continue
-        delta = abs(when - req.performed_at)
-        if delta <= PERFORMED_TOLERANCE and (best_delta is None or delta < best_delta):
-            best, best_delta = req, delta
-    if best is None:
-        return None, None
-    return best, round(1.0 - best_delta / PERFORMED_TOLERANCE / 2, 2)  # 0.5–1.0
 
 
 # ------------------------------------------------------------------------------ writing
@@ -237,11 +165,9 @@ def _save_request(session: Session, study: Study, server: HisServer, r: HisReque
 
 @dataclass
 class Context:
-    """Per-run caches so one patient's studies cost one patient lookup and one listing."""
+    """Per-run caches so one patient's studies cost one patient lookup."""
 
     patients: dict = field(default_factory=dict)
-    listings: dict = field(default_factory=dict)
-    orders: dict = field(default_factory=dict)  # order forms opened for the performed time
     not_found_streak: int = 0
     canary: str | None = None  # an ID the HIS found: re-searched to tell "absent" from "broken"
     retry: bool = False  # the last study may gain data later (request form, patient record)
@@ -291,34 +217,18 @@ def process(session: Session, lookup: HisLookup, server: HisServer, client, ctx:
 
     req: HisRequest | None = None
     acc = (study.accession or "").strip()
-    if policy == "full" and acc.isdigit() and not study.accession_is_hashed:
-        # the accession number is the HIS request id: ask for it directly
-        r = client.get_request(acc)
-        if r is not None and r.national_id == pat.patient_id:
-            req = r
-            lookup.request_id, lookup.match_score = acc[:32], 1.0
-            detail["type"] = "accession"
-        elif r is not None:
-            detail["accession_other_patient"] = acc[:32]
-    if req is None and policy == "full" and study.study_datetime is not None:
-        when = study.study_datetime
-        for kind in kinds_for(modality):
-            key = (hp.id, kind)  # one listing per patient and type: every year, one HIS page
-            if key not in ctx.listings:
-                ctx.listings[key] = client.list_requests(hp.id, kind)
-            stub, score = choose_request(ctx.listings[key], when, server.window_before_h,
-                                         server.window_after_h)
-            if stub is not None:
-                req = client.get_request(stub.id)
-                lookup.request_id, lookup.match_score = stub.id[:32], score
-                detail["type"] = kind
-                break
-            req, score = choose_performed(session, server, study, client, ctx.listings[key],
-                                          when, ctx.orders)
-            if req is not None:
-                lookup.request_id, lookup.match_score = req.id[:32], score
-                detail["type"], detail["matched_on"] = kind, "performed"
-                break
+    if policy == "full" and study.study_datetime is not None:
+        m: HisMatch = client.match(
+            study_uid=study.study_uid, national_id=pat.patient_id, when=study.study_datetime,
+            modality=modality, description=study.study_description or study.procedure_name,
+            accession=acc if acc and not study.accession_is_hashed else None)
+        if m.outcome == "matched" and m.request_id:
+            req = client.get_request(m.request_id)
+            lookup.request_id, lookup.match_score = m.request_id[:32], m.score
+            detail.update({"type": m.kind, "grade": m.grade, "evidence": m.evidence[:12]})
+        else:
+            detail["match"] = {"outcome": m.outcome, "reason": (m.reason or "")[:255],
+                               "candidates": m.candidates}
     if req is not None and req.national_id and req.national_id != pat.patient_id:
         detail["rejected_request"] = "the order form names another patient"
         req = None
@@ -510,7 +420,7 @@ def run_batch(session: Session, secret: bytes, *, limit: int = 20, dry_run: bool
                     derive(session, [row.study_id], helpers.get())
             stats[status] += 1
         except HisError as e:
-            if e.kind == "auth":
+            if e.kind in ("auth", "unsupported"):
                 raise
             row.attempts = (row.attempts or 0) + 1
             _retry(row, study_when, now, error=str(e))

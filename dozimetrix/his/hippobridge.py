@@ -1,22 +1,21 @@
 """Client for HippoBridge, a FHIR-shaped gateway to a hospital information system.
 
 Only this module knows HippoBridge's resource shapes (its extension URLs and note
-categories); the rest of Dozimetrix sees `HisPatient` and `HisRequest`.
+categories); the rest of Dozimetrix sees `HisPatient`, `HisMatch` and `HisRequest`.
 
 Calls used (one patient, one study ≈ 3 calls):
-  GET /fhir/Patient?q=<national id>          bare Patient (1 hit) | Bundle (several) | 404
-  GET /fhir/Patient/<id>                     full record (chart weight / height, undated)
-  GET /fhir/ServiceRequest?patient=<id>&type=<radio|ct|rads|…>
-                                             the patient's requests of that type, all years
-  GET /fhir/ServiceRequest/<id>              order form: weight, height, indication, ward…
+  GET  /fhir/Patient?q=<national id>         bare Patient (1 hit) | Bundle (several) | 404
+  GET  /fhir/Patient/<id>                    full record (chart weight / height, undated)
+  POST /fhir/ServiceRequest/$match           which request the study belongs to: the gateway
+                                             decides (study UID, national ID, time, modality,
+                                             description, accession) and grades its answer
+                                             certain | probable | possible
+  GET  /fhir/ServiceRequest/<id>             order form: weight, height, indication, ward…
                                              and occurrenceDateTime, when it was performed
-The listing's authoredOn is the day the order was written, which may be days before the
-exam; it has no performed date (one HIS page per order), so enrich.py opens a few unused
-orders for it only when no order falls in the window.
-Never list requests without `type`: the gateway would scrape every department (24 pages).
-Nor send `dt`: the gateway then keeps only requests within ±24 h of it, halving that until
-one is left – too narrow, as requests are written up to days before the exam. With `type`
-alone it reads one HIS page (at most 100 rows); the match window is applied here.
+Matching a study to its request lives in the gateway, for every application that needs it
+(orders written days before the exam, the performed time, the patient's other studies that
+day in the PACS, a request already linked to another study). Only a `matched` answer graded
+certain or probable is used; the request id is also the exam's accession number.
 Every call carries `background=1`: the gateway then never holds its users' work for ours.
 
 Authentication is HTTP Basic, passed through to the HIS login. Wrong credentials, like a
@@ -39,7 +38,8 @@ from dataclasses import dataclass, field
 
 
 class HisError(Exception):
-    """kind: 'auth' (credentials rejected: stop), 'retry' (try later), 'bad' (unexpected)."""
+    """kind: 'auth' (credentials rejected: stop), 'unsupported' (the gateway lacks $match:
+    stop), 'retry' (try later), 'bad' (unexpected)."""
 
     def __init__(self, kind: str, message: str):
         super().__init__(message)
@@ -57,15 +57,25 @@ class HisPatient:
 
 
 @dataclass
-class HisRequestStub:
+class HisMatch:
+    """The gateway's answer to "which request is this study's?"."""
+
+    outcome: str  # matched | ambiguous | no-request | no-patient | ...
+    request_id: str | None = None  # set only when matched (certain or probable)
+    grade: str | None = None
+    score: float | None = None
+    kind: str | None = None  # the request type (radio, ct, rads, ...)
+    evidence: list[str] = field(default_factory=list)
+    reason: str | None = None
+    candidates: list[dict] = field(default_factory=list)  # [{id, grade}] when not matched
+
+
+@dataclass
+class HisRequest:
     id: str
     authored_on: dt.datetime | None
     region: str | None = None
     procedure: str | None = None
-
-
-@dataclass
-class HisRequest(HisRequestStub):
     national_id: str | None = None
     sex: str | None = None
     birth_date: dt.date | None = None
@@ -171,9 +181,31 @@ def _text(cc) -> str | None:
     return ((cc or {}).get("text") or "").strip() or None
 
 
-def parse_request_stub(r: dict) -> HisRequestStub:
-    return HisRequestStub(id=str(r.get("id") or ""), authored_on=datetime_(r.get("authoredOn")),
-                          region=_text(r.get("bodySite")), procedure=_text(r.get("code")))
+def parse_match(body: dict) -> HisMatch:
+    """A $match searchset Bundle -> HisMatch."""
+    matches, outcome, reason = [], None, None
+    for e in body.get("entry") or []:
+        r, search = e.get("resource") or {}, e.get("search") or {}
+        if r.get("resourceType") == "OperationOutcome":
+            issue = (r.get("issue") or [{}])[0]
+            details = issue.get("details") or {}
+            outcome = ((details.get("coding") or [{}])[0].get("code")) or issue.get("code")
+            reason = details.get("text")
+        elif r.get("resourceType") == "ServiceRequest":
+            ext = search.get("extension") or []
+            grade = next((x.get("valueCode") for x in ext if (x.get("url") or "")
+                          .endswith("/match-grade")), None)
+            kind = ((((r.get("code") or {}).get("coding") or [{}])[0]).get("code"))
+            matches.append({"id": str(r.get("id") or ""), "grade": grade, "kind": kind,
+                            "score": search.get("score"),
+                            "evidence": [x.get("valueString") for x in ext
+                                         if (x.get("url") or "").endswith("/match-evidence")]})
+    if outcome is None and matches and matches[0]["grade"] in ("certain", "probable"):
+        best = matches[0]
+        return HisMatch("matched", best["id"], best["grade"], best["score"], best["kind"],
+                        [e for e in best["evidence"] if e])
+    return HisMatch(outcome or ("ambiguous" if matches else "no-request"), reason=reason,
+                    candidates=[{"id": m["id"], "grade": m["grade"]} for m in matches[:5]])
 
 
 def parse_request(r: dict) -> HisRequest:
@@ -288,12 +320,37 @@ class Client:
         full = self._get(f"/fhir/Patient/{urllib.parse.quote(str(exact[0].get('id')))}")
         return parse_patient(full or exact[0])
 
-    def list_requests(self, patient_id: str, kind: str) -> list[HisRequestStub]:
-        """The patient's requests of one type (every year; no `dt`, see the module note)."""
-        params = {"patient": patient_id, "type": kind}
-        body = self._get("/fhir/ServiceRequest", params)
-        return [parse_request_stub(e["resource"]) for e in (body or {}).get("entry") or []
-                if (e.get("resource") or {}).get("resourceType") == "ServiceRequest"]
+    def match(self, *, study_uid: str | None, national_id: str | None,
+              when: dt.datetime | None, modality: str | None, description: str | None = None,
+              accession: str | None = None) -> HisMatch:
+        """Ask the gateway which request the study belongs to (POST, so the national ID
+        stays out of URLs and access logs)."""
+        values = {"studyInstanceUid": study_uid, "cnp": national_id,
+                  "datetime": when.isoformat(timespec="seconds") if when else None,
+                  "modality": modality, "description": description, "accession": accession}
+        body = {"resourceType": "Parameters",
+                "parameter": [{"name": k, "valueString": str(v)} for k, v in values.items() if v]}
+        url = self.base + "/fhir/ServiceRequest/$match?background=1"
+        req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
+                                     headers={**self.headers,
+                                              "Content-Type": "application/fhir+json"})
+        self.calls += 1
+        try:
+            with self._open(req, timeout=self.timeout) as r:  # noqa: S310 – configured URL
+                return parse_match(json.loads(r.read().decode("utf-8")))
+        except urllib.error.HTTPError as e:
+            if e.code in (404, 405):  # an older gateway: GET-only /fhir/ServiceRequest/{id}
+                raise HisError("unsupported", "the gateway has no ServiceRequest/$match: "
+                                              "update HippoBridge") from e
+            if e.code in (401, 403):
+                raise HisError("auth", f"credentials rejected ({e.code})") from e
+            if e.code in (429, 502, 503, 504):
+                raise HisError("retry", f"server busy ({e.code})") from e
+            raise HisError("bad", f"HTTP {e.code}") from e
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            raise HisError("retry", f"unreachable: {getattr(e, 'reason', e)}") from e
+        except ValueError as e:
+            raise HisError("bad", "answer is not JSON") from e
 
     def get_request(self, request_id: str) -> HisRequest | None:
         body = self._get(f"/fhir/ServiceRequest/{urllib.parse.quote(request_id)}")

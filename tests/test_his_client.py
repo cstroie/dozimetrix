@@ -68,13 +68,39 @@ def test_client_reads_patient_and_request(stub):
     c = hb.Client(stub.url, his_stub.USER, his_stub.PASSWORD)
     p = c.find_patient(nid)
     assert (p.id, p.sex, p.weight_kg, p.height_m) == ("777", "M", 21.0, 1.12)
-    [stub_r] = c.list_requests("777", "radio")
-    assert stub_r.authored_on == dt.datetime(2025, 11, 6, 9, 50) and stub_r.region == "Chest"
+    m = c.match(study_uid="1.2.3", national_id=nid, when=dt.datetime(2025, 11, 6, 10, 0),
+                modality="DX", description="Chest PA")
+    assert (m.outcome, m.request_id, m.grade, m.kind) == ("matched", "R1", "probable", "radio")
+    assert stub.matches[-1] == {"studyInstanceUid": "1.2.3", "cnp": nid,
+                                "datetime": "2025-11-06T10:00:00", "modality": "DX",
+                                "description": "Chest PA"}
     r = c.get_request("R1")
     assert (r.weight_kg, r.height_m, r.ward, r.indication) == (20.5, 1.1, "PEDIATRICS 1",
                                                                "cough, fever")
     assert r.guideline and r.pregnant is False and r.requester == "Dr Test"
     assert c.find_patient("0000000000000") is None
+
+
+def test_match_answers_that_are_not_a_match():
+    amb = {"resourceType": "Bundle", "entry": [
+        {"resource": {"resourceType": "ServiceRequest", "id": "1"},
+         "search": {"extension": [{"url": "http://hl7.org/fhir/StructureDefinition/match-grade",
+                                   "valueCode": "possible"}]}},
+        {"resource": {"resourceType": "OperationOutcome", "issue": [{"code": "multiple-matches",
+         "details": {"text": "several requests fit", "coding": [{"code": "ambiguous"}]}}]},
+         "search": {"mode": "outcome"}}]}
+    m = hb.parse_match(amb)
+    assert (m.outcome, m.request_id, m.reason) == ("ambiguous", None, "several requests fit")
+    assert m.candidates == [{"id": "1", "grade": "possible"}]
+    assert hb.parse_match({"resourceType": "Bundle"}).outcome == "no-request"
+
+
+def test_an_older_gateway_without_match_stops(stub):
+    stub.no_match = True
+    with pytest.raises(hb.HisError) as e:
+        hb.Client(stub.url, his_stub.USER, his_stub.PASSWORD).match(
+            study_uid="1", national_id="1", when=dt.datetime(2025, 1, 1), modality="DX")
+    assert e.value.kind == "unsupported"
 
 
 def test_client_errors(stub):

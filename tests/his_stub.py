@@ -3,6 +3,13 @@
 `Stub.patients` maps a national ID to a Patient resource; `Stub.requests` maps a patient id to
 a list of ServiceRequest resources (full forms, also served by id). Wrong credentials get 401
 on /api/whoami and – like the real gateway – an empty 404 on searches.
+
+`POST /fhir/ServiceRequest/$match` answers with a toy version of the gateway's matcher (the
+real rules are HippoBridge's and tested there): a numeric accession naming a request of the
+same patient is certain; else a request performed within 2 h of the study (certain within
+15 min, else probable); else the one request written in the week before (probable), several
+being ambiguous. `Stub.match_answer` (a Bundle) overrides it; `Stub.matches` records the
+parameters received; `Stub.no_match = True` plays an older gateway (405).
 """
 
 from __future__ import annotations
@@ -57,22 +64,66 @@ def request(rid: str, authored: str, *, national_id="", weight=None, height=None
 
 
 
-def _listed(r: dict) -> dict:
-    """A listing entry: like the gateway's, without the performed time."""
-    return {k: v for k, v in r.items() if k != "occurrenceDateTime"}
+def _entry(r: dict, grade: str, score: float) -> dict:
+    return {"resource": {k: v for k, v in r.items() if k in ("resourceType", "id", "authoredOn",
+                                                             "occurrenceDateTime")}
+            | {"code": {"coding": [{"code": "radio"}]}},
+            "search": {"mode": "match", "score": score, "extension": [
+                {"url": "http://hl7.org/fhir/StructureDefinition/match-grade", "valueCode": grade},
+                {"url": "http://stub/fhir/StructureDefinition/match-evidence",
+                 "valueString": "stub"}]}}
+
+
+def _outcome(code: str) -> dict:
+    return {"resource": {"resourceType": "OperationOutcome", "issue": [{
+        "code": "not-found", "details": {"text": code, "coding": [{"code": code}]}}]},
+        "search": {"mode": "outcome"}}
+
+
+def toy_match(stub: Stub, p: dict) -> dict:
+    """See the module note."""
+    cnp, acc = p.get("cnp", ""), p.get("accession", "")
+    when = dt.datetime.fromisoformat(p["datetime"])
+    pat = stub.patients.get(cnp)
+    if pat is None:
+        return {"resourceType": "Bundle", "type": "searchset", "entry": [_outcome("no-patient")]}
+    rs = stub.requests.get(pat["id"], [])
+    every = [r for v in stub.requests.values() for r in v]
+    hit = next((r for r in every if acc and r["id"] == acc), None)
+    if hit is not None and (hit["subject"]["identifier"]["value"] or cnp) == cnp:
+        entries = [_entry(hit, "certain", 1.0)]
+    else:
+        def near(r, h):
+            t = r.get("occurrenceDateTime")
+            return t and abs(dt.datetime.fromisoformat(t) - when) <= dt.timedelta(hours=h)
+        done = [r for r in rs if near(r, 2)]
+        week = [r for r in rs if not r.get("occurrenceDateTime") and dt.timedelta(hours=-2)
+                <= when - dt.datetime.fromisoformat(r["authoredOn"]) <= dt.timedelta(days=7)]
+        if len(done) == 1:
+            entries = [_entry(done[0], "certain" if near(done[0], 0.25) else "probable", 0.9)]
+        elif len(week) == 1 and not done:
+            entries = [_entry(week[0], "probable", 0.65)]
+        elif done or week:
+            entries = [_entry(r, "possible", 0.4) for r in done + week] + [_outcome("ambiguous")]
+        else:
+            entries = [_outcome("no-request")]
+    return {"resourceType": "Bundle", "type": "searchset", "entry": entries}
+
 
 class Stub:
     def __init__(self):
         self.patients: dict[str, dict] = {}
         self.requests: dict[str, list[dict]] = {}
         self.calls: list[str] = []
-        self.dts: list[str | None] = []  # dt of each request listing
         self.background: list[str | None] = []
         self.agents: list[str | None] = []
         self.fail_with: int | None = None
         self.broken_session = False  # login accepted, but whoami 404 and searches empty
         self.logout_heals = False  # POST /api/logout drops the dead session (as the gateway does)
         self.logouts = 0
+        self.matches: list[dict] = []  # $match parameters received
+        self.match_answer: dict | None = None
+        self.no_match = False
         stub = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -93,6 +144,19 @@ class Stub:
                     if stub.logout_heals:
                         stub.broken_session = False
                     return self._send(200, {"status": "success"})
+                if self.path.split("?")[0] == "/fhir/ServiceRequest/$match":
+                    stub.calls.append("/fhir/ServiceRequest/$match")
+                    stub.background.append(dict(urllib.parse.parse_qsl(
+                        urllib.parse.urlsplit(self.path).query)).get("background"))
+                    stub.agents.append(self.headers.get("User-Agent"))
+                    if stub.no_match:
+                        return self._send(405, {})
+                    if stub.fail_with:
+                        return self._send(stub.fail_with, {"error": "busy"})
+                    body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                    p = {x["name"]: x["valueString"] for x in body.get("parameter") or []}
+                    stub.matches.append(p)
+                    return self._send(200, stub.match_answer or toy_match(stub, p))
                 return self._send(404, {})
 
             def do_GET(self):  # noqa: N802
@@ -121,17 +185,6 @@ class Stub:
                     pid = u.path.rsplit("/", 1)[1]
                     p = next((p for p in stub.patients.values() if p["id"] == pid), None)
                     return self._send(200, p) if p else self._send(404, nf)
-                if u.path == "/fhir/ServiceRequest":
-                    if "type" not in q:
-                        return self._send(400, {"error": "type required in tests"})
-                    rs = stub.requests.get(q.get("patient", ""), [])
-                    if q.get("dt"):  # like the gateway: ±24 h of dt
-                        t = dt.datetime.fromisoformat(q["dt"])
-                        rs = [r for r in rs if abs(dt.datetime.fromisoformat(r["authoredOn"]) - t)
-                              <= dt.timedelta(hours=24)]
-                    stub.dts.append(q.get("dt"))
-                    return self._send(200, {"resourceType": "Bundle", "total": len(rs),
-                                            "entry": [{"resource": _listed(r)} for r in rs]})
                 if u.path.startswith("/fhir/ServiceRequest/"):
                     rid = u.path.rsplit("/", 1)[1]
                     r = next((r for rs in stub.requests.values() for r in rs if r["id"] == rid),

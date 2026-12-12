@@ -230,9 +230,15 @@ Before sending, the PACS (the first enabled query/retrieve node) is asked for th
   (`min_interval_s`):
   1. it finds the patient by the patient ID (a national ID such as the CNP, or a HIS code);
   2. sex and birth date follow CNP > HIS > DICOM, and the exact age is recomputed;
-  3. it takes the imaging request of the same type ordered closest before the exam
-     (window: `window_before_h` / `window_after_h`), which supplies weight, height,
-     pregnancy, ward, requester, indication and guideline decision;
+  3. it asks the gateway which request the study belongs to (`POST
+     /fhir/ServiceRequest/$match`; HippoBridge weighs the order and performed times, the
+     accession, the patient's other studies that day in the PACS and requests already
+     linked to another study, and keeps the link). Only an answer graded certain or
+     probable is used; ambiguous ones stay "patient only" with the candidates in the
+     lookup's detail. The request supplies weight, height, pregnancy, ward, requester,
+     indication and guideline decision, and its id becomes the study's accession number when
+     the study had none. The gateway must have `$match` (HippoBridge from 2026-12-12): an
+     older one stops the worker with "update HippoBridge";
   4. weight and height are written when plausible for the age and sex, by rank: measured >
      request on the exam day (`chart_same_day`) > request ≤ 72 h (`chart_72h`) > DICOM
      header > HIS patient record, which is undated (`his_chart_undated`) > estimate.

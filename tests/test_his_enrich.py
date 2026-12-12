@@ -7,7 +7,7 @@ import pytest
 
 from dozimetrix.db.models import Device, HisLookup, SizeSource, Study, StudyRequest
 from dozimetrix.his import enrich, servers
-from dozimetrix.his.hippobridge import HisError, HisRequestStub
+from dozimetrix.his.hippobridge import HisError
 from dozimetrix.ingest.parse import parse
 from dozimetrix.ingest.store import Store
 from dozimetrix.nationalid import ro_cnp_check_digit
@@ -84,12 +84,12 @@ def test_request_on_the_exam_day_gives_weight_height_and_indication(session, stu
     stats = _run(session)
     assert stats["matched"] == 1
     lk = session.get(HisLookup, st.id)
-    assert lk.request_id == "R1" and lk.match_score > 0.9
+    assert lk.request_id == "R1" and lk.detail["grade"] == "probable"
     assert (st.weight_kg, st.weight_source) == (21.5, SizeSource.chart_same_day)
     assert (st.height_m, st.height_source) == (1.18, SizeSource.chart_same_day)
     req = session.get(StudyRequest, st.id)
     assert req.indication == "cough, fever" and req.ward == "PEDIATRICS 1"
-    assert stats["calls"] == 3  # patient, listing, order form: no login checks
+    assert stats["calls"] == 3  # patient, $match, order form: no login checks
 
 
 def test_no_request_uses_the_chart_and_retries_later(session, stub, his):
@@ -172,17 +172,6 @@ def test_bad_login_is_caught_by_the_known_patient_and_dry_run_writes_nothing(ses
     assert _run(session, dry_run=True)["patient_only"] >= 1
     assert later[-1].weight_source != SizeSource.his_chart_undated
 
-def test_choose_request():
-    when = dt.datetime(2025, 11, 6, 10)
-    s = [HisRequestStub("a", dt.datetime(2025, 11, 4, 10)),
-         HisRequestStub("b", dt.datetime(2025, 11, 6, 9, 30)),
-         HisRequestStub("c", dt.datetime(2025, 11, 6, 10, 30)),
-         HisRequestStub("d", dt.datetime(2025, 11, 1, 10))]
-    best, score = enrich.choose_request(s, when, 72, 2)
-    assert best.id == "b" and score > 0.9
-    assert enrich.choose_request(s[3:], when, 72, 2) == (None, None)
-
-
 def test_a_broken_his_session_stops_the_batch(session, stub, his):
     stub.patients[GIRL] = his_stub.patient("77", GIRL, weight="22")
     _ingest(session, "1.9.90")
@@ -228,19 +217,43 @@ def test_whoami_404_alone_does_not_stop_the_worker(session, stub, his):
     assert session.get(HisLookup, st.id).his_patient_id == "77"
 
 
-def test_listings_span_years_without_dt_and_in_background(session, stub, his):
+def test_match_gets_the_study_and_runs_in_background(session, stub, his):
     stub.patients[GIRL] = his_stub.patient("77", GIRL)
-    stub.requests["77"] = [his_stub.request("R-NY", "2024-12-31T20:00:00", national_id=GIRL)]
+    stub.requests["77"] = [his_stub.request("R1", "2025-11-06T09:30:00", national_id=GIRL)]
     st = _ingest(session, "1.9.88")
-    st.study_datetime = dt.datetime(2025, 1, 1, 9)  # New Year: window reaches into 2024
-    session.get(HisLookup, st.id).next_try_at = None
-    enrich.run_batch(session, SECRET, now=dt.datetime(2025, 1, 1, 12), sleep=lambda s: None)
-    assert session.get(HisLookup, st.id).request_id == "R-NY"
-    assert stub.dts == [None]  # one listing, no dt: the gateway would cut it to ±24 h
+    _run(session)
+    [p] = stub.matches
+    assert p["studyInstanceUid"] == "1.9.88" and p["cnp"] == GIRL and p["modality"] == "DX"
+    assert p["datetime"] == st.study_datetime.isoformat(timespec="seconds")
     assert set(stub.background) == {"1"}
     from dozimetrix import __version__
 
     assert set(stub.agents) == {f"Dozimetrix/{__version__}"}
+
+
+def test_an_ambiguous_answer_is_not_applied(session, stub, his):
+    stub.patients[GIRL] = his_stub.patient("77", GIRL)
+    stub.requests["77"] = [his_stub.request("R1", "2025-11-06T09:30:00", national_id=GIRL),
+                           his_stub.request("R2", "2025-11-06T09:40:00", national_id=GIRL)]
+    st = _ingest(session, "1.9.87")
+    st.accession = None
+    assert _run(session)["patient_only"] == 1
+    lk = session.get(HisLookup, st.id)
+    assert lk.request_id is None and lk.detail["match"]["outcome"] == "ambiguous"
+    assert {c["id"] for c in lk.detail["match"]["candidates"]} == {"R1", "R2"}
+    assert session.get(StudyRequest, st.id) is None and st.accession is None
+    assert lk.status == "pending"  # tried again later: the gateway may tell them apart then
+
+
+def test_an_older_gateway_stops_the_worker(session, stub, his):
+    stub.patients[GIRL] = his_stub.patient("77", GIRL)
+    st = _ingest(session, "1.9.86")
+    stub.no_match = True
+    with pytest.raises(HisError) as e:
+        _run(session)
+    assert e.value.kind == "unsupported" and "update HippoBridge" in str(e.value)
+    assert session.get(HisLookup, st.id).status == "pending"  # the savepoint was undone
+
 
 def test_outputs_study_summary_quality_and_survey(session, stub, his):
     from dozimetrix import quality
@@ -330,9 +343,9 @@ def test_order_written_long_before_is_matched_on_its_performed_time(session, stu
     stats = _run(session)
     lk = session.get(HisLookup, st.id)
     assert lk.status == "matched" and lk.request_id == "R-PLAN"
-    assert lk.detail["matched_on"] == "performed" and lk.match_score == 0.88
+    assert lk.detail["grade"] == "probable"  # performed 30 min from the study
     assert st.accession == "R-PLAN" and st.weight_kg == 21.0
-    assert stats["calls"] == 3  # patient, listing, order form (opened once)
+    assert stats["calls"] == 3  # patient, $match, order form
 
 
 def test_order_performed_hours_away_is_not_matched(session, stub, his):
@@ -340,16 +353,6 @@ def test_order_performed_hours_away_is_not_matched(session, stub, his):
     assert _run(session)["patient_only"] == 1
     assert session.get(HisLookup, st.id).request_id is None
 
-
-def test_order_used_by_another_study_is_not_opened(session, stub, his):
-    st = _planned_exam(session, stub, "1.9.112", "2025-11-06T10:00")
-    other = _ingest(session, "1.9.113")
-    session.add(StudyRequest(study_id=other.id, his_server_id=his.id, request_id="R-PLAN"))
-    session.get(HisLookup, other.id).status = "matched"  # done: only `st` runs
-    session.flush()
-    stats = _run(session)
-    assert session.get(HisLookup, st.id).request_id is None
-    assert stats["calls"] == 2  # patient, listing: the used order is not opened
 
 def test_accession_number_is_the_request_id(session, stub, his):
     stub.patients[GIRL] = his_stub.patient("77", GIRL)
@@ -360,7 +363,7 @@ def test_accession_number_is_the_request_id(session, stub, his):
     _run(session)
     lk = session.get(HisLookup, st.id)
     assert lk.request_id == "1797869" and lk.match_score == 1.0
-    assert lk.detail["type"] == "accession" and stub.dts == []  # no listing needed
+    assert lk.detail["grade"] == "certain" and stub.matches[-1]["accession"] == "1797869"
     assert session.get(StudyRequest, st.id).indication == "Hidrocefalie"
 
 
@@ -372,7 +375,7 @@ def test_accession_of_another_patient_falls_back_to_the_listing(session, stub, h
     st.accession = "999"
     _run(session)
     lk = session.get(HisLookup, st.id)
-    assert lk.request_id == "R1" and lk.detail["accession_other_patient"] == "999"
+    assert lk.request_id == "R1"
     assert st.accession == "999"  # never overwritten
 
 
