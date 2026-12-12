@@ -9,6 +9,10 @@ Calls used (one patient, one study ≈ 3 calls):
   GET /fhir/ServiceRequest?patient=<id>&type=<radio|ct|rads|…>
                                              the patient's requests of that type, all years
   GET /fhir/ServiceRequest/<id>              order form: weight, height, indication, ward…
+                                             and occurrenceDateTime, when it was performed
+The listing's authoredOn is the day the order was written, which may be days before the
+exam; it has no performed date (one HIS page per order), so enrich.py opens a few unused
+orders for it only when no order falls in the window.
 Never list requests without `type`: the gateway would scrape every department (24 pages).
 Nor send `dt`: the gateway then keeps only requests within ±24 h of it, halving that until
 one is left – too narrow, as requests are written up to days before the exam. With `type`
@@ -73,6 +77,7 @@ class HisRequest(HisRequestStub):
     priority: str | None = None
     indication: str | None = None
     guideline: str | None = None
+    performed_at: dt.datetime | None = None  # occurrenceDateTime: when the exam was done
     prior_imaging: str | None = None
     raw_values: dict = field(default_factory=dict)  # weight/height text as written
 
@@ -188,6 +193,7 @@ def parse_request(r: dict) -> HisRequest:
         ward=notes.get("ward"), requester=((r.get("requester") or {}).get("display") or None),
         priority=r.get("priority"), indication=notes.get("clinical-indication"),
         guideline=notes.get("guideline-decision"), prior_imaging=notes.get("prior-imaging"),
+        performed_at=datetime_(r.get("occurrenceDateTime")),
         raw_values={k: v for k, v in (("weight", w), ("height", h)) if v})
 
 

@@ -54,6 +54,11 @@ RECENT = dt.timedelta(days=3)  # newer studies are retried and never wait for ba
 PEAK_COOLDOWN_S = 60  # history in peak hours (outside the backfill hours): one study, then rest
 NOT_FOUND_RECHECK = 5  # consecutive "patient not found" answers before re-verifying the login
 CHILD_DAYS = 6575  # 18 years: history lookups do children first
+# An order written long before its exam (planned CT) misses the window. Then a few orders
+# no study uses yet are opened for the time they were performed (one HIS call each):
+PERFORMED_LOOKBACK = dt.timedelta(days=30)  # orders written up to this long before the exam
+PERFORMED_TOLERANCE = dt.timedelta(hours=2)  # HIS performed time vs DICOM time (device clocks)
+PERFORMED_MAX_OPEN = 3  # orders opened per study, newest first
 
 RANK = {None: 0, SizeSource.estimated_reference: 1, SizeSource.estimated_visual: 1,
         SizeSource.his_chart_undated: 2, SizeSource.dicom_unknown: 3, SizeSource.imported: 3,
@@ -140,6 +145,37 @@ def choose_request(stubs: list[HisRequestStub], when: dt.datetime, before_h: int
     return best, round(score, 2)
 
 
+def choose_performed(session: Session, server: HisServer, study: Study, client,
+                     stubs: list[HisRequestStub], when: dt.datetime,
+                     opened: dict) -> tuple[HisRequest | None, float | None]:
+    """The order performed closest to the exam, among the few written up to
+    PERFORMED_LOOKBACK before it that no other study uses. `opened` caches order forms
+    per run (request id -> HisRequest | None)."""
+    lo, hi = when - PERFORMED_LOOKBACK, when + PERFORMED_TOLERANCE
+    cands = [s for s in stubs if s.id and s.authored_on and lo <= s.authored_on <= hi]
+    if not cands:
+        return None, None
+    used = set(session.scalars(
+        select(StudyRequest.request_id)
+        .where(StudyRequest.his_server_id == server.id, StudyRequest.study_id != study.id,
+               StudyRequest.request_id.in_([s.id[:32] for s in cands]))))
+    cands = [s for s in cands if s.id[:32] not in used]
+    cands.sort(key=lambda s: s.authored_on, reverse=True)
+    best, best_delta = None, None
+    for stub in cands[:PERFORMED_MAX_OPEN]:
+        if stub.id not in opened:
+            opened[stub.id] = client.get_request(stub.id)
+        req = opened[stub.id]
+        if req is None or req.performed_at is None:
+            continue
+        delta = abs(when - req.performed_at)
+        if delta <= PERFORMED_TOLERANCE and (best_delta is None or delta < best_delta):
+            best, best_delta = req, delta
+    if best is None:
+        return None, None
+    return best, round(1.0 - best_delta / PERFORMED_TOLERANCE / 2, 2)  # 0.5–1.0
+
+
 # ------------------------------------------------------------------------------ writing
 
 
@@ -205,6 +241,7 @@ class Context:
 
     patients: dict = field(default_factory=dict)
     listings: dict = field(default_factory=dict)
+    orders: dict = field(default_factory=dict)  # order forms opened for the performed time
     not_found_streak: int = 0
     canary: str | None = None  # an ID the HIS found: re-searched to tell "absent" from "broken"
     retry: bool = False  # the last study may gain data later (request form, patient record)
@@ -275,6 +312,12 @@ def process(session: Session, lookup: HisLookup, server: HisServer, client, ctx:
                 req = client.get_request(stub.id)
                 lookup.request_id, lookup.match_score = stub.id[:32], score
                 detail["type"] = kind
+                break
+            req, score = choose_performed(session, server, study, client, ctx.listings[key],
+                                          when, ctx.orders)
+            if req is not None:
+                lookup.request_id, lookup.match_score = req.id[:32], score
+                detail["type"], detail["matched_on"] = kind, "performed"
                 break
     if req is not None and req.national_id and req.national_id != pat.patient_id:
         detail["rejected_request"] = "the order form names another patient"

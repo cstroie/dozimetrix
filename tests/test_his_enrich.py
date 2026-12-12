@@ -312,6 +312,45 @@ def test_request_written_days_before_the_exam_is_found(session, stub, his):
     assert lk.request_id == "R-WEEK" and lk.status == "matched"
 
 
+
+def _planned_exam(session, stub, uid, performed, others=()):
+    """An order written a week before the exam (a planned CT), performed at `performed`."""
+    stub.patients[GIRL] = his_stub.patient("77", GIRL)
+    stub.requests["77"] = [his_stub.request("R-PLAN", "2025-10-30T08:47:00", national_id=GIRL,
+                                            weight="21", performed=performed), *others]
+    st = _ingest(session, uid)
+    st.accession = None
+    st.study_datetime = dt.datetime(2025, 11, 6, 10, 30)  # device clock 30 min fast
+    session.get(HisLookup, st.id).next_try_at = None
+    return st
+
+
+def test_order_written_long_before_is_matched_on_its_performed_time(session, stub, his):
+    st = _planned_exam(session, stub, "1.9.110", "2025-11-06T10:00")
+    stats = _run(session)
+    lk = session.get(HisLookup, st.id)
+    assert lk.status == "matched" and lk.request_id == "R-PLAN"
+    assert lk.detail["matched_on"] == "performed" and lk.match_score == 0.88
+    assert st.accession == "R-PLAN" and st.weight_kg == 21.0
+    assert stats["calls"] == 3  # patient, listing, order form (opened once)
+
+
+def test_order_performed_hours_away_is_not_matched(session, stub, his):
+    st = _planned_exam(session, stub, "1.9.111", "2025-11-06T07:00")
+    assert _run(session)["patient_only"] == 1
+    assert session.get(HisLookup, st.id).request_id is None
+
+
+def test_order_used_by_another_study_is_not_opened(session, stub, his):
+    st = _planned_exam(session, stub, "1.9.112", "2025-11-06T10:00")
+    other = _ingest(session, "1.9.113")
+    session.add(StudyRequest(study_id=other.id, his_server_id=his.id, request_id="R-PLAN"))
+    session.get(HisLookup, other.id).status = "matched"  # done: only `st` runs
+    session.flush()
+    stats = _run(session)
+    assert session.get(HisLookup, st.id).request_id is None
+    assert stats["calls"] == 2  # patient, listing: the used order is not opened
+
 def test_accession_number_is_the_request_id(session, stub, his):
     stub.patients[GIRL] = his_stub.patient("77", GIRL)
     stub.requests["77"] = [his_stub.request("1797869", "2025-09-01T10:00:00", national_id=GIRL,

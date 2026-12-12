@@ -33,7 +33,8 @@ def patient(pid: str, national_id: str, gender="female", birth="2018-01-01", wei
 
 def request(rid: str, authored: str, *, national_id="", weight=None, height=None,
             region="Chest", ward="PEDIATRICS 1", indication="cough, fever",
-            guideline="Chest / child / indicated", gender="F", birth="01.01.2018") -> dict:
+            guideline="Chest / child / indicated", gender="F", birth="01.01.2018",
+            performed=None) -> dict:
     ext = [{"url": "patientGender", "valueString": gender},
            {"url": "patientBirthDate", "valueString": birth},
            {"url": "patientPregnant", "valueString": "Nu"}]
@@ -51,8 +52,14 @@ def request(rid: str, authored: str, *, national_id="", weight=None, height=None
             "bodySite": [{"text": region}], "requester": {"display": "Dr Test"},
             "subject": {"display": "7y", "identifier": {"system": NS + "patient-cnp",
                                                          "value": national_id}},
-            "identifier": [{"value": rid}], "note": notes, "extension": ext}
+            "identifier": [{"value": rid}], "note": notes, "extension": ext,
+            **({"occurrenceDateTime": performed} if performed else {})}
 
+
+
+def _listed(r: dict) -> dict:
+    """A listing entry: like the gateway's, without the performed time."""
+    return {k: v for k, v in r.items() if k != "occurrenceDateTime"}
 
 class Stub:
     def __init__(self):
@@ -124,7 +131,7 @@ class Stub:
                               <= dt.timedelta(hours=24)]
                     stub.dts.append(q.get("dt"))
                     return self._send(200, {"resourceType": "Bundle", "total": len(rs),
-                                            "entry": [{"resource": r} for r in rs]})
+                                            "entry": [{"resource": _listed(r)} for r in rs]})
                 if u.path.startswith("/fhir/ServiceRequest/"):
                     rid = u.path.rsplit("/", 1)[1]
                     r = next((r for rs in stub.requests.values() for r in rs if r["id"] == rid),
