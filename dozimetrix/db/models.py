@@ -374,6 +374,25 @@ class IngestedObject(Base):
     received_at: Mapped[dt.datetime] = mapped_column(DateTime, server_default=func.now())
 
 
+class PacsSrSend(Base):
+    """A dose or summary SR sent to the PACS (export/pacs_sr.py): one row per object sent.
+    The content hash tells an unchanged SR (not sent again) from a new version (sent with a
+    new SOP Instance UID: a PACS keeps or refuses a second object under the same one)."""
+
+    __tablename__ = "pacs_sr_send"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    study_id: Mapped[int] = mapped_column(ForeignKey("study.id", ondelete="CASCADE"),
+                                          index=True)
+    kind: Mapped[str] = mapped_column(AsciiId(16))  # dose | summary
+    sop_instance_uid: Mapped[str] = mapped_column(AsciiId(64))
+    content_hash: Mapped[str] = mapped_column(AsciiId(64))
+    node: Mapped[str | None] = mapped_column(Text(64))  # the PACS node's name
+    status: Mapped[str] = mapped_column(AsciiId(16))  # stored | warning | failed
+    message: Mapped[str | None] = mapped_column(Text(255))
+    sent_by: Mapped[str | None] = mapped_column(Text(64))
+    sent_at: Mapped[dt.datetime] = mapped_column(DateTime)
+
+
 class QRStudySeen(Base):
     """A study as the PACS listed it to query/retrieve, on our clock (the scanner's may be
     off): how many objects it held and since when, and how many it held when we last

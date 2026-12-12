@@ -40,7 +40,7 @@ COMMENT = ("121106", "DCM", "Comment")
 T = {
     "en": {
         "title": "Dose and quality summary",
-        "note": "Compiled by Dozimetrix {v} on {d} from the stored dose data, the HIS order "
+        "note": "Compiled by Dozimetrix {v} from the stored dose data, the HIS order "
                 "and the automatic image analysis. Not a medical report.",
         "dose": "Dose", "size": "Patient size", "his": "HIS order",
         "iq": "Image quality", "alerts": "Alerts", "checks": "Data checks",
@@ -64,7 +64,7 @@ T = {
     },
     "ro": {
         "title": "Rezumat doză și calitate",
-        "note": "Întocmit de Dozimetrix {v} la {d} din datele de doză stocate, fișa de "
+        "note": "Întocmit de Dozimetrix {v} din datele de doză stocate, fișa de "
                 "solicitare din HIS și analiza automată a imaginilor. Nu este un raport "
                 "medical.",
         "dose": "Doză", "size": "Dimensiunile pacientului", "his": "Solicitare HIS",
@@ -312,8 +312,8 @@ def build(session, st: Study, page: dict, *, now: dt.datetime | None = None) -> 
     ds.ContinuityOfContent = "SEPARATE"
     ds.ConceptNameCodeSequence = Sequence([_code("DZ-SUMMARY", LOCAL, t["title"])])
 
-    content = [_item("TEXT", COMMENT, t["note"].format(v=__version__,
-                                                       d=now.strftime("%Y-%m-%d %H:%M")))]
+    # no date in the text: ContentDate/Time carry it, and the sender compares contents
+    content = [_item("TEXT", COMMENT, t["note"].format(v=__version__))]
     for key, heading, lines in (("DZ-DOSE", t["dose"], _dose(t, page)),
                                 ("DZ-SIZE", t["size"], _size(t, lang, st)),
                                 ("DZ-HIS", t["his"], _his(t, page)),
