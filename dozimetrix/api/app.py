@@ -906,15 +906,10 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
     @app.get("/api/studies/{study_id}")
     def study(study_id: int, user: User = Depends(current_user),
               session: Session = Depends(db)):
-        from .. import quality
-
-        out = data.study(session, study_id)
+        out = data.study_page(session, study_id, settings.data_dir)
         if out is None:
             raise HTTPException(404, "study not found")
-        out["quality"] = quality.study_findings(session, study_id)
-        from ..imagequality.view import study_block
-
-        out["image_quality"] = iq = study_block(session, study_id, settings.data_dir)
+        iq = out["image_quality"]
         if iq:
             from ..imagequality import grading
 
@@ -927,9 +922,6 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
             iq["preview_hidden"] = True
             for im in iq["images"]:
                 im["preview"] = False
-        from .. import indications
-
-        out["indication"] = indications.of_study(session, study_id)
         return out
 
     # ------------------------------------------------------------------ plan of measures

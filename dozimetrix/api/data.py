@@ -542,6 +542,21 @@ def study(session: Session, study_id: int) -> dict | None:
     }
 
 
+def study_page(session: Session, study_id: int, data_dir) -> dict | None:
+    """What the study page shows (`GET /api/studies/{id}`, before the per-user parts), and what
+    the summary SR sent to the PACS says (export/summary_sr.py): one source for both."""
+    from .. import indications, quality
+    from ..imagequality.view import study_block
+
+    out = study(session, study_id)
+    if out is None:
+        return None
+    out["quality"] = quality.study_findings(session, study_id)
+    out["image_quality"] = study_block(session, study_id, data_dir)
+    out["indication"] = indications.of_study(session, study_id)
+    return out
+
+
 def his_summary(session: Session, study_id: int) -> dict | None:
     """The HIS lookup outcome and the matched request (no patient identifiers)."""
     from ..db.models import HisLookup, StudyRequest
