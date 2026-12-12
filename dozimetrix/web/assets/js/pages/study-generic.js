@@ -17,6 +17,7 @@ import { prefs } from '../core/prefs.js';
 import '../components/dx-chart.js';
 import { baseOption } from '../components/dx-chart.js';
 import { alertsPanel, alertChip, recurrencePanels } from '../components/alert-detail.js';
+import { patientStudiesPanel } from '../components/patient-studies.js';
 
 const SYSTEMS = { 'nom-ct': 'CT nomenclature', 'nom-rx': 'Radiology nomenclature', 'ro-drl-ms838-2025': 'NRD OMS 838/2025',
   'ec-rp185': 'EU RP 185', 'ro-insp-1255-ct': 'INSP 1255 CT', 'ro-insp-1255-rx': 'INSP 1255 radiologie',
@@ -561,6 +562,7 @@ export function renderStudy(page, s, { identityLink, docLinks, ackAlert }) {
         alertsPanel(s.alerts),
         findings.length ? h('section', { class: 'panel' }, panelHead('Data quality', {}), ...findings) : null),
       h('div', { class: 'main' }, kind === 'nm' ? timelinePanel(kind, shown, grid) : drlPanel(kind, shown, grid, dapUnit), grid, adminGrid,
+        patientStudiesPanel(s),
         kind === 'rx' ? iqPanel(s, shown) : null,
         h('p', { class: 'muted small' }, ct
           ? 'DRL per series: the national DLP for the exam and age group where the country has national DRLs, else RP 185; CTDIvol from RP 185 (head by age, body by weight). Localizers excluded.'

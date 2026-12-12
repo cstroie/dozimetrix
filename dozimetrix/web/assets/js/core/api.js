@@ -261,6 +261,11 @@ export function studyLabel(s) {
   return s.accession || (s.id != null ? `study ${s.id}` : '—');
 }
 
+/** GET /api/studies/{id}/patient-studies: the patient's studies around this one (pseudonymised rows). */
+export async function patientStudies(id) {
+  return isSample ? { rows: [], total: 0, pseudo_id: null } : remote(`/api/studies/${encodeURIComponent(id)}/patient-studies`);
+}
+
 export function studyHref(s) {
   return s.id != null ? `study.html?id=${s.id}` : `study.html?acc=${encodeURIComponent(s.accession)}`;
 }

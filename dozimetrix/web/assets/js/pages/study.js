@@ -20,6 +20,7 @@ import { prefs } from '../core/prefs.js';
 import { studyNav } from '../core/study-nav.js';
 import { studyActions } from '../components/study-actions.js';
 import { alertsPanel, alertChip, recurrencePanels } from '../components/alert-detail.js';
+import { patientStudiesPanel } from '../components/patient-studies.js';
 
 const page = document.getElementById('page');
 const params = new URL(location.href).searchParams;
@@ -300,6 +301,7 @@ async function render() {
           h('div', { class: 'panel-body' }, chart)),
         grid,
         selInfo,
+        patientStudiesPanel(s),
         ...recurrencePanels(s.alerts),
         skinPanel(s))));
 
