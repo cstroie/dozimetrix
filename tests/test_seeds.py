@@ -100,9 +100,28 @@ def test_default_workspaces_are_added_once_and_never_overwritten(session):
     head.value = {**head.value, "panels": head.value["panels"][:1]}
     session.delete(views["DX · Chest"])
     session.flush()
-    assert load_workspaces(session) == [f"chart workspaces: 0 added, {len(names)} kept"]
+    assert load_workspaces(session) == [f"chart workspaces: 0 added, 0 updated, {len(names)} kept"]
     views = _views(session)
     assert len(views["CT · Head"].value["panels"]) == 1 and "DX · Chest" not in views
+
+
+def test_a_changed_seed_reaches_untouched_workspaces_and_the_reset_of_edited_ones(session, monkeypatch):
+    from dozimetrix.seeds import loader
+
+    _admin(session)
+    loader.load_workspaces(session)
+    views = _views(session)
+    views["CT · Head"].value = {**views["CT · Head"].value, "q": "date:30d"}  # an admin's edit
+    session.flush()
+    seed = loader.default_workspaces()
+    new = [dict(w, panels=w["panels"][:3]) if w["name"] in ("CT · Head", "CT · Chest") else w for w in seed]
+    monkeypatch.setattr(loader, "default_workspaces", lambda key=None: new)
+    assert loader.load_workspaces(session) == [f"chart workspaces: 0 added, 1 updated, {len(seed) - 1} kept"]
+    views = _views(session)
+    chest, head = views["CT · Chest"].value, views["CT · Head"].value
+    assert len(chest["panels"]) == 3 and chest["default"]["panels"] == chest["panels"]
+    assert head["q"] == "date:30d" and len(head["panels"]) == 4 and len(head["default"]["panels"]) == 3
+    assert loader.load_workspaces(session) == [f"chart workspaces: 0 added, 0 updated, {len(seed)} kept"]
 
 
 def test_an_adult_install_charts_head_ct_by_device(session):

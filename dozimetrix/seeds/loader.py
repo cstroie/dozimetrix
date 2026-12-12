@@ -206,18 +206,19 @@ def load_workspaces(session: Session) -> list[str]:
     mark = session.get(AppSetting, settings_keys.SEEDED_WORKSPACES) or AppSetting(
         key=settings_keys.SEEDED_WORKSPACES, value=[])
     seeded = list(mark.value or [])
-    existing = set(session.scalars(select(SharedView.name).where(SharedView.kind == "workspace")))
     adult = population.get(session) == "adult"
     top = session.scalar(select(SharedView.position).where(SharedView.kind == "workspace")
                          .order_by(SharedView.position.desc()).limit(1)) or 0
-    added = 0
+    views = {v.name: v for v in session.scalars(select(SharedView).where(SharedView.kind == "workspace"))}
+    added = updated = 0
     for w in default_workspaces(_key(session)):
         name = w["name"]
-        if name in seeded or name in existing:
+        panels = [_adult_panel(p) if adult else dict(p) for p in w["panels"]]
+        if name in seeded or name in views:
             if name not in seeded:
                 seeded.append(name)
+            updated += _refresh_workspace(views.get(name), {"q": w["q"], "panels": panels})
             continue
-        panels = [_adult_panel(p) if adult else dict(p) for p in w["panels"]]
         added += 1
         session.add(SharedView(kind="workspace", name=name, position=top + added,
                                value={"q": w["q"], "panels": panels, "modality": w["modality"],
@@ -227,7 +228,23 @@ def load_workspaces(session: Session) -> list[str]:
     mark.value = seeded
     session.merge(mark)
     session.flush()
-    return [f"chart workspaces: {added} added, {len(seeded) - added} kept"]
+    return [f"chart workspaces: {added} added, {updated} updated, {len(seeded) - added - updated} kept"]
+
+
+def _refresh_workspace(view, default: dict) -> int:
+    """A seeded workspace when the seed file changed: one nobody edited takes the new panels; an
+    edited one keeps its own and gets the new ones as its Reset. 1 when the panels changed."""
+    if view is None or not (view.value or {}).get("seeded"):
+        return 0  # an admin's own workspace of the same name, or one that was never seeded
+    old = view.value.get("default")
+    if old == default:
+        return 0
+    value = dict(view.value, default=default)
+    untouched = {"q": view.value.get("q"), "panels": view.value.get("panels")} == old
+    if untouched:
+        value.update(default)
+    view.value = value  # a new dict: the JSON column sees the change
+    return int(untouched)
 
 
 def load_all(session: Session) -> list[str]:

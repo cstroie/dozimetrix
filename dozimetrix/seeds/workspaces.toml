@@ -3,6 +3,7 @@
 #
 # * Added once: a workspace an admin changed is never overwritten, and one an admin removed is
 #   not brought back (the names seeded so far are kept in app_setting "seeds.workspaces").
+#   One nobody changed follows this file; a changed one gets the new panels on Reset.
 # * A country pack may add its own (packs/<key>/seeds/workspaces.toml), replace one by giving
 #   the same name, or leave one out with `skip = true`.
 # * Panels use the chart page's panel settings (charts.js, charts-server.js). Leave out
@@ -52,10 +53,10 @@ name = "DX · Chest"
 modality = "DX"
 q = "date:365d origin:local exam:XR-CHEST,XR-CHESTBED"
 panels = [
-  { type = "sbox", modality = "DX,CR", metric = "dap", by = "weight_band", series = "device", span = "M" },
-  { type = "strend", modality = "DX,CR", metric = "dap", by = "month", series = "device", stat = "median", span = "M" },
-  { type = "sbox", modality = "DX,CR", metric = "di", by = "device", span = "M" },
+  { type = "ssize", modality = "DX", metric = "dap", kind = "weight", other = "hide", min_n = 3, span = "XL" },
   { type = "sdrl", modality = "DX,CR", metric = "dap", drl_min_n = 10, span = "M" },
+  { type = "sbox", modality = "DX,CR", metric = "di", by = "device", span = "M" },
+  { type = "strend", modality = "DX,CR", metric = "dap", by = "month", series = "device", stat = "median", span = "XL" },
 ]
 
 [[workspace]]
@@ -63,9 +64,9 @@ name = "DX · Skull and sinuses"
 modality = "DX"
 q = "date:365d origin:local exam:XR-SKULL,XR-SIN"
 panels = [
-  { type = "sbox", modality = "DX,CR", metric = "dap", by = "age_band", series = "device", span = "M" },
+  { type = "ssize", modality = "DX", metric = "dap", kind = "age", other = "hide", min_n = 3, span = "XL" },
   { type = "sdrl", modality = "DX,CR", metric = "dap", drl_min_n = 10, span = "M" },
-  { type = "strend", modality = "DX,CR", metric = "dap", by = "month", series = "device", stat = "median", span = "L" },
+  { type = "strend", modality = "DX,CR", metric = "dap", by = "month", series = "device", stat = "median", span = "M" },
 ]
 
 [[workspace]]
@@ -73,9 +74,9 @@ name = "DX · Pelvis and hip"
 modality = "DX"
 q = "date:365d origin:local exam:XR-PELV,XR-HIP,XR-HIPBI"
 panels = [
-  { type = "sbox", modality = "DX,CR", metric = "dap", by = "weight_band", series = "device", span = "M" },
+  { type = "ssize", modality = "DX", metric = "dap", kind = "weight", other = "hide", min_n = 3, span = "XL" },
   { type = "sdrl", modality = "DX,CR", metric = "dap", drl_min_n = 10, span = "M" },
-  { type = "strend", modality = "DX,CR", metric = "dap", by = "month", series = "device", stat = "median", span = "L" },
+  { type = "strend", modality = "DX,CR", metric = "dap", by = "month", series = "device", stat = "median", span = "M" },
 ]
 
 [[workspace]]
@@ -83,10 +84,10 @@ name = "DX · Spine"
 modality = "DX"
 q = "date:365d origin:local exam:XR-CSP,XR-TSP,XR-LSP,XR-TLSP,XR-CTSP,XR-SP,XR-WSP"
 panels = [
+  { type = "ssize", modality = "DX", metric = "dap", kind = "weight", other = "hide", min_n = 3, span = "XL" },
   { type = "sbox", modality = "DX,CR", metric = "dap", by = "exam", series = "device", span = "M" },
-  { type = "sbox", modality = "DX,CR", metric = "dap", by = "weight_band", series = "device", span = "M" },
   { type = "sdrl", modality = "DX,CR", metric = "dap", drl_min_n = 10, span = "M" },
-  { type = "strend", modality = "DX,CR", metric = "dap", by = "month", series = "device", stat = "median", span = "M" },
+  { type = "strend", modality = "DX,CR", metric = "dap", by = "month", series = "device", stat = "median", span = "XL" },
 ]
 
 [[workspace]]
