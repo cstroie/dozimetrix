@@ -32,7 +32,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
-from .types import AsciiId, JSONType, Text
+from .types import AsciiId, JSONType, NameKey, Text
 
 
 class Base(DeclarativeBase):
@@ -569,7 +569,7 @@ class UserPref(Base):
     __tablename__ = "user_pref"
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))
-    key: Mapped[str] = mapped_column(AsciiId(128))
+    key: Mapped[str] = mapped_column(NameKey(128))  # a workspace keeps its name as written
     value: Mapped[dict | list | None] = mapped_column(JSONType)
     updated_at: Mapped[dt.datetime | None] = mapped_column(DateTime)
     __table_args__ = (UniqueConstraint("user_id", "key", name="uq_user_pref"),)

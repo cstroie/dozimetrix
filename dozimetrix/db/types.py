@@ -21,6 +21,20 @@ def AsciiId(length: int = 64):  # noqa: N802 - type factory
     )
 
 
+def NameKey(length: int = 128):  # noqa: N802 - type factory
+    """Exact-match key that may hold a name as written ("workspace.My audit · CT").
+
+    On MariaDB: VARCHAR(n) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin (case- and accent-sensitive).
+    Elsewhere: plain VARCHAR(n).
+    """
+    bin_ = dict(charset="utf8mb4", collation="utf8mb4_bin")
+    return (
+        String(length)
+        .with_variant(mysql.VARCHAR(length, **bin_), "mysql")
+        .with_variant(mysql.VARCHAR(length, **bin_), "mariadb")
+    )
+
+
 def Text(length: int = 255):  # noqa: N802
     """Human text; on MariaDB uses the database default (utf8mb4_unicode_ci, case-insensitive)."""
     return String(length)
