@@ -104,12 +104,14 @@ class FakePACS:
             series = {}
             for o in self.objects:
                 if o.StudyInstanceUID == q.StudyInstanceUID:
-                    series.setdefault(o.SeriesInstanceUID, [o.Modality, 0])[1] += 1
-            for uid, (mod, n) in series.items():
+                    series.setdefault(o.SeriesInstanceUID, [o, 0])[1] += 1
+            for uid, (o, n) in series.items():
                 r = Dataset()
                 r.QueryRetrieveLevel = "SERIES"
                 r.StudyInstanceUID, r.SeriesInstanceUID = q.StudyInstanceUID, uid
-                r.Modality, r.NumberOfSeriesRelatedInstances = mod, n
+                r.Modality, r.NumberOfSeriesRelatedInstances = o.Modality, n
+                r.SeriesNumber = o.get("SeriesNumber", "")
+                r.SeriesDescription = o.get("SeriesDescription", "")
                 yield 0xFF00, r
 
     def on_get(self, event):
@@ -810,3 +812,39 @@ def test_a_day_with_studies_still_arriving_is_not_done(tmp_path, monkeypatch):
                      "--from", "2025-11-06", "--to", "2025-11-06"]) == 0  # not a failure
     with make_sessionmaker(make_engine(url))() as s:
         assert qr.done_days(s) == set()
+
+
+def test_our_own_sr_in_the_pacs_is_not_a_dose_report(env):
+    """Our dose SR sent to the PACS: its series is left out, the study is still read from
+    the image headers, and a device's own RDSR next to it is still used."""
+    from dozimetrix.export import rdsr
+
+    maker, spool, worker, drain = env
+    dx = _date(f.dx_image(study_uid="9.1", sop_uid="9.1.1"))
+    with maker() as s:  # our SR of the same study, as it would sit in the PACS
+        from dozimetrix.ingest.store import Store
+
+        st = s.get(Study, Store(s, b"q" * 32).store(parse_object(dx)).study_id)
+        ours = rdsr.build(st, b"q" * 32, identified=True)
+        s.rollback()
+    ours.StudyDate = "20251106"
+    rf_sr = _date(f.proj_rdsr(study_uid="9.2", sop_uid="9.2.1"))
+    with maker() as s:
+        st2 = s.get(Study, Store(s, b"q" * 32).store(parse_object(rf_sr)).study_id)
+        ours2 = rdsr.build(st2, b"q" * 32, identified=True)
+        s.rollback()
+    ours2.StudyDate = "20251106"
+    pacs = FakePACS([dx, ours, rf_sr, ours2])
+    try:
+        node = qr.Node("127.0.0.1", pacs.port, "FAKEPACS", "DOZIMETRIX", timeout=10)
+        stats = qr.QRStats()
+        qr.run_day(node, DAY, spool, drain, maker, stats, pause=0, progress=lambda _m: None)
+        assert ours.SeriesInstanceUID not in pacs.gets
+        assert ours2.SeriesInstanceUID not in pacs.gets
+        assert stats.counts["studies_by_headers"] == 1
+        assert stats.counts["studies_by_dose_report"] == 1
+        with maker() as s:
+            got = {x.study_uid: x.source_kind for x in s.scalars(select(Study))}
+        assert got == {"9.1": "header", "9.2": "proj_rdsr"}
+    finally:
+        pacs.stop()

@@ -36,6 +36,7 @@ from sqlalchemy.orm import selectinload
 
 from .. import __version__
 from ..db.models import Event, SizeSource, Study
+from ..dicom import own
 
 RDSR_SOP = "1.2.840.10008.5.1.4.1.1.88.67"
 RRDSR_SOP = "1.2.840.10008.5.1.4.1.1.88.68"
@@ -404,15 +405,15 @@ def _build(study: Study, events: list[Event], secret: bytes, identified: bool,
     ds.StudyID = ""
     ds.StudyDescription = study.study_description or ""
     ds.Modality = "SR"
-    ds.SeriesNumber = 999
+    ds.SeriesNumber = own.SERIES_NUMBER
     ds.InstanceNumber = 1
-    ds.SeriesDescription = "Radiation Dose Information (Dozimetrix)"
+    ds.SeriesDescription = own.SERIES_DESCRIPTION
     ds.Manufacturer = (d.manufacturer if d else "") or ""
     ds.ManufacturerModelName = (d.model_name if d else "") or ""
     ds.DeviceSerialNumber = (d.serial_number if d else "") or ""
     ds.StationName = (d.station_name if d else "") or ""
     ds.InstitutionName = (d.institution_name if d else "") or ""
-    ds.SoftwareVersions = f"Dozimetrix {__version__}"
+    ds.SoftwareVersions = f"{own.SOFTWARE} {__version__}"  # marks it ours: never read back
     ds.ReferencedPerformedProcedureStepSequence = Sequence([])
     ds.PerformedProcedureCodeSequence = Sequence([])
     ds.CompletionFlag, ds.VerificationFlag = "COMPLETE", "UNVERIFIED"

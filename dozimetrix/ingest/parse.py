@@ -20,6 +20,7 @@ import hashlib
 import re
 from dataclasses import dataclass, field
 
+from ..dicom import own
 from ..dicom.sr import Node, code_in, parse_dt, tree
 from ..patient_age import parse_dicom_age
 from ..reports.exposure import stored_di
@@ -246,7 +247,12 @@ def _patient_characteristics(root: Node, study: dict) -> None:
 # ----------------------------------------------------------------------------- classify
 
 
-def parse(ds) -> ParsedObject:
+def parse(ds, *, own_ok: bool = False) -> ParsedObject:
+    """`own_ok`: read an object Dozimetrix wrote (tests of the export); ingest never does."""
+    sop_uid = str(ds.get("SOPInstanceUID", ""))
+    if not own_ok and own.is_own(ds):  # our own dose / summary SR, back from the PACS
+        return ParsedObject("ignored", sop_uid, str(ds.get("SOPClassUID", "")),
+                            reason="written by Dozimetrix")
     obj = _parse(ds)
     if "PixelData" in ds and str(ds.get("SOPClassUID", "")) in CT_IMAGE_SOP:
         from .. import centering  # opt-in, see centering.py: only the pixels it asked for exist

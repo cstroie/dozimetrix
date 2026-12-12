@@ -70,6 +70,7 @@ from sqlalchemy.orm import Session
 
 from .. import settings_keys
 from ..db.models import AppSetting, Device, Event, IngestedObject, QRStudySeen, Study
+from ..dicom import own
 from ..ingest.parse import mark_series_instances, mark_series_last
 from .spool import Spool
 
@@ -255,6 +256,7 @@ def find_series(node: Node, study_uid: str) -> list[dict]:
     q.SeriesInstanceUID = ""
     q.Modality = ""
     q.SeriesDescription = ""
+    q.SeriesNumber = ""
     q.NumberOfSeriesRelatedInstances = ""
     assoc = _assoc_find(node)
     try:
@@ -263,6 +265,8 @@ def find_series(node: Node, study_uid: str) -> list[dict]:
         assoc.release()
     out = []
     for r in rows:
+        if own.is_own_series(r.get("SeriesNumber"), r.get("SeriesDescription")):
+            continue  # our dose / summary SR, sent to the PACS: not the device's report
         n = r.get("NumberOfSeriesRelatedInstances")
         out.append({"uid": str(r.SeriesInstanceUID), "modality": str(r.get("Modality", "")),
                     "description": str(r.get("SeriesDescription", "") or ""),
