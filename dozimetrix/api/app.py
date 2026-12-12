@@ -909,6 +909,13 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         out = data.study_page(session, study_id, settings.data_dir)
         if out is None:
             raise HTTPException(404, "study not found")
+        if "admin" in user.role_set():  # sending to the PACS: admin only
+            from ..db.models import Study as _Study
+            from ..net import nodes, pacs_sr
+
+            node, _mods = nodes.qr_node(session, settings)
+            out["pacs_sr"] = pacs_sr.status(session, session.get(_Study, study_id),
+                                            node.aet if node is not None else None)
         iq = out["image_quality"]
         if iq:
             from ..imagequality import grading

@@ -234,6 +234,33 @@ def register(app, h) -> dict:
         session.commit()
         return out
 
+    @app.post("/api/studies/{study_id}/pacs-sr")
+    def study_pacs_sr(study_id: int, request: Request, user: User = Depends(admin_user),
+                      session: Session = Depends(db)):
+        """Send the study's dose SR and summary SR to the PACS (header-only studies; see
+        net/pacs_sr.py). The objects carry the patient's identifiers: admin only, audited."""
+        from ...net import nodes, pacs_sr
+
+        st = session.get(Study, study_id)
+        if st is None:
+            raise HTTPException(404, "study not found")
+        node, _mods = nodes.qr_node(session, settings)
+        if node is None:
+            raise HTTPException(400, "no PACS node is configured")
+        page = data.study_page(session, study_id, settings.data_dir)
+        try:
+            out = pacs_sr.send(session, st, app.state.secret, node, node.aet, page,
+                               user.username, clock())
+        except pacs_sr.SendRefused as e:
+            raise HTTPException(409, str(e)) from e
+        except (ConnectionError, RuntimeError, OSError) as e:
+            raise HTTPException(502, f"PACS: {e}") from e
+        _audit(session, request, user, "pacs.send_sr", f"study:{study_id}",
+               {"node": node.aet, "sent": out.sent, "unchanged": out.unchanged})
+        session.commit()
+        return {"sent": out.sent, "unchanged": out.unchanged,
+                **pacs_sr.status(session, st, node.aet, clock())}
+
     @app.post("/api/studies/{study_id}/refetch", status_code=202)
     def study_refetch(study_id: int, request: Request, user: User = Depends(admin_user),
                       session: Session = Depends(db)):

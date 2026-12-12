@@ -633,6 +633,9 @@ export const refetchStudy = (id) => send('POST', `/api/studies/${id}/refetch`);
 /** POST /api/studies/{id}/image-quality → score the study's DX/CR images (admin; 409 when busy) */
 export const evaluateImageQuality = (id) => send('POST', `/api/studies/${id}/image-quality`);
 export const requeryHis = (id) => send('POST', `/api/studies/${id}/his`);
+/** POST /api/studies/{id}/pacs-sr → send the dose SR and the summary SR to the PACS (admin;
+ *  409 when the study may not be sent, 502 when the PACS cannot be reached) */
+export const sendPacsSr = (id) => send('POST', `/api/studies/${id}/pacs-sr`);
 
 /** GET /api/grading/next?skip= → { item: { id, room, exam, protocol, anatomy, projection,
  *  laterality, size } | null, left, done: { queue, study }, grades, defects } (reader role;

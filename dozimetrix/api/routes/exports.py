@@ -124,7 +124,7 @@ def register(app, h) -> dict:
                    user: User = Depends(current_user), session: Session = Depends(db)):
         """The study's dose SR (IHE REM; RRDSR for NM/PET) as a download; pseudonymised unless
         pid=1 (pid role).
-        A file download only: Dozimetrix does not send dose SRs anywhere."""
+        A file download; sending to the PACS is POST /api/studies/{id}/pacs-sr (admin)."""
         from ...export import rdsr
 
         _exporter(user)

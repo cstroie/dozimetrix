@@ -71,6 +71,19 @@ def refusal(session: Session, st: Study, now: dt.datetime | None = None) -> str 
     return None
 
 
+def status(session: Session, st: Study, node: str | None,
+           now: dt.datetime | None = None) -> dict:
+    """For the study page: may it be sent (to `node`, the PACS's AE title), and what was
+    sent before (latest first)."""
+    sends = session.scalars(select(PacsSrSend).where(PacsSrSend.study_id == st.id)
+                            .order_by(PacsSrSend.id.desc()).limit(6))
+    return {"node": node,
+            "why": refusal(session, st, now) if node else "no PACS node is configured",
+            "sends": [{"kind": x.kind, "status": x.status, "message": x.message,
+                       "by": x.sent_by, "at": x.sent_at.isoformat(timespec="minutes")}
+                      for x in sends]}
+
+
 def _series_uid(study_uid: str) -> str:
     return generate_uid(entropy_srcs=["dozimetrix-pacs-series", study_uid])
 

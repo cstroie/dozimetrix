@@ -1670,3 +1670,15 @@ def test_country_pack_and_population(client):
         client.put("/api/pack", json={"population": "mixed"})
     ids = {s["id"] for s in client.get("/api/exports").json()["specs"]}
     assert {"ro-insp-1255-quarterly", "dozimetrix-icrp135-grid"} <= ids
+
+
+def test_pacs_sr_is_admin_only_and_needs_a_pacs(client):
+    sid = client.get("/api/studies?q=modality:DX").json()["rows"][0]["id"] \
+        if login(client, "viewer", "viewer-pass-1") else None
+    assert "pacs_sr" not in client.get(f"/api/studies/{sid}").json()
+    assert client.post(f"/api/studies/{sid}/pacs-sr").status_code == 403
+    login(client, "boss", "boss-pass-123")
+    block = client.get(f"/api/studies/{sid}").json()["pacs_sr"]
+    assert block["node"] is None and block["why"] == "no PACS node is configured"
+    r = client.post(f"/api/studies/{sid}/pacs-sr")
+    assert r.status_code == 400 and "no PACS node" in r.text
