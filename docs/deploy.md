@@ -181,7 +181,16 @@ The heavy aggregate endpoints (chart rows `/api/stats/{group}/rows`, `/api/stats
 
 ## Dose SR export (IHE REM)
 
-`dozimetrix rdsr --study ID --out DIR` (or `--query 'modality:CT date:30d'`) writes one X-Ray Radiation Dose SR per study: TID 10011 for CT, TID 10001 for radiography, fluoroscopy and mammography, built from the stored values. Files are pseudonymised unless `--identified`: pseudonymous patient ID; no name, birth date, accession or physicians; derived study, series, SOP and event UIDs. They still carry the exact study date and time, age, sex, the study description and the free-text protocol names and comments, so treat them as personal data (the survey export, which cuts dates to the month, is the anonymised product). Estimated weights are not written. Users with the exporter role can download a study's file from the study page ("Dose SR"; `GET /api/studies/{id}/rdsr`). Dozimetrix only writes files: it does not send dose SRs to a PACS or registry.
+`dozimetrix rdsr --study ID --out DIR` (or `--query 'modality:CT date:30d'`) writes one X-Ray Radiation Dose SR per study: TID 10011 for CT, TID 10001 for radiography, fluoroscopy and mammography, built from the stored values. Files are pseudonymised unless `--identified`: pseudonymous patient ID; no name, birth date, accession or physicians; derived study, series, SOP and event UIDs. They still carry the exact study date and time, age, sex, the study description and the free-text protocol names and comments, so treat them as personal data (the survey export, which cuts dates to the month, is the anonymised product). Estimated weights are not written. Users with the exporter role can download a study's file from the study page ("Dose SR"; `GET /api/studies/{id}/rdsr`). `dozimetrix import` reads these files back (moving to a new installation); the receiver and query/retrieve never do.
+
+### Sending a study's SRs to the PACS
+
+An admin can send a study known only from image headers (no dose report from the device) to the PACS, from the study page ("Send dose SR to PACS"; `POST /api/studies/{id}/pacs-sr`, audited as `pacs.send_sr`). Two objects go into one new series of the study (number 9900, "Dozimetrix dose report"):
+
+- the dose SR, identified (TID 10001 / 10011, as above);
+- a **dose and quality summary**, a Basic Text SR that PACS viewers show as text, in the pack's language: dose totals against their DRL and alert levels, weight and height with their source, the HIS order (only a sure match: the accession, or a score of 0.8 or more), the automatic image quality (marked as unvalidated), the alerts and the data checks. It is the study page's content (`api/data.py` `study_page`).
+
+Before sending, the PACS (the first enabled query/retrieve node) is asked for the study: the patient and study attributes are copied from its answer, not from Dozimetrix (ours may have been corrected, or given the HIS order as accession). The send is refused when the device sent its own dose report, when the PACS holds an SR series of the study that is not ours, or when series 9900 is taken. Each version of an SR gets a SOP Instance UID derived from its content, and an unchanged SR is not sent again (`pacs_sr_send`). Our objects carry `SoftwareVersions` "Dozimetrix …": ingest ignores them, and query/retrieve leaves their series out, so they are never read back as a device's report.
 
 ## DICOM nodes
 - Remote AEs are managed in Admin → Integration:

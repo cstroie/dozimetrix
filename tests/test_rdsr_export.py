@@ -113,3 +113,13 @@ def test_ingest_ignores_our_own_sr(session):
     r = Store(session, SECRET).store(p)
     assert r.status == "ignored"
     assert session.get(Study, st.id).source_kind == "header"
+
+
+def test_dozimetrix_import_reads_our_dose_sr(session, tmp_path):
+    """Moving to a new installation: `dozimetrix rdsr` files are read by `dozimetrix import`."""
+    from dozimetrix.ingest.files import import_paths
+
+    st = _store(session, f.ct_rdsr(study_uid="5.6.1", sop_uid="5.6.1.1"))
+    rdsr.write_studies(session, [st.id], tmp_path, SECRET)
+    store = import_paths(session, [tmp_path], SECRET)
+    assert store.stats["imported"] == 1

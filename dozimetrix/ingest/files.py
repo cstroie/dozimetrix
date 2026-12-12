@@ -44,6 +44,9 @@ def read(path: Path):
 def import_paths(session: Session, paths: Iterable[str | Path], secret: bytes,
                  batch: int = 200, progress: Callable[[int, Path, Result], None] | None = None,
                  ) -> Store:
+    """`dozimetrix import`: also reads the dose SRs Dozimetrix wrote (`dozimetrix rdsr`), the
+    way stored doses move to a new installation (docs/country-packs.md). The receiver and
+    query/retrieve never do (dicom/own.py)."""
     store = Store(session, secret, source="file")
     for i, path in enumerate(iter_files(paths), 1):
         try:
@@ -53,7 +56,7 @@ def import_paths(session: Session, paths: Iterable[str | Path], secret: bytes,
                 result = Result("not_dicom", message="no SOP Instance UID")
             else:
                 with session.begin_nested():
-                    result = store.store(parse(ds))
+                    result = store.store(parse(ds, own_ok=True))
         except Exception as e:  # one bad file must not stop the batch
             store.stats["failed"] += 1
             result = Result("failed", message=f"{type(e).__name__}: {e}"[:300])
