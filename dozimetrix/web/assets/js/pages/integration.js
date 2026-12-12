@@ -15,7 +15,7 @@ import { backupStatus, dicomStatus, createNode, updateNode, deleteNode, echoNode
 
 const page = document.getElementById('page');
 const HIS_EMPTY = { name: '', kind: 'hippobridge', base_url: '', username: '', enabled: true, timeout: 120,
-  modalities: '', window_before_h: 168, window_after_h: 2, min_interval_s: 2, backfill_hours: '22-06', notes: '' };
+  modalities: '', min_interval_s: 2, backfill_hours: '22-06', notes: '' };
 const EMPTY = { name: '', aet: '', host: '', port: 104, enabled: true, query_retrieve: false, sends: true,
   retrieve: 'get', move_destination: '', modalities: '', max_results: null, timeout: 60, sync_days: null, notes: '' };
 
@@ -225,7 +225,7 @@ function hisTable(list) {
       h('td', {}, s.username || '—', ' ', s.password_set ? h('span', { class: 'tag' }, 'password set')
         : h('span', { class: 'tag warn' }, 'no password')),
       h('td', {}, s.modalities || 'all', h('div', { class: 'muted small' },
-        `request −${s.window_before_h} h … +${s.window_after_h} h · ${s.min_interval_s} s between calls`)),
+        `${s.min_interval_s} s between calls`)),
       h('td', {}, tag, c ? h('div', { class: 'muted small' }, c.at.replace('T', ' ')) : null),
       h('td', {}, test, ' ', h('button', { class: 'btn xs', type: 'button', onclick: () => editHis(s) }, 'Edit'), ' ', del)));
   }
@@ -247,7 +247,6 @@ function editHis(server) {
       placeholder: server?.password_set ? 'unchanged (set)' : 'not set' }),
     enabled: h('input', { type: 'checkbox', checked: !!v.enabled }),
     modalities: inp('modalities', 'text', { placeholder: 'all, or e.g. DX,CR,CT,RF' }),
-    window_before_h: inp('window_before_h', 'number'), window_after_h: inp('window_after_h', 'number'),
     min_interval_s: inp('min_interval_s', 'number', { step: '0.5' }), timeout: inp('timeout', 'number'),
     backfill_hours: inp('backfill_hours', 'text', { placeholder: '22-06' }), notes: inp('notes'),
   };
@@ -278,7 +277,6 @@ function editHis(server) {
       field('Username', els.username, 'a HIS account; read access is enough'),
       field('Password', els.password, 'stored encrypted; never shown again'),
       field('Modalities', els.modalities, 'empty = every modality'), field('Pause between calls (s)', els.min_interval_s, 'be gentle with the HIS'),
-      field('Request window before the exam (h)', els.window_before_h), field('… and after (h)', els.window_after_h),
       field('History backfill hours', els.backfill_hours, 'start-end, e.g. 22-06 (night)'), field('Notes', els.notes),
       h('label', { class: 'chk' }, els.enabled, ' enabled'), clearPw),
     h('div', { class: 'toolbar mt-3 jc-end' },

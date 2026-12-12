@@ -247,8 +247,6 @@ class HisServerIn(BaseModel):
     enabled: bool | None = None
     timeout: int | None = None
     modalities: str | None = None
-    window_before_h: int | None = None
-    window_after_h: int | None = None
     min_interval_s: float | None = None
     backfill_hours: str | None = None
     notes: str | None = None

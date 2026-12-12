@@ -18,7 +18,7 @@ from ..db.models import AppSetting, HisServer
 STATUS_KEY = settings_keys.HIS_STATUS
 KINDS = ("hippobridge",)
 FIELDS = ("name", "kind", "base_url", "username", "enabled", "timeout", "modalities",
-          "window_before_h", "window_after_h", "min_interval_s", "backfill_hours", "notes")
+          "min_interval_s", "backfill_hours", "notes")
 
 
 class ServerError(ValueError):
@@ -51,8 +51,7 @@ def _clean(patch: dict) -> dict:
     if out.get("backfill_hours") and not re.fullmatch(r"([01]?\d|2[0-3])-([01]?\d|2[0-3])",
                                                       out["backfill_hours"]):
         raise ServerError("backfill hours: start-end, e.g. 22-06")
-    for k, lo, hi in (("timeout", 5, 600), ("window_before_h", 0, 24 * 30),
-                      ("window_after_h", 0, 48), ("min_interval_s", 0, 600)):
+    for k, lo, hi in (("timeout", 5, 600), ("min_interval_s", 0, 600)):
         if out.get(k) is not None and not lo <= float(out[k]) <= hi:
             raise ServerError(f"{k} must be {lo}–{hi}")
     return out
