@@ -381,6 +381,8 @@ async function buildSize(cfg, q) {
     + (res.n_hidden ? ` · ${num(res.n_hidden)} in bands outside ICRP 135 / RP 185 hidden` : '')
     + (res.n_other_kind ? ` · ${num(res.n_other_kind)} ${res.kind === 'age' ? 'weight' : 'age'}-type exposures not shown` : '')
     + (res.unparsed.length ? ` · ${res.unparsed.length} names not understood` : '');
+  // a reference stated per exposure for the same size band (RP 185 by weight); none by age or per study
+  const DRL_NAME = 'DRL per exposure';
   const option = (th) => {
     const base = baseOption(th);
     // colour: the unit when several are compared; else the projection when one anatomy is shown; else the anatomy
@@ -413,15 +415,15 @@ async function buildSize(cfg, q) {
           { type: 'line', shape: { x1: a[0] - 3, y1: a[1], x2: a[0] + 3, y2: a[1] }, style: { stroke: color, lineWidth: 1.5 } },
           { type: 'line', shape: { x1: b[0] - 3, y1: b[1], x2: b[0] + 3, y2: b[1] }, style: { stroke: color, lineWidth: 1.5 } }] };
       } }));
-    const drl = { name: 'DRL', type: 'scatter', symbol: 'rect', symbolSize: [10, 3], itemStyle: { color: th.ref }, z: 4,
+    const drl = { name: DRL_NAME, type: 'scatter', symbol: 'rect', symbolSize: [10, 3], itemStyle: { color: th.ref }, z: 4,
       data: shown.flatMap((s) => s.cells.filter((c) => c.n >= minN && c.drl != null)
         .map((c) => ({ value: [c.band + (slot.get(s) || 0), c.drl * f[0]], s, c, drl: true }))) };
-    return { ...base, legend: { ...base.legend, data: [...shown.map(label), 'DRL'], left: 0, right: 0 },
+    return { ...base, legend: { ...base.legend, data: [...shown.map(label), DRL_NAME], left: 0, right: 0 },
       grid: { left: 8, right: 20, top: 40, bottom: nb > 12 ? 78 : 52, containLabel: true },
       tooltip: { ...base.tooltip, trigger: 'item', formatter: (p) => {
         const { s, c } = p.data || {};
         if (!c) return '';
-        return `${esc(s.device)} · ${esc([s.anatomy, s.projection].filter(Boolean).join(' '))} · ${esc(res.bands[c.band].label)}<br>median ${smart(c.median * f[0])} ${esc(unit)} · P25–P75 ${smart(c.p25 * f[0])}–${smart(c.p75 * f[0])}<br>n ${c.n}${c.drl != null ? ` · DRL ${smart(c.drl * f[0])}` : ''}<br><span style="opacity:.7">${esc(s.prefixes.join(' '))}${c.source === 'name' ? '' : `${s.prefixes.length ? ' · ' : ''}band from the patient's ${kindLabel}${c.source === 'mixed' ? ` (${c.n_patient} of ${c.n})` : ''}`}</span>`;
+        return `${esc(s.device)} · ${esc([s.anatomy, s.projection].filter(Boolean).join(' '))} · ${esc(res.bands[c.band].label)}<br>median ${smart(c.median * f[0])} ${esc(unit)} · P25–P75 ${smart(c.p25 * f[0])}–${smart(c.p75 * f[0])}<br>n ${c.n}${c.drl != null ? ` · DRL ${smart(c.drl * f[0])} per exposure (${esc(c.drl_set || '')})` : ''}<br><span style="opacity:.7">${esc(s.prefixes.join(' '))}${c.source === 'name' ? '' : `${s.prefixes.length ? ' · ' : ''}band from the patient's ${kindLabel}${c.source === 'mixed' ? ` (${c.n_patient} of ${c.n})` : ''}`}</span>`;
       } },
       xAxis: { type: 'value', min: -0.5, max: nb - 0.5, interval: 1, name: res.kind === 'age' ? 'Age band in the protocol name' : 'Weight band in the protocol name (kg)', nameLocation: 'middle', nameGap: nb > 12 ? 58 : 40,
         ...base._axis, splitLine: { show: false }, axisTick: { ...base._axis.axisTick, customValues: res.bands.map((_, i) => i) },

@@ -1348,6 +1348,13 @@ def test_size_bands_by_protocol_name(client):
                 s.add(Study(study_uid=f"9.9.{n}", accession=f"SB{n}", modality="DX", device_id=d.id,
                             study_datetime=NOW - dt.timedelta(days=1), source_kind="test", n_events=1,
                             events=[Event(protocol=name, dap=dap)]))
+        s.flush()
+        # the thorax exposures carry their RP 185 code: its DRL is per exposure and by weight
+        from dozimetrix.db.models import Classification, Code, CodeSystem
+        thorax = s.scalar(select(Code.id).join(CodeSystem).where(CodeSystem.key == "ec-rp185",
+                                                                 Code.code == "RX-THORAX-AP-PA"))
+        for e in s.scalars(select(Event).where(Event.protocol.like("%Torace%"))):
+            s.add(Classification(study_id=e.study_id, event_id=e.id, code_id=thorax))
         s.commit()
         dev = d.id
     login(client, "viewer", "viewer-pass-1")
@@ -1358,11 +1365,14 @@ def test_size_bands_by_protocol_name(client):
     assert t["n"] == 4 and sorted(t["prefixes"]) == ["T035", "W035"]  # the two program sets merge
     cell = t["cells"][0]
     assert w["bands"][cell["band"]]["label"] == "5-15 kg" and cell["n"] == 4 and cell["median"] == 0.025
+    assert cell["drl"] == pytest.approx(0.022) and "185" in cell["drl_set"]  # RP 185: 22 mGy·cm² at 5–15 kg
+    assert all(c["drl"] is None for x in w["series"] if x["anatomy"] != "Torace" for c in x["cells"])
     assert w["bands"][-1]["label"] == "no band"  # Sinusuri states none, in both views
     a = client.get("/api/charts/size-bands", params={"device": dev, "kind": "age"}).json()
     by = {(s["anatomy"], s["projection"]): s for s in a["series"]}
     assert ("Craniu", "AP") in by and ("Torace", "AP") not in by
     assert a["bands"][by[("Craniu", "AP")]["cells"][0]["band"]]["label"] == "1-6 y"
+    assert by[("Craniu", "AP")]["cells"][0]["drl"] is None  # RP 185 head DRLs are per study: not drawn
     assert w["n_other_kind"] == 3 and a["n_other_kind"] == 10  # an exam never crosses into the other size type
     assert w["n_hidden"] == 3 and ("Abdomen", "AP") not in by  # 5-20 kg is not an ICRP / RP 185 band: hidden by default
     k = client.get("/api/charts/size-bands", params={"device": dev, "kind": "weight", "other": "keep"}).json()

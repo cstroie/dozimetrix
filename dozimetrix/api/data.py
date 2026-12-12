@@ -886,6 +886,65 @@ class _NationalDRL:
             self.values.get((code, None, quantity))
 
 
+class _ExposureDRL:
+    """Reference levels stated per exposure (``applies_to`` "exposure"), DAP, by size band of one
+    kind (weight in kg, age in months), in stored units: the active pack's set first, then the
+    others (RP 185 gives thorax, abdomen and pelvis by weight). The exam is the exposure's own
+    code in the set's exam system."""
+
+    _MONTHS = {"d": 1 / 30.4375, "mo": 1.0, "y": 12.0, "kg": 1.0}
+
+    def __init__(self, session: Session, kind: str):
+        from .. import pack
+        from ..db.models import GroupBand, GroupScheme, ReferenceSet, ReferenceValue
+        from ..drl import QUANTITY
+
+        self.session = session
+        first = pack.active(session).drl_set
+        self.values: dict[tuple, tuple[float, str, int]] = {}
+        for rv, rs, gb in session.execute(
+                select(ReferenceValue, ReferenceSet, GroupBand)
+                .join(ReferenceSet, ReferenceSet.id == ReferenceValue.set_id)
+                .join(GroupBand, GroupBand.id == ReferenceValue.band_id)
+                .join(GroupScheme, GroupScheme.id == GroupBand.scheme_id)
+                .where(ReferenceValue.applies_to == "exposure", ReferenceValue.quantity == "dap",
+                       GroupScheme.parameter == kind)):
+            factor = QUANTITY.get(rv.quantity, (None, {}))[1].get(rv.unit)
+            if not factor:
+                continue
+            lo = (gb.lower or 0) * self._MONTHS.get(gb.lower_unit or "kg", 1.0)
+            hi = None if gb.upper is None else gb.upper * self._MONTHS.get(gb.upper_unit or "kg", 1.0)
+            key = (rv.exam_code_id, round(lo, 3), None if hi is None else round(hi, 3))
+            rank = 0 if rs.key == first else 1
+            if key not in self.values or rank < self.values[key][2]:
+                self.values[key] = (rv.value / factor, rs.name, rank)
+        self.exam_codes = {k[0] for k in self.values}
+
+    def codes(self, event_ids: list[int]) -> dict[int, set[int]]:
+        """The exam codes (of the sets' systems) each exposure is classified with."""
+        from ..db.models import Classification
+
+        out: dict[int, set[int]] = {}
+        ids = list(set(event_ids))
+        for chunk in range(0, len(ids), 5000):
+            for eid, code_id in self.session.execute(
+                    select(Classification.event_id, Classification.code_id)
+                    .where(Classification.event_id.in_(ids[chunk:chunk + 5000]),
+                           Classification.code_id.in_(self.exam_codes))):
+                out.setdefault(eid, set()).add(code_id)
+        return out
+
+    def value(self, codes, lo: float | None, hi: float | None) -> tuple[float, str] | None:
+        from ..rxprotocols import INF
+
+        key_lo = round(lo or 0, 3)
+        key_hi = None if hi is None or hi == INF else round(hi, 3)
+        for code in codes:
+            if (v := self.values.get((code, key_lo, key_hi))) is not None:
+                return v[0], v[1]
+        return None
+
+
 def rxprotocols_inf() -> float:
     from ..rxprotocols import INF
 
@@ -1019,27 +1078,20 @@ def size_bands(session: Session, q: str, now: dt.datetime, device_ids: list[int]
         c["patient"] += g.source == "patient"
         if (p := rxprotocols.parse(proto)) and p.prefix:
             c["prefixes"].add(p.prefix)
-    # The national DRL depends on the patient's age group (OMS 838: <1, 1-4, 5-9, 10-14, 15+):
-    # a cell shows the DRL of the age group most of its exposures belong to, looked up from a
-    # few of them (looking it up for every exposure costs minutes on a busy unit).
-    def group(age):
-        return -1 if age is None else sum(age >= e * 365.25 for e in (1, 5, 10, 15))
-
-    pick: dict[tuple, list] = {}
-    for key, c in cells.items():
-        by_group: dict[int, list] = {}
-        for t in c["ref"]:
-            by_group.setdefault(group(t[2]), []).append(t)
-        pick[key] = sorted(by_group.values(), key=len, reverse=True)
-    sample = [t for gs in pick.values() for g in gs for t in g[:4]]
-    refs = _NationalDRL(session, [t[0] for t in sample], [t[1] for t in sample])
-    for key, c in cells.items():
-        c["drl"] = []
-        for g in pick[key]:  # the biggest age group that has a DRL
-            got = [v for t in g[:4] if (v := refs.value(t[0], t[1], t[2], "dap")) is not None]
-            if got:
-                c["drl"] = got
-                break
+    # The reference drawn on a cell is one stated per exposure for that same size band (RP 185:
+    # thorax, abdomen and pelvis by weight). A DRL per study, or by age on a weight axis, would
+    # put several marks on one band and compare an exposure with a whole study: none is drawn.
+    refs = _ExposureDRL(session, kind)
+    for c in cells.values():
+        c["drl"], c["drl_set"] = [], None
+    if refs.values:
+        sample = {key: c["ref"][:: max(1, len(c["ref"]) // 8)][:8] for key, c in cells.items()}
+        codes = refs.codes([t[1] for ts in sample.values() for t in ts])
+        for (sk, band), c in cells.items():
+            for _sid, eid, _age in sample[(sk, band)]:
+                if (got := refs.value(codes.get(eid, ()), band[1], band[2])) is not None:
+                    c["drl"].append(got[0])
+                    c["drl_set"] = got[1]
     band_keys = sorted({b for _, b in cells}, key=lambda b: rxprotocols.band_sort_key(b[0], b[1], b[2]))
     bands = [{"key": i, "label": b[3] or "no band", "lo": b[1], "hi": None if b[2] == rxprotocols.INF else b[2]}
              for i, b in enumerate(band_keys)]
@@ -1054,6 +1106,7 @@ def size_bands(session: Session, q: str, now: dt.datetime, device_ids: list[int]
         se["prefixes"] |= c["prefixes"]
         se["cells"].append({"band": index[b], "n": d["n"], "p25": d["p25"], "median": d["median"],
                             "p75": d["p75"], "drl": drl[len(drl) // 2] if drl else None,
+                            "drl_set": c["drl_set"] if drl else None,
                             "thin": d["n"] < MIN_CELL,
                             "source": ("patient" if c["patient"] == d["n"] else
                                        "name" if not c["patient"] else "mixed"),
