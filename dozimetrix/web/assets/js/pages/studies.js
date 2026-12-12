@@ -29,8 +29,8 @@ const url = new URL(location.href);
 const urlQ = url.searchParams.get('q');
 const urlMod = url.searchParams.get('mod');  // a group code, or "all"
 const initial = {
-  // nothing in the URL: the default view; a q without mod: its modality token picks the tab
-  mod: urlMod ? (urlMod.toLowerCase() === 'all' ? null : urlMod.toUpperCase()) : (urlQ == null ? DEFAULT_MOD : undefined),
+  // nothing in the URL: the All tab (owner, 2026-12-12); a q without mod: its modality token picks the tab
+  mod: urlMod ? (urlMod.toLowerCase() === 'all' ? null : urlMod.toUpperCase()) : (urlQ == null ? null : undefined),
   q: urlQ ?? DEFAULT_Q,
   sort: url.searchParams.get('sort') || 'date',
   dir: url.searchParams.get('dir') || 'desc',
