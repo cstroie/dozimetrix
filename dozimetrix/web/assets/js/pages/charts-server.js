@@ -43,9 +43,16 @@ const topOf = (cfg, dflt) => (cfg.top === 'all' ? Infinity : Number(cfg.top) || 
 const DEFAULT_TOP = 10;  // every Top-N panel starts with 10, never with all
 const topSelect = (cfg, select, update) => select('Top', String(cfg.top || DEFAULT_TOP), TOPS, (v) => update({ top: v }));
 
+let localDevices = [];
 let dxDevices = [];
-/** The radiography units of the "dose by size band" panel (the charts page hands over its device list). */
-export function setDevices(list) { dxDevices = (list || []).filter((d) => ['DX', 'CR'].includes(d.modality) && d.origin !== 'external'); }
+/** The units of the "dose by size band" panel (the charts page hands over its device list). */
+export function setDevices(list) {
+  localDevices = (list || []).filter((d) => d.origin !== 'external');
+  dxDevices = localDevices.filter((d) => ['DX', 'CR'].includes(d.modality));
+}
+/** Radiography reads the band in the protocol name; every other modality bands the patient. */
+const isRx = (cfg) => ['DX', 'CR', 'DX,CR'].includes(cfg.modality || 'DX');
+const modDevices = (cfg) => (isRx(cfg) ? dxDevices : localDevices.filter((d) => (cfg.modality || '').split(',').includes(d.modality)));
 
 export function defaultsFor(type) {
   if (type === 'ssize') return { type, modality: 'DX', metric: 'dap', devices: null, anatomies: null, kind: 'weight', other: 'hide', min_n: 3, span: 'XL' };
@@ -57,6 +64,14 @@ export function defaultsFor(type) {
 export function serverOptions(cfg, update, select) {
   const mod = cfg.modality || 'CT';
   const metrics = METRICS[mod];
+  if (cfg.type === 'ssize' && !isRx(cfg)) {
+    const devs = sizeDevices(cfg);
+    return [multiSelect('Devices', modDevices(cfg).map((d) => ({ value: d.id, label: d.display_name })), devs, (v) => update({ devices: v })),
+      h('span', { class: 'anat-slot' }),  // the region picker: its list comes with the data (mountControls)
+      select('Metric', metrics[cfg.metric] ? cfg.metric : Object.keys(metrics)[0], metrics, (v) => update({ metric: v })),
+      select('Size band', cfg.kind || 'weight', { weight: 'Weight (kg)', age: 'Age' }, (v) => update({ kind: v })),
+      select('Min n', String(cfg.min_n ?? 3), { 1: '1', 3: '3', 5: '5', 10: '10', 20: '20' }, (v) => update({ min_n: Number(v) }))];
+  }
   if (cfg.type === 'ssize') {
     const devs = sizeDevices(cfg);
     return [multiSelect('Devices', dxDevices.map((d) => ({ value: d.id, label: d.display_name })), devs, (v) => update({ devices: v, anatomies: v.length > 1 && cfg.anatomies?.length > 1 ? cfg.anatomies.slice(0, 1) : cfg.anatomies })),
@@ -118,7 +133,7 @@ function toShown(res) {
 /** Fetch and build: resolves to { title, option(th), csv, summary } */
 export async function buildServer(cfg, q, devColor) {
   if (cfg.type === 'sdrl') return buildDrl(cfg, q);
-  if (cfg.type === 'ssize') return buildSize(cfg, q);
+  if (cfg.type === 'ssize') return isRx(cfg) ? buildSize(cfg, q) : buildSizeStats(cfg, q);
   const mod = cfg.modality || 'CT';
   const metric = METRICS[mod][cfg.metric] ? cfg.metric : Object.keys(METRICS[mod])[0];
   const dims = cfg.type === 'shist' ? [cfg.series].filter(Boolean) : [cfg.by || 'exam', cfg.series].filter(Boolean);
@@ -229,11 +244,103 @@ export function multiSelect(label, items, selected, onChange, { single = false }
   return box;
 }
 
-/** The radiography units a "dose by size band" panel shows: the saved ones that still exist, else the first. */
+/** The units a "dose by size band" panel shows (of its modality): the saved ones that still exist, else the first. */
 function sizeDevices(cfg) {
-  const ok = new Set(dxDevices.map((d) => d.id));
+  const list = modDevices(cfg);
+  const ok = new Set(list.map((d) => d.id));
   const saved = (cfg.devices || (cfg.device ? [cfg.device] : [])).filter((d) => ok.has(d));
-  return saved.length ? saved : dxDevices.slice(0, 1).map((d) => d.id);
+  return saved.length ? saved : list.slice(0, 1).map((d) => d.id);
+}
+
+const quoteQ = (v) => `"${String(v).replace(/"/g, '')}"`;
+
+/** "Dose by size band" outside radiography (CT, RF, MG, NM...): the modality's own studies, one exam
+ *  region, by the patient's weight or age band; one line per exam, or per unit when several are picked. */
+async function buildSizeStats(cfg, q) {
+  const mod = cfg.modality || 'CT';
+  const metric = METRICS[mod]?.[cfg.metric] ? cfg.metric : Object.keys(METRICS[mod] || METRICS.CT)[0];
+  const devs = sizeDevices(cfg);
+  if (!devs.length) throw new Error(`No ${MODALITIES[mod] || mod} unit to chart.`);
+  const names = devs.map((id) => localDevices.find((d) => d.id === id)?.display_name).filter(Boolean);
+  const band = cfg.kind === 'age' ? 'age_band' : 'weight_band';
+  const minN = cfg.min_n ?? 3;
+  const base = `${query(cfg, q)} device:${names.map(quoteQ).join(',')}`;
+  const ask = (qq, series) => stats({ q: qq, metric, by: `${band},${series}`, age_scheme: P.age_scheme, bins: 0, min_n: 1 }).then(toShown);
+  const byExam = await ask(base, 'exam');
+  // the regions (exams) here, busiest first; the picked ones that exist, else the busiest
+  const examN = new Map();
+  const examLabel = new Map();
+  for (const g of byExam.groups) {
+    const k = g.key.exam ?? '—';
+    examN.set(k, (examN.get(k) || 0) + g.n);
+    examLabel.set(k, g.label.exam ?? k);
+  }
+  const order = [...examN.keys()].sort((a, b) => examN.get(b) - examN.get(a));
+  const multiDev = devs.length > 1;
+  let picked = (cfg.anatomies || []).filter((a) => examN.has(a));
+  if (cfg.anatomies == null || (cfg.anatomies.length && !picked.length)) picked = order.slice(0, 1);
+  if (multiDev) picked = picked.slice(0, 1);
+  // several units: one region, a line per unit
+  const res = multiDev && picked.length && picked[0] !== '—' ? await ask(`${base} exam:${quoteQ(picked[0])}`, 'device') : byExam;
+  const sdim = multiDev ? 'device' : 'exam';
+  const bands = res.orders?.[band] || [...new Set(res.groups.map((g) => g.label[band]))];
+  // a study with no weight (or age) has no band: not on this axis
+  const keep = (g) => g.n >= minN && bands.includes(g.label[band]) && (multiDev || picked.includes(g.key.exam ?? '—'));
+  const lines = new Map();
+  for (const g of res.groups.filter(keep)) {
+    const s = g.label[sdim] ?? g.key[sdim] ?? '—';
+    if (!lines.has(s)) lines.set(s, []);
+    lines.get(s).push(g);
+  }
+  const shown = [...lines.keys()];
+  const unit = unitLabel(res.unit);
+  const kindLabel = cfg.kind === 'age' ? 'age' : 'weight';
+  const nCells = res.groups.filter(keep).length;
+  const title = `${res.label} (${unit || '1'}) · ${MODALITIES[mod] || mod} · ${names.join(' + ')} · ${picked.length ? picked.map((k) => examLabel.get(k)).join(', ') : 'no region picked'} · by the patient's ${kindLabel} band · ${nCells} bands`;
+  const csv = [[sdim, band, 'n', 'n_studies', 'p25', 'median', 'p75']].concat(res.groups.map((g) =>
+    [g.label[sdim] ?? g.key[sdim], g.label[band] ?? g.key[band], g.n, g.n_studies, g.p25, g.median, g.p75]));
+  const option = (th) => {
+    const b = baseOption(th);
+    const col = (i) => th.devices[i % th.devices.length];
+    const slot = (i) => (i - (shown.length - 1) / 2) * Math.min(0.8 / Math.max(shown.length, 1), 0.12);
+    const x = (g, i) => bands.indexOf(g.label[band] ?? g.key[band]) + slot(i);
+    const all = shown.flatMap((s) => lines.get(s).map((g) => g.p25)).filter((v) => v > 0);
+    const logMin = all.length ? 10 ** Math.floor(Math.log10(Math.min(...all))) : 0.001;
+    const med = shown.map((s, i) => ({ name: s, type: 'line', connectNulls: true, symbolSize: 7, z: 3,
+      lineStyle: { width: 1.5, color: col(i) }, itemStyle: { color: col(i) },
+      data: lines.get(s).filter((g) => g.median > 0).map((g) => ({ value: [x(g, i), g.median], g, s })).sort((p1, p2) => p1.value[0] - p2.value[0]) }));
+    const iqr = shown.map((s, i) => ({ name: s, type: 'custom', silent: true, z: 2, tooltip: { show: false }, encode: { x: 0, y: [1, 2] },
+      itemStyle: { color: col(i) },
+      data: lines.get(s).filter((g) => g.p25 > 0).map((g) => [x(g, i), g.p25, g.p75]),
+      renderItem: (params, api) => {
+        const a = api.coord([api.value(0), api.value(1)]); const c = api.coord([api.value(0), api.value(2)]);
+        return { type: 'group', children: [
+          { type: 'line', shape: { x1: a[0], y1: a[1], x2: c[0], y2: c[1] }, style: { stroke: col(i), lineWidth: 2, opacity: 0.55 } },
+          { type: 'line', shape: { x1: a[0] - 3, y1: a[1], x2: a[0] + 3, y2: a[1] }, style: { stroke: col(i), lineWidth: 1.5 } },
+          { type: 'line', shape: { x1: c[0] - 3, y1: c[1], x2: c[0] + 3, y2: c[1] }, style: { stroke: col(i), lineWidth: 1.5 } }] };
+      } }));
+    return { ...b, legend: { ...b.legend, data: shown, left: 0, right: 0 },
+      grid: { left: 8, right: 20, top: 40, bottom: 52, containLabel: true },
+      tooltip: { ...b.tooltip, trigger: 'item', formatter: (p) => {
+        const { g, s } = p.data || {};
+        if (!g) return '';
+        return `${esc(s)} · ${esc(g.label[band] ?? '')}<br>median ${smart(g.median)} ${esc(unit)} · P25–P75 ${smart(g.p25)}–${smart(g.p75)}<br>n ${g.n}`;
+      } },
+      xAxis: { type: 'value', min: -0.5, max: bands.length - 0.5, interval: 1, name: cfg.kind === 'age' ? "Patient's age band" : "Patient's weight band (kg)",
+        nameLocation: 'middle', nameGap: 40, ...b._axis, splitLine: { show: false },
+        axisTick: { ...b._axis.axisTick, customValues: bands.map((_, i) => i) },
+        axisLabel: { ...b._axis.axisLabel, interval: 0, customValues: bands.map((_, i) => i), formatter: (v) => String(bands[v] ?? '').replace(' kg', '') } },
+      yAxis: { type: 'log', min: logMin, logBase: 10, name: `${unit} (log)`, nameLocation: 'middle', nameGap: 44, ...b._axis,
+        axisLine: { ...b._axis.axisLine, onZero: false } },
+      series: [...iqr, ...med] };
+  };
+  const mountControls = (opts, update) => {
+    const slotEl = opts.querySelector('.anat-slot');
+    if (!slotEl) return;
+    const items = order.map((k) => ({ value: k, label: `${examLabel.get(k)} (${num(examN.get(k))})` }));
+    slotEl.replaceWith(multiSelect('Region', items, picked, (v) => update({ anatomies: v }), { single: multiDev }));
+  };
+  return { title, option, csv, summary: null, unit, height: '460', mountControls };
 }
 
 // One marker and line style per projection (anatomy gives the colour).
