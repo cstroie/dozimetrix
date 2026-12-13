@@ -110,6 +110,48 @@ Pidfiles are kept in `var/run/` (`RUNDIR`). Other settings: `LOG_LEVEL`, `DOZIME
     service is not running;
   - **push** – configure modalities or the PACS to send dose objects to the receiver.
 
+### Reverse proxy
+
+The web service trusts a proxy only for what it is told to trust:
+
+- **X-Forwarded-For / -Proto** are read only from the addresses in `[web] trusted_proxies`
+  (default `127.0.0.1`). List the proxy's own address there, nothing wider: the sign-in
+  throttle counts per client address, and a trusted range would let a client name any
+  address it likes. The proxy must **set** X-Forwarded-For to the client's address (nginx
+  `$remote_addr`, not `$proxy_add_x_forwarded_for` when it is the only proxy); the service
+  takes the right-most address that is not a trusted proxy.
+- **Host**: pass the browser's Host through. Writes (POST, PUT, PATCH, DELETE) are refused
+  unless the page's Origin is this Host or one of `[web] allowed_hosts`. X-Forwarded-Host is
+  not read (since 2026-12-13): a proxy that rewrites Host (to `127.0.0.1:8104`, say) needs
+  `allowed_hosts = ["dose.example.org", "127.0.0.1"]`, the public name and what the proxy
+  sends. A non-empty `allowed_hosts` also refuses every other Host header.
+- Set `secure_cookies = true` behind HTTPS.
+
+nginx:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8104;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_buffering off;              # /api/live is a server-sent event stream
+    proxy_read_timeout 1h;
+}
+```
+
+lighttpd (`mod_proxy` passes Host through and sets X-Forwarded-For and -Proto by itself):
+
+```
+$HTTP["host"] == "dose.example.org" {
+    proxy.server = ("" => (("host" => "10.0.0.16", "port" => 8104)))
+    server.stream-response-body = 2   # /api/live unbuffered
+}
+```
+
+`dozimetrix info` warns about a trust list wider than single addresses, about listening on
+every interface without `secure_cookies`, and about an empty `allowed_hosts` there.
+
 ### Monitoring
 
 `GET /api/health` needs no sign-in and answers each service's state only (`ok`, `warn`,

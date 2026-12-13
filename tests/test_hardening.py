@@ -129,11 +129,30 @@ def test_live_rejects_too_many_topics(client):
     assert client.get("/api/live", params={"topics": topics}).status_code == 400
 
 
-def test_writes_through_a_proxy_that_rewrites_host(client):
+def test_forwarded_host_alone_does_not_make_an_origin_same(client):
     login(client, "boss", "boss-pass-123")
     body = {"year": 2026, "quarter": 3, "finding": "f", "action": "a"}
     r = client.post("/api/actions", json=body,
-                    headers={"origin": "https://dose.example", "x-forwarded-host": "dose.example"})
+                    headers={"origin": "https://evil.example", "x-forwarded-host": "evil.example"})
+    assert r.status_code == 403
+
+
+def test_writes_through_a_proxy_that_rewrites_host(tmp_path):
+    """A proxy that sends Host: 127.0.0.1:8104 is configured with allowed_hosts."""
+    url = f"sqlite:///{tmp_path / 'p.sqlite3'}"
+    upgrade(url)
+    engine = make_engine(url)
+    with make_sessionmaker(engine)() as s:
+        s.add(User(username="boss", password_hash=hash_password("boss-pass-123"),
+                   roles="viewer,admin"))
+        s.commit()
+    settings = Settings(database_url=url, data_dir=tmp_path, specs_dir=tmp_path / "specs",
+                        plugins_dir=tmp_path / "plugins",
+                        web_allowed_hosts=["dose.example", "testserver"])
+    client = TestClient(create_app(settings, engine=engine, secret=b"k" * 32))
+    login(client, "boss", "boss-pass-123")
+    body = {"year": 2026, "quarter": 3, "finding": "f", "action": "a"}
+    r = client.post("/api/actions", json=body, headers={"origin": "https://dose.example"})
     assert r.status_code == 200
 
 

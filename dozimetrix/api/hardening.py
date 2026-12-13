@@ -53,14 +53,15 @@ class HardeningMiddleware:
         self.allowed_hosts = {h.lower() for h in (allowed_hosts or []) if "*" not in h}
 
     def _same_origin(self, source: str, headers: dict) -> bool:
-        """The page's origin is this server as the browser sees it: the Host header, or the
-        host a reverse proxy forwarded, or one of [web] allowed_hosts."""
+        """The page's origin is this server as the browser sees it: the Host header, or one of
+        [web] allowed_hosts. X-Forwarded-Host is not read: any client can send it (the app
+        cannot tell a proxy from a client here); a proxy that rewrites Host is configured
+        through allowed_hosts instead."""
         netloc = urlsplit(source).netloc.lower()
         if not netloc:
             return False
-        seen = {headers.get("host", "").lower(),
-                *(h.strip().lower() for h in headers.get("x-forwarded-host", "").split(","))}
-        return netloc in seen or netloc.split(":")[0] in self.allowed_hosts
+        return netloc == headers.get("host", "").lower() or \
+            netloc.split(":")[0] in self.allowed_hosts
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
