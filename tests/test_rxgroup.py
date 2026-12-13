@@ -199,7 +199,8 @@ def test_periodic_maintenance_runs_every_task_and_remembers_the_rules(engine):
     first = maintenance.run_periodic(maker, days=30)
     assert first["ok"] and first["mode"] == "full" and first["rules_changed"]  # first run: everything
     assert set(first["tasks"]) == {"reclassify", "bands", "effective-dose", "indications", "retry-derive",
-                                   "device-duplicates", "device-counters", "review-counts"}
+                                   "device-duplicates", "device-counters", "review-counts",
+                                   "sign-in-records"}
     second = maintenance.run_periodic(maker, days=30)
     assert second["ok"] and second["mode"] == "last 30 days" and not second["rules_changed"]
     with maker() as s:
