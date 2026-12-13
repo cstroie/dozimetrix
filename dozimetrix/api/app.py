@@ -47,7 +47,7 @@ from ..security import (
     verify_password,
 )
 from . import admin, data
-from .hardening import LoginThrottle, install_hardening
+from .hardening import LoginThrottle, ScryptSlots, install_hardening
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 LOGIN_HTML = Path(__file__).resolve().parent / "login.html"
@@ -405,6 +405,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
     app.state.result_cache = rc = ResultCache(settings.result_cache_s)
     throttle = LoginThrottle()
     app.state.login_throttle = throttle
+    scrypt_slots = app.state.scrypt_slots = ScryptSlots()
 
     def _stamp(user: User) -> str:
         return session_stamp(secret, user.password_hash, user.roles or "",
@@ -538,7 +539,8 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         if not first_run.needs_admin(session):  # not a token problem: say what it is
             raise HTTPException(409, "an account already exists: sign in at /login")
         _setup(lambda: _token_ok(request, session, body.token))
-        user = _setup(lambda: first_run.create_admin(session, body.model_dump()))
+        with scrypt_slots.slot():
+            user = _setup(lambda: first_run.create_admin(session, body.model_dump()))
         _audit(session, request, user, "setup.admin", user.username)
         session.commit()
         app.state.setup_token = None
@@ -577,14 +579,18 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         throttle.check(request, "login", body.username)
         user = session.scalar(select(User).filter_by(username=body.username))
         # always run scrypt, so the time taken does not tell which usernames exist
-        good = verify_password(body.password, user.password_hash if user else _DUMMY_HASH)
+        with scrypt_slots.slot():
+            good = verify_password(body.password, user.password_hash if user else _DUMMY_HASH)
         ok = bool(user and user.is_active and good)
+        locked = False
         if not ok:
-            throttle.fail(request, "login", body.username)
+            locked = throttle.fail(request, "login", body.username)
         else:
             throttle.clear(request, "login", body.username)
         _audit(session, request, user if ok else None, "login" if ok else "login_failed",
                body.username)
+        if locked:  # one row when the limit is reached; the refused attempts after it write none
+            _audit(session, request, None, "login_throttled", body.username)
         session.commit()
         if not ok:
             raise HTTPException(401, "invalid username or password")
@@ -1101,8 +1107,8 @@ _DUMMY_HASH = hash_password(secrets.token_urlsafe(16))  # verified against for u
 
 # audited, but they change no data: the cached answers stay valid
 # (a reader's grade changes no cached answer either)
-_READ_ONLY_ACTIONS = {"login", "login_failed", "identify", "export", "report", "iq.image",
-                      "iq.grade"}
+_READ_ONLY_ACTIONS = {"login", "login_failed", "login_throttled", "logout", "logout_all",
+                      "identify", "export", "report", "iq.image", "iq.grade"}
 
 
 def _audit(session: Session, request: Request, user: User | None, action: str,

@@ -31,7 +31,8 @@ def register(app, h) -> dict:
                     user: User = Depends(current_user), session: Session = Depends(db)):
         """Change one's own password (the account menu)."""
         u = session.get(User, user.id)
-        _users(lambda m: m.change_own_password(u, body.current, body.new))
+        with h.scrypt_slots.slot():
+            _users(lambda m: m.change_own_password(u, body.current, body.new))
         _audit(session, request, u, "user.password", f"user:{u.username}")
         session.commit()
         set_session_cookie(request, response, u)  # other sessions of this user end here

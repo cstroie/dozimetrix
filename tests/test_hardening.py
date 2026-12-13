@@ -187,3 +187,29 @@ def test_a_password_longer_than_the_limit_cannot_be_set(client):
     assert r.status_code in (400, 422)
     r = client.put("/api/me/password", json={"current": "boss-pass-123", "new": "p" * 1025})
     assert r.status_code in (400, 422)
+
+
+def test_a_full_password_check_queue_answers_busy(client):
+    slots = client.app.state.scrypt_slots
+    slots.wait_s = 0.01
+    held = [slots._sem.acquire(blocking=False) for _ in range(4)]
+    try:
+        assert all(held)
+        r = client.post("/api/login", json={"username": "boss", "password": "boss-pass-123"})
+        assert r.status_code == 503 and r.headers["retry-after"] == "2"
+    finally:
+        for _ in held:
+            slots._sem.release()
+    login(client, "boss", "boss-pass-123")
+
+
+def test_reaching_the_limit_writes_one_throttled_row(client, tmp_path):
+    from sqlalchemy import select
+
+    from dozimetrix.db.models import AuditLog
+
+    for _ in range(7):
+        client.post("/api/login", json={"username": "boss", "password": "wrong-password"})
+    with make_sessionmaker(make_engine(f"sqlite:///{tmp_path / 'h.sqlite3'}"))() as s:
+        actions = [a for (a,) in s.execute(select(AuditLog.action))]
+    assert actions.count("login_failed") == 5 and actions.count("login_throttled") == 1

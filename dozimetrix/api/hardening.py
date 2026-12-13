@@ -1,5 +1,5 @@
 """Web hardening: security headers, a same-origin check for writes, request size caps,
-an optional Host allowlist, and a small in-memory login throttle.
+an optional Host allowlist, a login throttle and a cap on concurrent password hashing.
 
 Pure ASGI middleware, so streamed responses (/api/live, behind lighttpd with
 stream-response-body = 2) pass through untouched.
@@ -11,6 +11,7 @@ import json
 import threading
 import time
 from collections import deque
+from contextlib import contextmanager
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
@@ -157,13 +158,42 @@ class LoginThrottle:
                 for k in [k for k, q in self._fails.items() if not self._recent(k, now)]:
                     del self._fails[k]
 
-    def fail(self, request: Request, kind: str, username: str | None = None) -> None:
+    def fail(self, request: Request, kind: str, username: str | None = None) -> bool:
+        """Count a failure; True when it reaches a limit (the next attempt is refused), so the
+        caller writes one audit row for the lock instead of one per refused attempt."""
         now = self.clock()
+        locked = False
         with self._lock:
-            for key, _ in self._keys(request, kind, username):
-                self._recent(key, now).append(now)
+            for key, limit in self._keys(request, kind, username):
+                q = self._recent(key, now)
+                q.append(now)
+                locked |= len(q) == limit
+        return locked
 
     def clear(self, request: Request, kind: str, username: str | None = None) -> None:
         with self._lock:
             for key, _ in self._keys(request, kind, username)[1:2]:  # the pair; keep the IP and name counts
                 self._fails.pop(key, None)
+
+
+class ScryptSlots:
+    """At most ``n`` password checks (scrypt: 16 MB and ~50 ms each) at the same time.
+
+    The throttle limits each address and each name; this limits the whole server, so a flood
+    from many addresses cannot take all the memory and the worker threads. There is no
+    site-wide failure count: one would let a stranger lock every user out.
+    """
+
+    def __init__(self, n: int = 4, wait_s: float = 1.0):
+        self._sem = threading.BoundedSemaphore(n)
+        self.wait_s = wait_s
+
+    @contextmanager
+    def slot(self):
+        if not self._sem.acquire(timeout=self.wait_s):
+            raise HTTPException(503, "the server is busy, try again",
+                                headers={"Retry-After": "2"})
+        try:
+            yield
+        finally:
+            self._sem.release()
