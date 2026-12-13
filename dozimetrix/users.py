@@ -1,7 +1,7 @@
 """User administration and the audit-log viewer (admin role).
 
 Rules:
-* passwords: at least 10 characters, stored as scrypt hashes, never logged;
+* passwords: 10 to 1024 characters, stored as scrypt hashes, never logged;
 * roles: viewer, exporter, pid (identified data), importer, reader (image grading), admin;
 * an administrator cannot disable themselves or remove their own admin role, so the
   system always keeps at least the one administrator making the change;
@@ -52,9 +52,14 @@ def _roles(roles: list[str] | None) -> str:
     return ",".join(sorted(set(rs) or {"viewer"}))
 
 
+PASSWORD_MAX = 1024  # the sign-in form refuses longer ones before scrypt runs
+
+
 def _password(pw: str) -> str:
     if len(pw or "") < 10:
         raise UserError("the password needs at least 10 characters")
+    if len(pw) > PASSWORD_MAX:
+        raise UserError(f"the password can have at most {PASSWORD_MAX} characters")
     return hash_password(pw)
 
 

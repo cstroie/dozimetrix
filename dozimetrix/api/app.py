@@ -121,9 +121,14 @@ class RevalidatedStatic(StaticFiles):
         return resp
 
 
+# bounds on what reaches scrypt: a sign-in, a password change or the setup PIN can never carry
+# megabytes (the body cap is for uploads); usernames are 1-64 characters, older ones at most 150
+NAME_MAX, PASSWORD_MAX = 150, 1024
+
+
 class LoginIn(BaseModel):
-    username: str
-    password: str
+    username: str = Field(max_length=NAME_MAX)
+    password: str = Field(max_length=PASSWORD_MAX)
 
 
 class LocalDRLIn(BaseModel):
@@ -166,19 +171,19 @@ class InstitutionNameIn(BaseModel):
 
 
 class PasswordIn(BaseModel):
-    current: str
-    new: str
+    current: str = Field(max_length=PASSWORD_MAX)
+    new: str = Field(max_length=PASSWORD_MAX)
 
 
 class TokenIn(BaseModel):
-    token: str
+    token: str = Field(max_length=200)
 
 
 class SetupAdminIn(BaseModel):
-    token: str
-    username: str
-    password: str
-    name: str | None = None
+    token: str = Field(max_length=200)
+    username: str = Field(max_length=NAME_MAX)
+    password: str = Field(max_length=PASSWORD_MAX)
+    name: str | None = Field(default=None, max_length=255)
 
 
 class JobIn(BaseModel):
@@ -218,7 +223,7 @@ class UserIn(BaseModel):
     name: str | None = None
     roles: list[str] | None = None
     active: bool | None = None
-    password: str | None = None
+    password: str | None = Field(default=None, max_length=PASSWORD_MAX)
 
 
 class NodeIn(BaseModel):

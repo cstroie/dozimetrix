@@ -167,3 +167,23 @@ def test_logout_ends_every_session_of_the_user(client):
     client.cookies.clear()
     client.cookies.set("dt_session", copied)
     assert client.get("/api/me").status_code == 401  # the copied token is dead
+
+
+def test_oversized_credentials_never_reach_scrypt(client, monkeypatch):
+    import dozimetrix.api.app as app_mod
+
+    calls = []
+    monkeypatch.setattr(app_mod, "verify_password", lambda *a: calls.append(a) or False)
+    r = client.post("/api/login", json={"username": "boss", "password": "x" * 2000})
+    assert r.status_code == 422
+    r = client.post("/api/login", json={"username": "u" * 500, "password": "x"})
+    assert r.status_code == 422
+    assert calls == []
+
+
+def test_a_password_longer_than_the_limit_cannot_be_set(client):
+    login(client, "boss", "boss-pass-123")
+    r = client.patch("/api/users/viewer", json={"password": "p" * 1025})
+    assert r.status_code in (400, 422)
+    r = client.put("/api/me/password", json={"current": "boss-pass-123", "new": "p" * 1025})
+    assert r.status_code in (400, 422)
