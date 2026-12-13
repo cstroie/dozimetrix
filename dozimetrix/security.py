@@ -100,15 +100,15 @@ def session_stamp(secret: bytes, password_hash: str, roles: str, epoch: int = 0)
 def sign_session(secret: bytes, user_id: int, hours: float, now: float | None = None,
                  stamp: str = "") -> str:
     payload = {"uid": user_id, "exp": int((now or time.time()) + hours * 3600),
-               "n": secrets.token_hex(4), "s": stamp}
+               "n": secrets.token_hex(8), "s": stamp}  # n: what a sign-out revokes
     body = _b64(json.dumps(payload, separators=(",", ":")).encode())
     mac = hmac.new(secret, b"session:" + body.encode(), hashlib.sha256).digest()
     return f"{body}.{_b64(mac)}"
 
 
-def read_session_claims(secret: bytes, token: str | None,
-                        now: float | None = None) -> tuple[int, str] | None:
-    """(user id, stamp) from a valid, unexpired token, else None."""
+def read_session_token(secret: bytes, token: str | None,
+                       now: float | None = None) -> dict | None:
+    """{"uid", "s" (stamp), "n" (nonce), "exp"} of a valid, unexpired token, else None."""
     if not token or "." not in token or len(token) > 512:
         return None
     body, mac = token.rsplit(".", 1)
@@ -119,9 +119,17 @@ def read_session_claims(secret: bytes, token: str | None,
         payload = json.loads(_unb64(body))
         if payload.get("exp", 0) < (now or time.time()):
             return None
-        return int(payload["uid"]), str(payload.get("s", ""))
+        return {"uid": int(payload["uid"]), "s": str(payload.get("s", "")),
+                "n": str(payload.get("n", ""))[:32], "exp": int(payload["exp"])}
     except (ValueError, TypeError, KeyError, AttributeError):
         return None
+
+
+def read_session_claims(secret: bytes, token: str | None,
+                        now: float | None = None) -> tuple[int, str] | None:
+    """(user id, stamp) from a valid, unexpired token, else None."""
+    t = read_session_token(secret, token, now)
+    return (t["uid"], t["s"]) if t else None
 
 
 def read_session(secret: bytes, token: str | None, now: float | None = None) -> int | None:

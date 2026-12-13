@@ -214,6 +214,16 @@ def prune_failures(session, window_s: float = 900.0, now: float | None = None) -
     return session.execute(delete(LoginFailure).where(LoginFailure.at < cut)).rowcount or 0
 
 
+def prune_revoked(session, now: float | None = None) -> int:
+    """Delete signed-out tokens that have expired anyway (run by `maintain`)."""
+    from sqlalchemy import delete
+
+    from ..db.models import RevokedSession
+
+    cut = now or time.time()
+    return session.execute(delete(RevokedSession).where(RevokedSession.exp < cut)).rowcount or 0
+
+
 class LoginThrottle:
     """Failed attempts per client address and per username in a sliding window.
 

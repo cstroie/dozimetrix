@@ -9,6 +9,7 @@ import { t, lang } from '../core/i18n.js';
 import { prefs } from '../core/prefs.js';
 import './dx-command-palette.js';
 import { me, logout, changePassword } from '../core/api.js';
+import { confirmDialog } from '../core/confirm.js';
 import { live } from '../core/live.js';
 import { applyFlagColors } from '../core/flags.js';
 
@@ -143,6 +144,7 @@ function userMenu() {
         'aria-current': location.pathname.endsWith('/grading.html') ? 'page' : false }, icon('quality', 16, 1.8), t('shell.grading')) : null,
       ...phoneItems(),
       h('div', { class: 'menu-sep', role: 'separator' }),
+      h('button', { class: 'menu-item', type: 'button', role: 'menuitem', onclick: () => { close(); signOutEverywhere(); } }, icon('logout', 16, 1.8), t('shell.signoutAll')),
       h('button', { class: 'menu-item', type: 'button', role: 'menuitem', onclick: () => logout() }, icon('logout', 16, 1.8), t('shell.signout')));
   }).catch(() => { btn.textContent = '?'; });
   return wrap;
@@ -174,6 +176,12 @@ export function setPalette(name) {
 }
 
 // One's own password: current, new, repeat (PUT /api/me/password; audited).
+/** End every session of this user, on every device, after asking. */
+async function signOutEverywhere() {
+  const yes = await confirmDialog(t('shell.signoutAll.msg'), { title: t('shell.signoutAll'), label: t('shell.signoutAll.ok'), cancel: t('shell.pw.cancel') });
+  if (yes) logout(true);
+}
+
 function passwordDialog() {
   const err = h('p', { class: 'error small', role: 'alert' });
   const field = (name, label, ac) => h('label', { class: 'pw-field' }, h('span', { class: 'muted small' }, label),

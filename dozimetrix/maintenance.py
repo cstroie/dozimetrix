@@ -328,9 +328,9 @@ def _recent_ids(session: Session, days: int) -> list[int]:
 
 
 def _prune_sign_in(session) -> dict:
-    from .api.hardening import prune_failures
+    from .api.hardening import prune_failures, prune_revoked
 
-    return {"failures": prune_failures(session)}
+    return {"failures": prune_failures(session), "revoked": prune_revoked(session)}
 
 
 def run_periodic(maker, days: int = 90, full: bool = False, progress=None) -> dict:

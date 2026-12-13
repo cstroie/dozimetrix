@@ -160,13 +160,56 @@ def test_open_ended_date_filters_do_not_crash():
         assert query.conditions(query.parse(q), now)
 
 
-def test_logout_ends_every_session_of_the_user(client):
+def test_logout_ends_this_session_only(client, tmp_path):
+    from sqlalchemy import select
+
+    from dozimetrix.db.models import AuditLog
+
+    login(client, "viewer", "viewer-pass-1")
+    other = client.cookies.get("dt_session")  # another device
     login(client, "viewer", "viewer-pass-1")
     copied = client.cookies.get("dt_session")
     assert client.post("/api/logout").status_code == 200
     client.cookies.clear()
     client.cookies.set("dt_session", copied)
-    assert client.get("/api/me").status_code == 401  # the copied token is dead
+    assert client.get("/api/me").status_code == 401  # this token is dead, copies too
+    client.cookies.clear()
+    client.cookies.set("dt_session", other)
+    assert client.get("/api/me").status_code == 200  # the other device stays signed in
+    with make_sessionmaker(make_engine(f"sqlite:///{tmp_path / 'h.sqlite3'}"))() as s:
+        assert "logout" in [a for (a,) in s.execute(select(AuditLog.action))]
+
+
+def test_sign_out_everywhere_ends_every_session(client, tmp_path):
+    from sqlalchemy import select
+
+    from dozimetrix.db.models import AuditLog
+
+    login(client, "viewer", "viewer-pass-1")
+    other = client.cookies.get("dt_session")
+    login(client, "viewer", "viewer-pass-1")
+    assert client.post("/api/logout/all").status_code == 200
+    client.cookies.clear()
+    client.cookies.set("dt_session", other)
+    assert client.get("/api/me").status_code == 401
+    with make_sessionmaker(make_engine(f"sqlite:///{tmp_path / 'h.sqlite3'}"))() as s:
+        assert "logout_all" in [a for (a,) in s.execute(select(AuditLog.action))]
+
+
+def test_expired_revocations_are_pruned(tmp_path):
+    from dozimetrix.api.hardening import prune_revoked
+    from dozimetrix.db.models import RevokedSession
+
+    url = f"sqlite:///{tmp_path / 'r.sqlite3'}"
+    upgrade(url)
+    maker = make_sessionmaker(make_engine(url))
+    with maker() as s:
+        s.add(User(id=1, username="u", password_hash="x", roles="viewer"))
+        s.flush()
+        s.add_all([RevokedSession(user_id=1, nonce="a", exp=100.0),
+                   RevokedSession(user_id=1, nonce="b", exp=900.0)])
+        s.commit()
+        assert prune_revoked(s, now=500.0) == 1
 
 
 def test_oversized_credentials_never_reach_scrypt(client, monkeypatch):

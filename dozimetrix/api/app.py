@@ -36,13 +36,13 @@ from sqlalchemy.orm import Session
 from .. import devices as device_registry
 from .. import query as querylang
 from ..config import Settings, load_settings
-from ..db.models import AuditLog, Study, User
+from ..db.models import AuditLog, RevokedSession, Study, User
 from ..db.session import make_engine, make_sessionmaker
 from ..security import (
     hash_password,
     load_or_create_secret,
     login_name_tag,
-    read_session_claims,
+    read_session_token,
     session_stamp,
     sign_session,
     verify_password,
@@ -416,14 +416,17 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
                              user.session_epoch or 0)
 
     def session_user(request: Request, session: Session) -> User | None:
-        """The active user a valid cookie names, if its password and roles are unchanged."""
-        claims = read_session_claims(secret, request.cookies.get(COOKIE))
-        if not claims:
+        """The active user a valid cookie names, if its password and roles are unchanged and
+        this token was not signed out."""
+        token = read_session_token(secret, request.cookies.get(COOKIE))
+        if not token:
             return None
-        user = session.get(User, claims[0])
+        user = session.get(User, token["uid"])
         if user is None or not user.is_active:
             return None
-        if claims[1] != _stamp(user):
+        if token["s"] != _stamp(user):
+            return None
+        if session.get(RevokedSession, (user.id, token["n"])) is not None:
             return None
         return user
 
@@ -606,12 +609,26 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
 
     @app.post("/api/logout")
     def logout(request: Request, response: Response, session: Session = Depends(db)):
-        """Sign out: the cookie goes, and so does every session of this user (a token that was
-        copied stops working), by raising the user's session epoch."""
+        """Sign out this browser: the cookie goes, and its token is refused from now on (a copy
+        of it stops working too). The user's other sessions stay."""
         user = session_user(request, session)
         if user is not None:
-            user.session_epoch = (user.session_epoch or 0) + 1
+            token = read_session_token(secret, request.cookies.get(COOKIE))
+            session.add(RevokedSession(user_id=user.id, nonce=token["n"], exp=token["exp"]))
+            _audit(session, request, user, "logout", f"user:{user.username}")
             session.commit()
+        response.delete_cookie(COOKIE, path="/")
+        return {"ok": True}
+
+    @app.post("/api/logout/all")
+    def logout_all(request: Request, response: Response, user: User = Depends(current_user),
+                   session: Session = Depends(db)):
+        """Sign out everywhere: every session of this user ends, on every device, by raising
+        the user's session epoch."""
+        u = session.get(User, user.id)
+        u.session_epoch = (u.session_epoch or 0) + 1
+        _audit(session, request, u, "logout_all", f"user:{u.username}")
+        session.commit()
         response.delete_cookie(COOKIE, path="/")
         return {"ok": True}
 

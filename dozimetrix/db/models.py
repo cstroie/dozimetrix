@@ -637,6 +637,18 @@ class LoginFailure(Base):
     __table_args__ = (Index("ix_login_failure_key_at", "key", "at"),)
 
 
+class RevokedSession(Base):
+    """A session token signed out on one device: refused until it would have expired anyway
+    (``exp``, Unix time), then pruned by `maintain`. "Sign out everywhere" raises the user's
+    ``session_epoch`` instead."""
+
+    __tablename__ = "revoked_session"
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"),
+                                         primary_key=True)
+    nonce: Mapped[str] = mapped_column(AsciiId(32), primary_key=True)
+    exp: Mapped[float] = mapped_column(Float)
+
+
 class OptimizationAction(TimestampMixin, Base):
     """One line of the quarterly plan of optimisation measures (Order 1255/2016 art. 7(2)):
     what the quarter's analysis found, what will be done about it, by whom, and where it stands."""

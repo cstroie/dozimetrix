@@ -148,9 +148,9 @@ export async function isAdmin() {
   return !u || u.roles.includes('admin');
 }
 
-/** POST /api/logout, then the login page. */
-export async function logout() {
-  await fetch(new URL('/api/logout', MODE).href, { method: 'POST' }).catch(() => {});
+/** POST /api/logout (this browser) or /api/logout/all (every device), then the login page. */
+export async function logout(everywhere = false) {
+  await fetch(new URL(everywhere ? '/api/logout/all' : '/api/logout', MODE).href, { method: 'POST' }).catch(() => {});
   cache.clear();
   location.href = '/login';
 }
