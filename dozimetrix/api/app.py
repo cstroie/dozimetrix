@@ -598,7 +598,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         # a name that matches no account may be a password typed in the wrong field: only a tag
         typed = body.username if user else login_name_tag(secret, body.username)
         _audit(session, request, user if ok else None, "login" if ok else "login_failed", typed)
-        if locked:  # one row when the limit is reached; the refused attempts after it write none
+        if locked:  # an address or a name is locked: one row, the refused attempts write none
             _audit(session, request, None, "login_throttled", typed)
         session.commit()
         if not ok:

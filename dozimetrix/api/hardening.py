@@ -288,13 +288,15 @@ class LoginThrottle:
 
     def fail(self, request: Request, kind: str, username: str | None = None,
              session=None) -> bool:
-        """Count a failure; True when it reaches a limit (the next attempt is refused), so the
-        caller writes one audit row for the lock instead of one per refused attempt."""
+        """Count a failure; True when it locks an address or a name (every name from that
+        address, or that name from every address): the caller writes one audit row, which the
+        brute-force watch reads. A user's own address and name reaching its limit (a forgotten
+        password) is refused too, but is not that signal."""
         now = self.clock()
         keys = self._keys(request, kind, username)
         self.store.add([k for k, _ in keys], now, session)
         recent = self.store.recent([k for k, _ in keys], now - self.window_s, session)
-        return any(len(recent[k]) == limit for k, limit in keys)
+        return any(len(recent[k]) == limit for k, limit in keys if ":pair:" not in k)
 
     def clear(self, request: Request, kind: str, username: str | None = None,
               session=None) -> None:
@@ -310,7 +312,7 @@ class ScryptSlots:
     site-wide failure count: one would let a stranger lock every user out.
     """
 
-    def __init__(self, n: int = 4, wait_s: float = 1.0):
+    def __init__(self, n: int = 4, wait_s: float = 0.25):
         self._sem = threading.BoundedSemaphore(n)
         self.wait_s = wait_s
 

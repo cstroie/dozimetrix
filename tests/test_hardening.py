@@ -270,11 +270,13 @@ def test_reaching_the_limit_writes_one_throttled_row(client, tmp_path):
 
     from dozimetrix.db.models import AuditLog
 
-    for _ in range(7):
+    for _ in range(7):  # one user's forgotten password: refused, but no lock row
         client.post("/api/login", json={"username": "boss", "password": "wrong-password"})
+    for i in range(20):  # many names from one address: the address is locked
+        client.post("/api/login", json={"username": f"guess{i}", "password": "x"})
     with make_sessionmaker(make_engine(f"sqlite:///{tmp_path / 'h.sqlite3'}"))() as s:
         actions = [a for (a,) in s.execute(select(AuditLog.action))]
-    assert actions.count("login_failed") == 5 and actions.count("login_throttled") == 1
+    assert actions.count("login_failed") == 20 and actions.count("login_throttled") == 1
 
 
 def test_failed_sign_in_keeps_a_tag_for_an_unknown_name(client, tmp_path):
