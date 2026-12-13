@@ -41,6 +41,7 @@ from ..db.session import make_engine, make_sessionmaker
 from ..security import (
     hash_password,
     load_or_create_secret,
+    login_name_tag,
     read_session_claims,
     session_stamp,
     sign_session,
@@ -587,10 +588,11 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
             locked = throttle.fail(request, "login", body.username)
         else:
             throttle.clear(request, "login", body.username)
-        _audit(session, request, user if ok else None, "login" if ok else "login_failed",
-               body.username)
+        # a name that matches no account may be a password typed in the wrong field: only a tag
+        typed = body.username if user else login_name_tag(secret, body.username)
+        _audit(session, request, user if ok else None, "login" if ok else "login_failed", typed)
         if locked:  # one row when the limit is reached; the refused attempts after it write none
-            _audit(session, request, None, "login_throttled", body.username)
+            _audit(session, request, None, "login_throttled", typed)
         session.commit()
         if not ok:
             raise HTTPException(401, "invalid username or password")

@@ -5,11 +5,21 @@ import '../components/dx-shell.js';
 import { adminTabs } from '../components/admin-tabs.js';
 import { h, clear, append, toast } from '../core/dom.js';
 import { auditLog } from '../core/api.js';
+import { t } from '../core/i18n.js';
 
 const page = document.getElementById('page');
 const f = { action: '', user_name: '', text: '', since: '' };
 let rows = [];
 let more = false;
+
+// a failed sign-in whose name matches no account keeps only a tag of it (h:…): it may be a
+// password typed in the wrong field
+function target(r) {
+  if (/^login/.test(r.action) && /^h:[0-9a-f]{12}$/.test(r.target || '')) {
+    return h('span', { title: t('audit.nameTag.title') }, `${t('audit.nameTag')} (${r.target})`);
+  }
+  return r.target || '';
+}
 
 function detail(d) {
   if (!d) return '';
@@ -39,7 +49,7 @@ function draw(actions) {
   const body = h('tbody', {}, rows.map((r) => h('tr', {},
     h('td', { class: 'mono small' }, (r.at || '').replace('T', ' ')), h('td', { class: 'mono' }, r.user || '—'),
     h('td', {}, h('span', { class: `tag ${/identify|export|report/.test(r.action) ? 'warn' : r.action.startsWith('login_failed') ? 'alert' : 'info'}` }, r.action)),
-    h('td', { class: 'mono small' }, r.target || ''), h('td', {}, detail(r.detail)), h('td', { class: 'mono small' }, r.from || ''))));
+    h('td', { class: 'mono small' }, target(r)), h('td', {}, detail(r.detail)), h('td', { class: 'mono small' }, r.from || ''))));
   if (!rows.length) body.append(h('tr', {}, h('td', { colspan: 6, class: 'empty' }, 'No entry matches.')));
   append(clear(page), [adminTabs('audit.html'),
     h('div', { class: 'toolbar' }, action, user, text, since, h('span', { class: 'muted small' }, `${rows.length} entries shown`)),

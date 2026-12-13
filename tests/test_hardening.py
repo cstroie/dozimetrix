@@ -213,3 +213,19 @@ def test_reaching_the_limit_writes_one_throttled_row(client, tmp_path):
     with make_sessionmaker(make_engine(f"sqlite:///{tmp_path / 'h.sqlite3'}"))() as s:
         actions = [a for (a,) in s.execute(select(AuditLog.action))]
     assert actions.count("login_failed") == 5 and actions.count("login_throttled") == 1
+
+
+def test_failed_sign_in_keeps_a_tag_for_an_unknown_name(client, tmp_path):
+    from sqlalchemy import select
+
+    from dozimetrix.db.models import AuditLog
+    from dozimetrix.security import login_name_tag
+
+    client.post("/api/login", json={"username": "boss", "password": "wrong-password"})
+    client.post("/api/login", json={"username": "MySecret-Pass1", "password": "x"})
+    with make_sessionmaker(make_engine(f"sqlite:///{tmp_path / 'h.sqlite3'}"))() as s:
+        targets = [t for (t,) in s.execute(select(AuditLog.target)
+                                           .where(AuditLog.action == "login_failed"))]
+    assert targets[0] == "boss"
+    assert targets[1] == login_name_tag(b"k" * 32, "mysecret-pass1")
+    assert "MySecret" not in str(targets)

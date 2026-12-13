@@ -137,6 +137,7 @@ const STRINGS = {
     'rep.q.dapd': 'DAP',
     'rep.survey.dl': 'Download survey export',
     'rep.survey.hint': 'Patients < 18 y, local devices. Month only, keyed codes, no name / CNP / birth date. CT one row per series; checks DLP ±10 % and phantom.',
+    'audit.nameTag': 'unknown name', 'audit.nameTag.title': 'The name typed matches no account. Only a tag of it is kept, since it may be a password typed in the wrong field; the same name gives the same tag.',
   },
   ro: {
     'nav.overview': 'Sinteză', 'nav.studies': 'Studii', 'nav.charts': 'Grafice', 'nav.drl': 'Doze', 'nav.reports': 'Rapoarte', 'nav.quality': 'Registre', 'nav.analysis': 'Analize', 'nav.alerts': 'Alerte', 'nav.admin': 'Administrare',
@@ -271,6 +272,7 @@ const STRINGS = {
     'rep.q.dapd': 'DAP',
     'rep.survey.dl': 'Descarcă exportul studiului',
     'rep.survey.hint': 'Pacienți < 18 ani, aparate locale. Doar luna, coduri cu cheie, fără nume / CNP / data nașterii. CT un rând pe serie; verifică DLP ±10 % și fantomă.',
+    'audit.nameTag': 'nume necunoscut', 'audit.nameTag.title': 'Numele tastat nu corespunde niciunui cont. Se păstrează doar o etichetă a lui, pentru că poate fi o parolă tastată în câmpul greșit; același nume dă aceeași etichetă.',
   },
 };
 

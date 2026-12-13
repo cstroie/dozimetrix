@@ -129,6 +129,19 @@ def read_session(secret: bytes, token: str | None, now: float | None = None) -> 
     return claims[0] if claims else None
 
 
+# ---------------------------------------------------------------------- sign-in names
+
+
+def login_name_tag(secret: bytes, name: str) -> str:
+    """'h:' + 12 hex characters standing for a typed sign-in name that matches no account.
+
+    People type their password into the name field: the audit log must not keep it. The tag
+    still shows that the same wrong name was tried again (same secret, same tag).
+    """
+    norm = (name or "").strip().lower()
+    return "h:" + hmac.new(secret, b"login-name:" + norm.encode(), hashlib.sha256).hexdigest()[:12]
+
+
 # ------------------------------------------------------------------------- pseudonyms
 
 _ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"  # Crockford base32: no I, L, O, U
