@@ -563,5 +563,5 @@ dx-data-grid > .panel-head > .count-line { margin-right: auto; }
   .login-word { font-size: var(--fs-xl); }
   .login-tag { display: none; }
   .login-site { flex: 1 0 100%; margin: 0; }
-  .login-side { place-items: start center; }
+  .login-side { place-items: center; }
 }

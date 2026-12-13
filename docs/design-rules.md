@@ -114,7 +114,7 @@ and a short line, `role="status"`).
 
 Decided 2026-12-13, owner. `/login` is the one page outside the shell: the brand on the left
 (the mark at 96 px, the wordmark, a tagline and the site's name from the setup step), the form in a
-`panel` on the right, the columns in the golden ratio (1 : 1.618, the form side wider); below 768 px they stack and the brand shrinks to one row. Its styles are the
+`panel` on the right, the columns in the golden ratio (1 : 1.618, the form side wider); below 768 px they stack, the brand shrinks to one row and the form sits centred in the space below it (within thumb reach, not hugging the brand). Its styles are the
 `.login*` rules of `components.css`, its text goes through `core/i18n.js` (`login.*`) with an EN/RO
 switch in the panel head.
 
