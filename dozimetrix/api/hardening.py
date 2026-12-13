@@ -106,6 +106,28 @@ class HardeningMiddleware:
         return await self.app(scope, receive, send_with_headers)
 
 
+LOOPBACK = ("127.0.0.1", "localhost", "::1")
+
+
+def web_warnings(settings, host: str | None = None) -> list[str]:
+    """What in [web] / [security] weakens the sign-in protections (`serve` and `info` print
+    these; docs/deploy.md, Reverse proxy, says why)."""
+    host = host or settings.web_host
+    out = []
+    wide = [p for p in settings.web_trusted_proxies if "/" in p or "*" in p]
+    if wide:
+        out.append(f"[web] trusted_proxies has a range ({', '.join(wide)}): any client there "
+                   "can set its own address, past the sign-in throttle; list single addresses")
+    if host not in LOOPBACK:
+        out.append(f"listening on {host}; put Dozimetrix behind an HTTPS reverse proxy")
+        if not settings.secure_cookies:
+            out.append("[security] secure_cookies is off; set it to true behind HTTPS")
+        if not settings.web_allowed_hosts:
+            out.append("[web] allowed_hosts is empty: any Host header is answered; list the "
+                       "names users type")
+    return out
+
+
 def install_hardening(app: FastAPI, settings) -> None:
     app.add_middleware(HardeningMiddleware, max_body=int(settings.max_upload_mb * 1024 * 1024),
                        allowed_hosts=list(settings.web_allowed_hosts))

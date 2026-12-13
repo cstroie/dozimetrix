@@ -1330,10 +1330,10 @@ def _cmd_serve(args: argparse.Namespace) -> int:
 
     s = load_settings()
     host, port = args.host or s.web_host, args.port or s.web_port
-    if host not in ("127.0.0.1", "localhost", "::1"):
-        print(f"warning: listening on {host}; put Dozimetrix behind an HTTPS reverse proxy")
-        if not s.secure_cookies:
-            print("warning: [security] secure_cookies is off; set it to true behind HTTPS")
+    from .api.hardening import web_warnings
+
+    for w in web_warnings(s, host):
+        print(f"warning: {w}")
     # access_log off: query strings may contain search terms with identifiers.
     # X-Forwarded-For/-Proto are honoured only from the configured reverse proxies.
     uvicorn.run(create_app(), host=host, port=port, access_log=False,
@@ -1746,6 +1746,10 @@ def _cmd_info(_args: argparse.Namespace) -> int:
     print(f"database    : {_redact(s.database_url)}")
     print(f"data folder : {s.data_dir}")
     print(f"secret file : {s.secret_file}")
+    from .api.hardening import web_warnings
+
+    for w in web_warnings(s):
+        print(f"warning: {w}")
     return 0
 
 

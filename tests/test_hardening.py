@@ -325,3 +325,15 @@ def test_old_failures_are_pruned(tmp_path):
         assert prune_failures(s, window_s=900, now=5100.0) == 1
         s.commit()
     assert store.recent(["a"], 0) == {"a": [5000.0]}
+
+
+def test_web_warnings():
+    from dozimetrix.api.hardening import web_warnings
+
+    safe = Settings(web_host="127.0.0.1")
+    assert web_warnings(safe) == []
+    open_ = Settings(web_host="0.0.0.0", web_trusted_proxies=["10.0.0.0/8"])
+    text = " ".join(web_warnings(open_))
+    assert "range" in text and "secure_cookies" in text and "allowed_hosts" in text
+    closed = Settings(web_host="0.0.0.0", secure_cookies=True, web_allowed_hosts=["d.example"])
+    assert len(web_warnings(closed)) == 1  # only the reminder to use a proxy

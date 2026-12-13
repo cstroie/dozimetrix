@@ -117,9 +117,8 @@ The web service trusts a proxy only for what it is told to trust:
 - **X-Forwarded-For / -Proto** are read only from the addresses in `[web] trusted_proxies`
   (default `127.0.0.1`). List the proxy's own address there, nothing wider: the sign-in
   throttle counts per client address, and a trusted range would let a client name any
-  address it likes. The proxy must **set** X-Forwarded-For to the client's address (nginx
-  `$remote_addr`, not `$proxy_add_x_forwarded_for` when it is the only proxy); the service
-  takes the right-most address that is not a trusted proxy.
+  address it likes. The service takes the right-most address in X-Forwarded-For that is not
+  a trusted proxy, so what a client put there itself is skipped.
 - **Host**: pass the browser's Host through. Writes (POST, PUT, PATCH, DELETE) are refused
   unless the page's Origin is this Host or one of `[web] allowed_hosts`. X-Forwarded-Host is
   not read (since 2026-12-13): a proxy that rewrites Host (to `127.0.0.1:8104`, say) needs
