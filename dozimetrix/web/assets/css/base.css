@@ -5,6 +5,7 @@ html { background: var(--bg); }
 body {
   margin: 0;
   min-height: 100vh;
+  min-height: 100dvh;  /* vh ignores a phone's browser bars: the page would scroll */
   font: var(--fs-md)/var(--lh) var(--font-sans);
   color: var(--text);
   background: var(--bg);

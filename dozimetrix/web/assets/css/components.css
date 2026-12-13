@@ -529,9 +529,9 @@ dx-data-grid > .panel-head > .count-line { margin-right: auto; }
 }
 
 /* Sign-in page (api/login.html, docs/design-rules.md "Sign-in page"): the brand on the left,
-   the form in a panel on the right, in the golden ratio (1 : 1.618, the form wider); stacked below 768 px. Status is a symbol and words, never
+   the form in a panel on the right, in the golden ratio (1 : 1.618, the form wider); stacked below 768 px. 100dvh, not 100vh: on a phone vh ignores the browser bars and the page scrolls. Status is a symbol and words, never
    colour alone. */
-.login { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.618fr); }
+.login { min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.618fr); }
 .login-hero {
   display: flex; flex-direction: column; justify-content: center; gap: var(--sp-3);
   padding: var(--sp-6) clamp(var(--sp-5), 7vw, 112px);
