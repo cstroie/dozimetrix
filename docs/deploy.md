@@ -139,6 +139,18 @@ location / {
 }
 ```
 
+Apache (`mod_proxy_http`): **ProxyPreserveHost On** is needed, since Apache's default sends the
+backend's address as Host (only X-Forwarded-Host keeps the public name, and it is not read):
+
+```apache
+ProxyPreserveHost On
+ProxyPass        / http://127.0.0.1:8104/ flushpackets=on
+ProxyPassReverse / http://127.0.0.1:8104/
+RequestHeader set X-Forwarded-Proto "https"
+```
+
+Caddy (`reverse_proxy 127.0.0.1:8104`) passes Host through by default.
+
 lighttpd (`mod_proxy` passes Host through and sets X-Forwarded-For and -Proto by itself):
 
 ```

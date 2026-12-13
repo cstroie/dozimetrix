@@ -21,7 +21,7 @@ def upgrade() -> None:
         sa.Column('user_id', sa.Integer(), sa.ForeignKey('app_user.id', ondelete='CASCADE'),
                   primary_key=True),
         sa.Column('nonce', AsciiId(32), primary_key=True),
-        sa.Column('exp', sa.Float(), nullable=False),
+        sa.Column('exp', sa.Double(), nullable=False),
     )
 
 

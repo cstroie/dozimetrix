@@ -20,7 +20,7 @@ def upgrade() -> None:
         'login_failure',
         sa.Column('id', sa.Integer(), primary_key=True),
         sa.Column('key', AsciiId(32), nullable=False),
-        sa.Column('at', sa.Float(), nullable=False),
+        sa.Column('at', sa.Double(), nullable=False),  # FLOAT is 4 bytes on MariaDB
     )
     op.create_index('ix_login_failure_key_at', 'login_failure', ['key', 'at'])
 

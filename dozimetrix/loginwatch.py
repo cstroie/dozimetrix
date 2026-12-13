@@ -50,7 +50,10 @@ def check(session: Session, cfg, now: dt.datetime | None = None,
 
     if not cfg.channels:
         return None
-    now = now or dt.datetime.now()
+    # the database's clock: audit rows get their time from it (UTC on SQLite, local on MariaDB)
+    now = now or session.scalar(select(func.now()))
+    if isinstance(now, str):  # a driver that does not parse it
+        now = dt.datetime.fromisoformat(now)
     row = session.get(AppSetting, KEY)
     state = dict(row.value or {}) if row else {}
     last = state.get("sent_at")

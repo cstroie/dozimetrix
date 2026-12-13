@@ -57,3 +57,14 @@ def test_old_failures_and_no_channel_send_nothing(session):
     assert loginwatch.check(session, cfg, NOW, {"ntfy": lambda c, m: 1 / 0}) is None
     _fail(session, 50)
     assert loginwatch.check(session, NotifySettings(), NOW) is None
+
+
+def test_rows_timed_by_the_database_are_counted(session):
+    """Audit rows take their time from the database (UTC on SQLite): the window must too."""
+    session.add_all([AuditLog(action="login_failed", target="x", remote_addr="10.0.0.1")
+                     for _ in range(31)])
+    session.flush()
+    got = []
+    cfg = NotifySettings(ntfy_url="https://ntfy.example/x")
+    assert loginwatch.check(session, cfg, senders={"ntfy": lambda c, m: got.append(m)})
+    assert len(got) == 1

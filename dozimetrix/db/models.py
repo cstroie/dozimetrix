@@ -18,6 +18,7 @@ from sqlalchemy import (
     Boolean,
     Date,
     DateTime,
+    Double,
     Enum,
     Float,
     ForeignKey,
@@ -632,7 +633,7 @@ class LoginFailure(Base):
     __tablename__ = "login_failure"
     id: Mapped[int] = mapped_column(primary_key=True)
     key: Mapped[str] = mapped_column(AsciiId(32))
-    at: Mapped[float] = mapped_column(Float)
+    at: Mapped[float] = mapped_column(Double)  # Float is 4 bytes on MariaDB: 2-minute steps
 
     __table_args__ = (Index("ix_login_failure_key_at", "key", "at"),)
 
@@ -646,7 +647,7 @@ class RevokedSession(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"),
                                          primary_key=True)
     nonce: Mapped[str] = mapped_column(AsciiId(32), primary_key=True)
-    exp: Mapped[float] = mapped_column(Float)
+    exp: Mapped[float] = mapped_column(Double)
 
 
 class OptimizationAction(TimestampMixin, Base):
