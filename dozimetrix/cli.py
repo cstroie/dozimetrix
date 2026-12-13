@@ -996,6 +996,11 @@ def _cmd_alerts(args: argparse.Namespace) -> int:
         elif args.action == "notify":
             stats = notify.dispatch(session, cfg)
             session.commit()
+            from . import loginwatch
+
+            if loginwatch.check(session, cfg):
+                stats["loginwatch"] = 1
+                session.commit()
             print(dict(stats) or "nothing to send", "channels:", cfg.channels or "none")
         elif args.action == "test-notify":
             if not cfg.channels:

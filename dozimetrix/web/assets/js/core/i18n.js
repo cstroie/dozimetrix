@@ -139,6 +139,7 @@ const STRINGS = {
     'rep.survey.hint': 'Patients < 18 y, local devices. Month only, keyed codes, no name / CNP / birth date. CT one row per series; checks DLP ±10 % and phantom.',
     'audit.nameTag': 'unknown name', 'audit.nameTag.title': 'The name typed matches no account. Only a tag of it is kept, since it may be a password typed in the wrong field; the same name gives the same tag.',
     'shell.signoutAll': 'Sign out everywhere', 'shell.signoutAll.msg': 'Every session of your account ends, on this and every other device. You sign in again where you need it.', 'shell.signoutAll.ok': 'Sign out everywhere',
+    'audit.signinFailures': 'failed sign-ins and locks',
   },
   ro: {
     'nav.overview': 'Sinteză', 'nav.studies': 'Studii', 'nav.charts': 'Grafice', 'nav.drl': 'Doze', 'nav.reports': 'Rapoarte', 'nav.quality': 'Registre', 'nav.analysis': 'Analize', 'nav.alerts': 'Alerte', 'nav.admin': 'Administrare',
@@ -275,6 +276,7 @@ const STRINGS = {
     'rep.survey.hint': 'Pacienți < 18 ani, aparate locale. Doar luna, coduri cu cheie, fără nume / CNP / data nașterii. CT un rând pe serie; verifică DLP ±10 % și fantomă.',
     'audit.nameTag': 'nume necunoscut', 'audit.nameTag.title': 'Numele tastat nu corespunde niciunui cont. Se păstrează doar o etichetă a lui, pentru că poate fi o parolă tastată în câmpul greșit; același nume dă aceeași etichetă.',
     'shell.signoutAll': 'Deconectare peste tot', 'shell.signoutAll.msg': 'Toate sesiunile contului se încheie, pe acest dispozitiv și pe toate celelalte. Vă reconectați acolo unde aveți nevoie.', 'shell.signoutAll.ok': 'Deconectare peste tot',
+    'audit.signinFailures': 'autentificări eșuate și blocări',
   },
 };
 

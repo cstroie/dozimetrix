@@ -42,13 +42,16 @@ let actionsCache = [];
 function draw(actions) {
   if (actions) actionsCache = actions;
   const action = h('select', { class: 'input', onchange: (e) => { f.action = e.target.value; load(); } },
-    h('option', { value: '' }, 'all actions'), actionsCache.map((a) => h('option', { value: a, selected: a === f.action }, a)));
+    h('option', { value: '' }, 'all actions'),
+    // a prefix: login_failed and login_throttled (the brute-force watch counts these)
+    h('option', { value: 'login_', selected: f.action === 'login_' }, t('audit.signinFailures')),
+    actionsCache.map((a) => h('option', { value: a, selected: a === f.action }, a)));
   const user = h('input', { class: 'input', placeholder: 'user', value: f.user_name, onchange: (e) => { f.user_name = e.target.value.trim(); load(); }, style: { width: '120px' } });
   const text = h('input', { class: 'input', placeholder: 'target contains…', value: f.text, onchange: (e) => { f.text = e.target.value.trim(); load(); } });
   const since = h('input', { class: 'input', type: 'date', value: f.since, onchange: (e) => { f.since = e.target.value; load(); } });
   const body = h('tbody', {}, rows.map((r) => h('tr', {},
     h('td', { class: 'mono small' }, (r.at || '').replace('T', ' ')), h('td', { class: 'mono' }, r.user || '—'),
-    h('td', {}, h('span', { class: `tag ${/identify|export|report/.test(r.action) ? 'warn' : r.action.startsWith('login_failed') ? 'alert' : 'info'}` }, r.action)),
+    h('td', {}, h('span', { class: `tag ${/identify|export|report/.test(r.action) ? 'warn' : /^login_(failed|throttled)/.test(r.action) ? 'alert' : 'info'}` }, r.action)),
     h('td', { class: 'mono small' }, target(r)), h('td', {}, detail(r.detail)), h('td', { class: 'mono small' }, r.from || ''))));
   if (!rows.length) body.append(h('tr', {}, h('td', { colspan: 6, class: 'empty' }, 'No entry matches.')));
   append(clear(page), [adminTabs('audit.html'),

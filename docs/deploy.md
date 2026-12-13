@@ -151,6 +151,12 @@ $HTTP["host"] == "dose.example.org" {
 `dozimetrix info` warns about a trust list wider than single addresses, about listening on
 every interface without `secure_cookies`, and about an empty `allowed_hosts` there.
 
+**Brute-force watch.** When the last 15 minutes hold 30 failed sign-ins, or the throttle
+refused an address or a name, the alert channels (Admin → Alerts → Notifications) get one
+message, with counts only, then none for an hour (`loginwatch.py`; the receiver checks every
+30 s, and so does `dozimetrix alerts notify`). The audit page's "failed sign-ins and locks"
+filter lists them.
+
 ### Monitoring
 
 `GET /api/health` needs no sign-in and answers each service's state only (`ok`, `warn`,

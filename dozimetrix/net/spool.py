@@ -223,6 +223,11 @@ class SpoolWorker(threading.Thread):
                     else load_settings(session, self.notify, self.secret)
                 sent = dispatch(session, cfg)
                 session.commit()
+                from ..loginwatch import check as login_check
+
+                if login_check(session, cfg):  # many failed sign-ins: tell the admins
+                    sent["loginwatch"] = 1
+                session.commit()
             if sent:
                 log.info("notifications: %s", dict(sent))
         except Exception:  # noqa: BLE001 – notifications must never stop the importer
