@@ -17,7 +17,7 @@ needs on top of them.
 uv sync --locked --extra dev --extra ocr
 uv run ruff check .
 uv run pytest -o addopts=""            # pyproject's "-q" hides the summary line
-cd dozimetrix/web/tests && node --test modules.test.mjs query.test.mjs modscope.test.mjs
+cd dozimetrix/web/tests && node --test modules.test.mjs query.test.mjs modscope.test.mjs next.test.mjs
 cd tests/js && node --test query_parity.test.mjs
 ```
 

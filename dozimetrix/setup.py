@@ -172,6 +172,12 @@ def create_admin(session: Session, data: dict) -> User:
         raise SetupError(str(e)) from e
 
 
+def site_name(session: Session) -> str | None:
+    """The site's name, as saved by the setup step (the sign-in page shows it)."""
+    row = session.get(AppSetting, SITE_KEY)
+    return (row.value or {}).get("name") if row else None
+
+
 def save_site(session: Session, data: dict) -> dict:
     name = (data.get("name") or "").strip()
     if not name or len(name) > 255:

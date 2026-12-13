@@ -8,7 +8,7 @@ screen, when the two disagree.** The format follows the Reporion project's rules
 generic rules were taken over.
 
 Sections: [Principles](#principles) · [Buttons](#buttons) · [Confirming a risky action](#confirming-a-risky-action) ·
-[Icon-only controls](#icon-only-controls) · [Breakpoints](#breakpoints) · [Long content](#long-content) · [Loading](#loading) ·
+[Icon-only controls](#icon-only-controls) · [Breakpoints](#breakpoints) · [Long content](#long-content) · [Loading](#loading) · [Sign-in page](#sign-in-page) ·
 [Dense data and text size](#dense-data-and-text-size) · [Utilities and inline style](#utilities-and-inline-style)
 
 ## Principles
@@ -109,6 +109,21 @@ and a short line, `role="status"`).
 - A chart that redraws: `loading()` with class `overlay` over its `.ws-body`; the title stays.
 - Inline spots (a sub-row, a detail line): `loading()` as is.
 - An error replaces the busy state in the same place.
+
+## Sign-in page
+
+Decided 2026-12-13, owner. `/login` is the one page outside the shell: the brand on the left
+(the mark at 96 px, the wordmark, a tagline and the site's name from the setup step), the form in a
+`panel` on the right; below 768 px they stack and the brand shrinks to one row. Its styles are the
+`.login*` rules of `components.css`, its text goes through `core/i18n.js` (`login.*`) with an EN/RO
+switch in the panel head.
+
+- Every failure says what happened and what to do: wrong name or password, too many attempts
+  (with the minutes left, from `Retry-After`), server busy, server unreachable, server error.
+- The button shows the busy state while it waits and cannot be pressed twice.
+- Arriving from a page brings `?next=` back there (a path on this server only, `core/next.js`);
+  `?bye=1` and `?expired=1` show a one-line notice, once.
+- Errors and notices start with a symbol (⚠, ⓘ, ⇪), never colour alone.
 
 ## Dense data and text size
 

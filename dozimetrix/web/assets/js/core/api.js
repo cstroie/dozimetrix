@@ -32,6 +32,17 @@ function remember(url, promise) {
   while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
 }
 
+/** The session ended while the page was open (signed out elsewhere, expired, password
+ * changed): back to the sign-in page, which says so and returns here afterwards. */
+let leaving = false;
+function sessionGone(r, body) {
+  if (MODE === 'sample' || r.status !== 401 || body?.error !== 'login required' || leaving) return false;
+  leaving = true;
+  const here = `${location.pathname}${location.search}`;
+  location.href = `/login?expired=1&next=${encodeURIComponent(here)}`;
+  return true;
+}
+
 async function getJSON(url) {
   let promise = cached(url);
   if (!promise) {
@@ -39,6 +50,7 @@ async function getJSON(url) {
       if (!r.ok) {
         // the server's own words ("query not understood: …") rather than the bare status
         const body = await r.json().catch(() => ({}));
+        sessionGone(r, body);
         const said = body.error || (typeof body.detail === 'string' ? body.detail : null);
         throw new Error(said || `${r.status} ${r.statusText} — ${url}`);
       }
@@ -75,7 +87,10 @@ async function send(method, path, body) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || `${r.status} ${r.statusText}`);
+  if (!r.ok) {
+    sessionGone(r, data);
+    throw new Error(data.error || `${r.status} ${r.statusText}`);
+  }
   cache.clear();
   return data;
 }
@@ -152,7 +167,7 @@ export async function isAdmin() {
 export async function logout(everywhere = false) {
   await fetch(new URL(everywhere ? '/api/logout/all' : '/api/logout', MODE).href, { method: 'POST' }).catch(() => {});
   cache.clear();
-  location.href = '/login';
+  location.href = '/login?bye=1';
 }
 
 /** GET /api/overview */
@@ -380,7 +395,10 @@ export async function uploadSurvey(file) {
     method: 'POST', headers: { 'Content-Type': 'text/csv', Accept: 'application/json' }, body: file,
   });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || `${r.status} ${r.statusText}`);
+  if (!r.ok) {
+    sessionGone(r, data);
+    throw new Error(data.error || `${r.status} ${r.statusText}`);
+  }
   cache.clear();
   return data;
 }

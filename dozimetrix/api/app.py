@@ -18,6 +18,7 @@ import secrets
 from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import urlencode
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.gzip import GZipMiddleware
@@ -1060,10 +1061,16 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
     # ------------------------------------------------------------------ pages
 
     @app.get("/login", response_class=HTMLResponse)
-    def login_page(session: Session = Depends(db)):
+    def login_page(request: Request, session: Session = Depends(db)):
         if first_run.needs_admin(session):
             return RedirectResponse("/setup", status_code=303)
-        return FileResponse(LOGIN_HTML)
+        if session_user(request, session) is not None:  # signed in already
+            return RedirectResponse("/", status_code=303)
+        # the site's name, so users see which installation this is (shown before sign-in)
+        site = (first_run.site_name(session) or "").strip()
+        tag = f'<p class="login-site">{_html.escape(site)}</p>' if site else ""
+        html = LOGIN_HTML.read_text(encoding="utf-8").replace("<!--site-->", tag, 1)
+        return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 
     @app.get("/setup", response_class=HTMLResponse)
     def setup_page(request: Request, session: Session = Depends(db)):
@@ -1094,8 +1101,16 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         if page.startswith(("assets/", "api/")) or page not in PAGES:
             raise HTTPException(404)
         if session_user(request, session) is None:
-            return RedirectResponse("/setup" if first_run.needs_admin(session) else "/login",
-                                    status_code=303)
+            if first_run.needs_admin(session):
+                return RedirectResponse("/setup", status_code=303)
+            # back to this page after signing in; a cookie that no longer works means the
+            # session ended (signed out elsewhere, expired, password or roles changed)
+            here = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+            params = {"next": here} if page else {}
+            if request.cookies.get(COOKIE):
+                params["expired"] = "1"
+            query = f"?{urlencode(params)}" if params else ""
+            return RedirectResponse(f"/login{query}", status_code=303)
         html = page_html(PAGES[page])
         origin = _html.escape(str(request.base_url).rstrip("/"), quote=True)
         html = re.sub(r"<html(\s|>)", lambda m: f'<html data-api="{origin}"{m.group(1)}', html,

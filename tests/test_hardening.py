@@ -337,3 +337,28 @@ def test_web_warnings():
     assert "range" in text and "secure_cookies" in text and "allowed_hosts" in text
     closed = Settings(web_host="0.0.0.0", secure_cookies=True, web_allowed_hosts=["d.example"])
     assert len(web_warnings(closed)) == 1  # only the reminder to use a proxy
+
+
+def test_a_page_sends_to_sign_in_and_back(client):
+    r = client.get("/studies.html?q=CT", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/login?next=%2Fstudies.html%3Fq%3DCT"
+    login(client, "viewer", "viewer-pass-1")
+    client.post("/api/logout")
+    client.cookies.set("dt_session", "stale.token")
+    r = client.get("/charts.html", follow_redirects=False)
+    assert "expired=1" in r.headers["location"] and "next=%2Fcharts.html" in r.headers["location"]
+
+
+def test_sign_in_page(client, tmp_path):
+    from dozimetrix.db.models import AppSetting
+
+    r = client.get("/login")
+    assert r.headers["cache-control"] == "no-store" and "login-site" not in r.text
+    with make_sessionmaker(make_engine(f"sqlite:///{tmp_path / 'h.sqlite3'}"))() as s:
+        s.add(AppSetting(key="site", value={"name": "Spital <b>&</b>", "code": "X"}))
+        s.commit()
+    r = client.get("/login")
+    assert '<p class="login-site">Spital &lt;b&gt;&amp;&lt;/b&gt;</p>' in r.text
+    login(client, "viewer", "viewer-pass-1")
+    r = client.get("/login", follow_redirects=False)  # signed in already
+    assert r.status_code == 303 and r.headers["location"] == "/"

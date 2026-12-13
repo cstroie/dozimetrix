@@ -8,7 +8,7 @@ Thanks for helping. Dozimetrix handles patient dose data, so correctness and pri
 uv sync --locked --extra dev --extra ocr
 uv run ruff check .
 uv run pytest -q                       # SQLite; set DOZIMETRIX_TEST_DB_URL to test MariaDB
-cd dozimetrix/web/tests && node --test modules.test.mjs query.test.mjs modscope.test.mjs
+cd dozimetrix/web/tests && node --test modules.test.mjs query.test.mjs modscope.test.mjs next.test.mjs
 ```
 
 ## Rules for a change

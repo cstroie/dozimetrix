@@ -140,6 +140,7 @@ const STRINGS = {
     'audit.nameTag': 'unknown name', 'audit.nameTag.title': 'The name typed matches no account. Only a tag of it is kept, since it may be a password typed in the wrong field; the same name gives the same tag.',
     'shell.signoutAll': 'Sign out everywhere', 'shell.signoutAll.msg': 'Every session of your account ends, on this and every other device. You sign in again where you need it.', 'shell.signoutAll.ok': 'Sign out everywhere',
     'audit.signinFailures': 'failed sign-ins and locks',
+    'login.title': 'Sign in', 'login.tagline': 'Patient radiation dose monitoring', 'login.language': 'Language', 'login.username': 'Username', 'login.password': 'Password', 'login.submit': 'Sign in', 'login.busy': 'Signing in…', 'login.caps': 'Caps Lock is on', 'login.bye': 'You have signed out.', 'login.expired': 'Your session has ended. Sign in again to go on.', 'login.err.wrong': 'Wrong username or password.', 'login.err.throttled': 'Too many failed attempts. Try again in {n} min.', 'login.err.busy': 'The server is busy. Try again in a moment.', 'login.err.long': 'The username or the password is too long.', 'login.err.network': 'The server cannot be reached. Check the connection and try again.', 'login.err.server': 'The server answered with an error ({code}). Try again; if it persists, tell the administrator.',
   },
   ro: {
     'nav.overview': 'Sinteză', 'nav.studies': 'Studii', 'nav.charts': 'Grafice', 'nav.drl': 'Doze', 'nav.reports': 'Rapoarte', 'nav.quality': 'Registre', 'nav.analysis': 'Analize', 'nav.alerts': 'Alerte', 'nav.admin': 'Administrare',
@@ -277,6 +278,7 @@ const STRINGS = {
     'audit.nameTag': 'nume necunoscut', 'audit.nameTag.title': 'Numele tastat nu corespunde niciunui cont. Se păstrează doar o etichetă a lui, pentru că poate fi o parolă tastată în câmpul greșit; același nume dă aceeași etichetă.',
     'shell.signoutAll': 'Deconectare peste tot', 'shell.signoutAll.msg': 'Toate sesiunile contului se încheie, pe acest dispozitiv și pe toate celelalte. Vă reconectați acolo unde aveți nevoie.', 'shell.signoutAll.ok': 'Deconectare peste tot',
     'audit.signinFailures': 'autentificări eșuate și blocări',
+    'login.title': 'Autentificare', 'login.tagline': 'Monitorizarea dozei de radiații a pacienților', 'login.language': 'Limba', 'login.username': 'Utilizator', 'login.password': 'Parolă', 'login.submit': 'Autentificare', 'login.busy': 'Se verifică…', 'login.caps': 'Caps Lock este activ', 'login.bye': 'V-ați deconectat.', 'login.expired': 'Sesiunea s-a încheiat. Autentificați-vă din nou pentru a continua.', 'login.err.wrong': 'Utilizator sau parolă greșită.', 'login.err.throttled': 'Prea multe încercări eșuate. Reîncercați peste {n} min.', 'login.err.busy': 'Serverul este ocupat. Reîncercați imediat.', 'login.err.long': 'Utilizatorul sau parola sunt prea lungi.', 'login.err.network': 'Serverul nu poate fi contactat. Verificați conexiunea și reîncercați.', 'login.err.server': 'Serverul a răspuns cu o eroare ({code}). Reîncercați; dacă persistă, anunțați administratorul.',
   },
 };
 

@@ -80,7 +80,7 @@ jobs:
           node-version: '20'
       - name: Run JS tests
         run: |
-          cd dozimetrix/web/tests && node --test modules.test.mjs query.test.mjs modscope.test.mjs
+          cd dozimetrix/web/tests && node --test modules.test.mjs query.test.mjs modscope.test.mjs next.test.mjs
           cd ../../../tests/js && node --test query_parity.test.mjs
 
   docker-build:
