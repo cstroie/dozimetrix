@@ -622,6 +622,21 @@ class AuditLog(Base):
     remote_addr: Mapped[str | None] = mapped_column(AsciiId(64))
 
 
+class LoginFailure(Base):
+    """One failed sign-in (or setup PIN) attempt, counted by the throttle (api/hardening.py).
+
+    ``key`` is an HMAC of what is counted (address, name, or both), never the address or the
+    name itself; ``at`` is the Unix time. Rows older than the window are pruned by `maintain`.
+    """
+
+    __tablename__ = "login_failure"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(AsciiId(32))
+    at: Mapped[float] = mapped_column(Float)
+
+    __table_args__ = (Index("ix_login_failure_key_at", "key", "at"),)
+
+
 class OptimizationAction(TimestampMixin, Base):
     """One line of the quarterly plan of optimisation measures (Order 1255/2016 art. 7(2)):
     what the quarter's analysis found, what will be done about it, by whom, and where it stands."""

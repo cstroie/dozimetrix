@@ -1,5 +1,6 @@
 """Web hardening: security headers, a same-origin check for writes, request size caps,
-an optional Host allowlist, a login throttle and a cap on concurrent password hashing.
+an optional Host allowlist, a login throttle (counts in the database) and a cap on concurrent
+password hashing.
 
 Pure ASGI middleware, so streamed responses (/api/live, behind lighttpd with
 stream-response-body = 2) pass through untouched.
@@ -113,20 +114,121 @@ def install_hardening(app: FastAPI, settings) -> None:
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(settings.web_allowed_hosts))
 
 
+class MemoryFailures:
+    """Failure times per key, in this process (tests; a server without a database)."""
+
+    def __init__(self):
+        self._fails: dict[str, deque] = {}
+        self._lock = threading.Lock()
+
+    def _recent(self, key: str, since: float) -> deque:
+        q = self._fails.setdefault(key, deque())
+        while q and q[0] <= since:
+            q.popleft()
+        return q
+
+    def recent(self, keys: list[str], since: float, session=None) -> dict[str, list[float]]:
+        with self._lock:
+            out = {k: list(self._recent(k, since)) for k in keys}
+            if len(self._fails) > 10000:  # drop idle keys
+                for k in [k for k, q in self._fails.items() if not self._recent(k, since)]:
+                    del self._fails[k]
+            return out
+
+    def add(self, keys: list[str], now: float, session=None) -> None:
+        with self._lock:
+            for k in keys:
+                self._fails.setdefault(k, deque()).append(now)
+
+    def forget(self, key: str, session=None) -> None:
+        with self._lock:
+            self._fails.pop(key, None)
+
+
+class DbFailures:
+    """Failure times in the ``login_failure`` table: a restart does not reset them, and more
+    than one worker would share them. Keys are HMACs, so no address or name is stored.
+
+    Each call takes the request's database session: a second one would wait for the request's
+    own write lock (SQLite transactions begin IMMEDIATE). Writes are committed with the request
+    (its audit row); without a session, the store opens and commits its own.
+    """
+
+    def __init__(self, maker, secret: bytes):
+        self.maker = maker
+        self.secret = secret
+
+    def _h(self, key: str) -> str:
+        import hashlib
+        import hmac
+
+        return hmac.new(self.secret, b"throttle:" + key.encode(), hashlib.sha256).hexdigest()[:32]
+
+    @contextmanager
+    def _session(self, session):
+        if session is not None:
+            yield session
+            session.flush()
+            return
+        with self.maker() as own:
+            yield own
+            own.commit()
+
+    def recent(self, keys: list[str], since: float, session=None) -> dict[str, list[float]]:
+        from sqlalchemy import select
+
+        from ..db.models import LoginFailure
+
+        hashed = {self._h(k): k for k in keys}
+        out: dict[str, list[float]] = {k: [] for k in keys}
+        with self._session(session) as s:
+            for key, at in s.execute(
+                    select(LoginFailure.key, LoginFailure.at)
+                    .where(LoginFailure.key.in_(list(hashed)), LoginFailure.at > since)
+                    .order_by(LoginFailure.at)):
+                out[hashed[key]].append(at)
+        return out
+
+    def add(self, keys: list[str], now: float, session=None) -> None:
+        from ..db.models import LoginFailure
+
+        with self._session(session) as s:
+            s.add_all([LoginFailure(key=self._h(k), at=now) for k in keys])
+
+    def forget(self, key: str, session=None) -> None:
+        from sqlalchemy import delete
+
+        from ..db.models import LoginFailure
+
+        with self._session(session) as s:
+            s.execute(delete(LoginFailure).where(LoginFailure.key == self._h(key)))
+
+
+def prune_failures(session, window_s: float = 900.0, now: float | None = None) -> int:
+    """Delete counted failures older than twice the window (run by `maintain`)."""
+    from sqlalchemy import delete
+
+    from ..db.models import LoginFailure
+
+    cut = (now or time.time()) - 2 * window_s
+    return session.execute(delete(LoginFailure).where(LoginFailure.at < cut)).rowcount or 0
+
+
 class LoginThrottle:
     """Failed attempts per client address and per username in a sliding window.
 
-    In memory, per process: enough for one uvicorn worker, and it resets on restart.
+    The counts live in ``store``: the database (``DbFailures``) in the web service, so a
+    restart does not reset them; in memory (``MemoryFailures``) by default.
     """
 
     def __init__(self, max_failures: int = 5, window_s: float = 900.0,
-                 max_per_ip: int = 20, clock=time.monotonic):
+                 max_per_ip: int = 20, clock=None, store=None):
         self.max_failures = max_failures
         self.max_per_ip = max_per_ip
         self.window_s = window_s
-        self.clock = clock
-        self._fails: dict[str, deque] = {}
-        self._lock = threading.Lock()
+        self.store = store or MemoryFailures()
+        # the database keeps wall-clock times (they outlive the process)
+        self.clock = clock or (time.time if store is not None else time.monotonic)
 
     def _keys(self, request: Request, kind: str, username: str | None):
         ip = request.client.host if request.client else "?"
@@ -139,41 +241,32 @@ class LoginThrottle:
             keys.append((f"{kind}:user:{user}", self.max_failures * 10))
         return keys
 
-    def _recent(self, key: str, now: float) -> deque:
-        q = self._fails.setdefault(key, deque())
-        while q and q[0] <= now - self.window_s:
-            q.popleft()
-        return q
-
-    def check(self, request: Request, kind: str, username: str | None = None) -> None:
+    def check(self, request: Request, kind: str, username: str | None = None,
+              session=None) -> None:
         now = self.clock()
-        with self._lock:
-            for key, limit in self._keys(request, kind, username):
-                q = self._recent(key, now)
-                if len(q) >= limit:
-                    wait = int(q[0] + self.window_s - now) + 1
-                    raise HTTPException(429, "too many failed attempts, try again later",
-                                        headers={"Retry-After": str(wait)})
-            if len(self._fails) > 10000:  # drop idle keys
-                for k in [k for k, q in self._fails.items() if not self._recent(k, now)]:
-                    del self._fails[k]
+        keys = self._keys(request, kind, username)
+        recent = self.store.recent([k for k, _ in keys], now - self.window_s, session)
+        for key, limit in keys:
+            times = recent[key]
+            if len(times) >= limit:
+                wait = int(times[-limit] + self.window_s - now) + 1
+                raise HTTPException(429, "too many failed attempts, try again later",
+                                    headers={"Retry-After": str(max(wait, 1))})
 
-    def fail(self, request: Request, kind: str, username: str | None = None) -> bool:
+    def fail(self, request: Request, kind: str, username: str | None = None,
+             session=None) -> bool:
         """Count a failure; True when it reaches a limit (the next attempt is refused), so the
         caller writes one audit row for the lock instead of one per refused attempt."""
         now = self.clock()
-        locked = False
-        with self._lock:
-            for key, limit in self._keys(request, kind, username):
-                q = self._recent(key, now)
-                q.append(now)
-                locked |= len(q) == limit
-        return locked
+        keys = self._keys(request, kind, username)
+        self.store.add([k for k, _ in keys], now, session)
+        recent = self.store.recent([k for k, _ in keys], now - self.window_s, session)
+        return any(len(recent[k]) == limit for k, limit in keys)
 
-    def clear(self, request: Request, kind: str, username: str | None = None) -> None:
-        with self._lock:
-            for key, _ in self._keys(request, kind, username)[1:2]:  # the pair; keep the IP and name counts
-                self._fails.pop(key, None)
+    def clear(self, request: Request, kind: str, username: str | None = None,
+              session=None) -> None:
+        for key, _ in self._keys(request, kind, username)[1:2]:  # the pair; keep the others
+            self.store.forget(key, session)
 
 
 class ScryptSlots:

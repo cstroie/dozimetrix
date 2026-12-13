@@ -48,7 +48,7 @@ from ..security import (
     verify_password,
 )
 from . import admin, data
-from .hardening import LoginThrottle, ScryptSlots, install_hardening
+from .hardening import DbFailures, LoginThrottle, ScryptSlots, install_hardening
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 LOGIN_HTML = Path(__file__).resolve().parent / "login.html"
@@ -404,7 +404,10 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
     from .resultcache import ResultCache
 
     app.state.result_cache = rc = ResultCache(settings.result_cache_s)
-    throttle = LoginThrottle()
+    throttle = LoginThrottle(store=DbFailures(maker, secret))  # survives a restart
+    # the setup PIN is tried before the schema exists: its counts stay in memory (a restart
+    # issues a new PIN anyway)
+    setup_throttle = LoginThrottle()
     app.state.login_throttle = throttle
     scrypt_slots = app.state.scrypt_slots = ScryptSlots()
 
@@ -505,7 +508,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         try:
             first_run.check_token(setup_token(session), token)
         except first_run.SetupError:
-            throttle.fail(request, "setup")
+            setup_throttle.fail(request, "setup")
             app.state.setup_fails += 1
             if app.state.setup_fails >= first_run.MAX_TOKEN_FAILS:  # a PIN is guessable: rotate
                 app.state.setup_fails = 0
@@ -527,7 +530,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
     def setup_database(body: TokenIn, request: Request,
                        session: Session = Depends(db)):
         """Fresh install only (no account yet; token): create the schema, load seeds."""
-        throttle.check(request, "setup")
+        setup_throttle.check(request, "setup")
         _setup(lambda: _token_ok(request, session, body.token))
         report = first_run.prepare_database(session, settings)
         session.commit()
@@ -536,7 +539,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
     @app.post("/api/setup/admin")
     def setup_admin(body: SetupAdminIn, request: Request, response: Response,
                     session: Session = Depends(db)):
-        throttle.check(request, "setup")
+        setup_throttle.check(request, "setup")
         if not first_run.needs_admin(session):  # not a token problem: say what it is
             raise HTTPException(409, "an account already exists: sign in at /login")
         _setup(lambda: _token_ok(request, session, body.token))
@@ -577,7 +580,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
     @app.post("/api/login")
     def login(body: LoginIn, request: Request, response: Response,
               session: Session = Depends(db)):
-        throttle.check(request, "login", body.username)
+        throttle.check(request, "login", body.username, session)
         user = session.scalar(select(User).filter_by(username=body.username))
         # always run scrypt, so the time taken does not tell which usernames exist
         with scrypt_slots.slot():
@@ -585,9 +588,9 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         ok = bool(user and user.is_active and good)
         locked = False
         if not ok:
-            locked = throttle.fail(request, "login", body.username)
+            locked = throttle.fail(request, "login", body.username, session)
         else:
-            throttle.clear(request, "login", body.username)
+            throttle.clear(request, "login", body.username, session)
         # a name that matches no account may be a password typed in the wrong field: only a tag
         typed = body.username if user else login_name_tag(secret, body.username)
         _audit(session, request, user if ok else None, "login" if ok else "login_failed", typed)

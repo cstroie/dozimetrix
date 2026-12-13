@@ -229,3 +229,37 @@ def test_failed_sign_in_keeps_a_tag_for_an_unknown_name(client, tmp_path):
     assert targets[0] == "boss"
     assert targets[1] == login_name_tag(b"k" * 32, "mysecret-pass1")
     assert "MySecret" not in str(targets)
+
+
+def test_the_throttle_survives_a_restart(client, tmp_path):
+    from sqlalchemy import select
+
+    from dozimetrix.db.models import LoginFailure
+
+    for _ in range(5):
+        client.post("/api/login", json={"username": "boss", "password": "wrong-password"})
+    url = f"sqlite:///{tmp_path / 'h.sqlite3'}"
+    engine = make_engine(url)
+    settings = Settings(database_url=url, data_dir=tmp_path, specs_dir=tmp_path / "specs",
+                        plugins_dir=tmp_path / "plugins")
+    again = TestClient(create_app(settings, engine=engine, secret=b"k" * 32))
+    r = again.post("/api/login", json={"username": "boss", "password": "boss-pass-123"})
+    assert r.status_code == 429
+    with make_sessionmaker(engine)() as s:
+        keys = [k for (k,) in s.execute(select(LoginFailure.key))]
+    assert keys and not any("boss" in k or "testclient" in k for k in keys)
+
+
+def test_old_failures_are_pruned(tmp_path):
+    from dozimetrix.api.hardening import DbFailures, prune_failures
+
+    url = f"sqlite:///{tmp_path / 'p.sqlite3'}"
+    upgrade(url)
+    maker = make_sessionmaker(make_engine(url))
+    store = DbFailures(maker, b"k" * 32)
+    store.add(["a"], 1000.0)
+    store.add(["a"], 5000.0)
+    with maker() as s:
+        assert prune_failures(s, window_s=900, now=5100.0) == 1
+        s.commit()
+    assert store.recent(["a"], 0) == {"a": [5000.0]}

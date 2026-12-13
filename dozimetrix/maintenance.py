@@ -327,6 +327,12 @@ def _recent_ids(session: Session, days: int) -> list[int]:
                                 .order_by(Study.id)))
 
 
+def _prune_sign_in(session) -> dict:
+    from .api.hardening import prune_failures
+
+    return {"failures": prune_failures(session)}
+
+
 def run_periodic(maker, days: int = 90, full: bool = False, progress=None) -> dict:
     """The tasks, each in its own transaction (one failing does not stop the others):
 
@@ -339,7 +345,9 @@ def run_periodic(maker, days: int = 90, full: bool = False, progress=None) -> di
     4. **retry** the studies whose derive step failed at import;
     5. **device counters** (studies, first and last);
     6. **review counts**: the coverage figures and unclassified texts of Admin → Protocol
-       mappings, which the page reads from storage (counting them takes 10 s).
+       mappings, which the page reads from storage (counting them takes 10 s);
+    7. **sign-in records**: drop the throttle's old failure counts and the revoked sessions
+       that have expired anyway.
 
     Returns ``{"mode", "tasks": {name: {"ok", "detail", "seconds"}}, ...}`` and records it in
     ``app_setting`` ``maintenance.status`` (Admin pages can show it)."""
@@ -418,6 +426,7 @@ def run_periodic(maker, days: int = 90, full: bool = False, progress=None) -> di
     task("device-duplicates", device_duplicates)
     task("device-counters", devices)
     task("review-counts", review_counts)
+    task("sign-in-records", _prune_sign_in)
     result["ok"] = all(t["ok"] for t in result["tasks"].values())
     result["seconds"] = round(time.monotonic() - started, 1)
     with maker() as session:
