@@ -286,7 +286,11 @@ def collect(session: Session, conds: list, items: list[Item], *, by_device: bool
             q = (select(col, Event.id, Study.id, Study.device_id, Study.age_days, weight,
                         c.code_id, Event.laterality, Event.view, Event.protocol)
                  .select_from(Event).join(Study, Study.id == Event.study_id).join(c, link)
-                 .where(Event.is_localizer.is_not(True), *where))
+                 .where(Event.is_localizer.is_not(True), *where)
+                 # MariaDB 11 joins c by ref_or_null on event_id: each event then reads every
+                 # study-level classification (~1M rows), minutes instead of seconds. By
+                 # study it is a few rows per study (MariaDB 10.6 chose this by itself).
+                 .with_hint(c, "USE INDEX (ix_classification_study)", "mysql"))
         # (code, scheme|None, band|None, per-study?) -> (unit id, device) -> sum
         buckets: dict[tuple, dict[tuple, float]] = defaultdict(lambda: defaultdict(float))
         wanted = {(it.exam_code_id, it.scheme, it.band, it.projection,
