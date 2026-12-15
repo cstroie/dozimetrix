@@ -329,6 +329,20 @@ def _f(v) -> float | None:
     return x if math.isfinite(x) else None
 
 
+def keys_for(session: Session, dev: int, ev, band, size_class, exam, describer=None):
+    """(fine, coarse) baseline keys, with the exam's size type (weight or age, ICRP 135)."""
+    from ..bands import StatsError
+    from ..rxgroup import Describer
+    from . import score
+
+    try:
+        d = describer or Describer(session)
+    except StatsError:  # group schemes not seeded: no patient band
+        return score.baseline_keys(dev, ev, band, size_class)
+    kind = d.kind_for(exam[1] if exam else None) if band is not None else None
+    return score.baseline_keys(dev, ev, band, size_class, kind, d.info)
+
+
 def _exam(session: Session, band) -> tuple | None:
     """(code system, code) of the exposure's exam."""
     if band is None or not band.exam_code_id:
@@ -352,7 +366,7 @@ def score_file(session: Session, st, events: list, path: Path, cache: ImageCache
     from ..db.models import ExposureBand
     from ..db.models import ImageQuality as IQ
     from ..devices import physical_id
-    from . import metrics, score
+    from . import metrics
     from .indicator import indicator
 
     ds = pydicom.dcmread(path)
@@ -378,8 +392,8 @@ def score_file(session: Session, st, events: list, path: Path, cache: ImageCache
 
         d = session.get(Device, dev)
         dev = physical_id(d) if d is not None else dev
-    fine, coarse = score.baseline_keys(dev or 0, ev, band, ind.get("size_class"))
     exam = _exam(session, band)
+    fine, coarse = keys_for(session, dev or 0, ev, band, ind.get("size_class"), exam)
     try:
         m = metrics.measure(ds, chest=exam in CHEST_CODES)
     except metrics.NotMeasurable as e:
@@ -444,11 +458,49 @@ def _apply_score(session: Session, row, fine: str, coarse: str) -> None:
                    "keys": [fine, coarse]}
 
 
+def rekey(session: Session, say=print) -> int:
+    """Compute every image's baseline keys again (the size-band rule changed), before any image
+    is scored again, so every baseline is read with the new keys. The number changed."""
+    from ..bands import StatsError
+    from ..db.models import Device, Event, ExposureBand, Study
+    from ..db.models import ImageQuality as IQ
+    from ..devices import physical_id
+    from ..rxgroup import Describer
+
+    try:
+        d = Describer(session)
+    except StatsError:
+        d = None
+    phys: dict[int, int] = {}
+    n = 0
+    # an image matched to no exposure keeps its keys: nothing to compute them from
+    for row in session.scalars(select(IQ).where(IQ.event_id.is_not(None)).order_by(IQ.id)).all():
+        ev = session.get(Event, row.event_id)
+        band = session.get(ExposureBand, row.event_id)
+        dev = session.get(Study, row.study_id).device_id
+        if dev is not None and dev not in phys:
+            dv = session.get(Device, dev)
+            phys[dev] = physical_id(dv) if dv is not None else dev
+        size_class = ((row.metrics or {}).get("indicator") or {}).get("size_class")
+        fine, coarse = keys_for(session, phys.get(dev, 0) if dev is not None else 0, ev, band,
+                                size_class, _exam(session, band), d)
+        if row.baseline_key != fine or (row.metrics or {}).get("keys") != [fine, coarse]:
+            row.baseline_key = fine
+            if row.metrics is not None and "keys" in row.metrics:
+                row.metrics = {**row.metrics, "keys": [fine, coarse]}
+            n += 1
+    session.commit()
+    say(f"{n} image(s) given new baseline keys")
+    return n
+
+
 def relevel(session: Session, only_unlevelled: bool = False, say=print) -> int:
     """Score again every done image from its stored measurements (the baselines have grown, or
     the scoring changed); no pixels needed. The number of rows updated."""
     from ..db.models import ImageQuality as IQ
 
+    if not only_unlevelled:
+        rekey(session, say)
     q = select(IQ).where(IQ.status == "done")
     if only_unlevelled:
         q = q.where(IQ.level.is_(None))

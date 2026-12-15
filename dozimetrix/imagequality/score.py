@@ -4,7 +4,8 @@
 of a processed image only compare with images of the same exam, projection, patient size and
 processing, so each is read as a percentile of its **baseline**: the scored images of the same
 physical device, exam (else anatomy), projection (else view) and size band (the band the
-protocol states, else the weight or age band, else the console's size class), falling back to
+protocol states, else the patient's band of the exam's type, weight or age, else the console's
+size class), falling back to
 the same group without the size band when that has fewer than MIN_N images.
 
 A sub-score is 100 up to one scale worse than the baseline's median and falls linearly to 0
@@ -61,8 +62,22 @@ def _clean(s) -> str:
     return re.sub(r"[^A-Za-z0-9_.:+-]", "_", str(s or "?"))[:28]
 
 
-def baseline_keys(device_id: int, event, band, size_class: str | None) -> tuple[str, str]:
-    """(fine, coarse) baseline keys of an exposure."""
+def size_label(kind: str, lo: float | None, hi: float | None) -> str:
+    """One label per size band, whichever source gave it: "kg50-80", "mo132-180", "kg110-"."""
+    unit = "kg" if kind == "weight" else "mo"
+    top = "" if hi is None or math.isinf(hi) else f"{hi:g}"
+    return f"{unit}{lo or 0:g}-{top}"
+
+
+def baseline_keys(device_id: int, event, band, size_class: str | None,
+                  kind: str | None = None, bands: dict | None = None) -> tuple[str, str]:
+    """(fine, coarse) baseline keys of an exposure.
+
+    The size band is the one the protocol name states, else the patient's own band of the
+    exam's type (``kind``: ICRP 135, head exams by age, the rest by weight; ``bands`` is
+    rxgroup.Describer.info), else the console's size class. Both sources give the same label
+    for the same band. A patient band of the other type is never used: whether a weight was
+    recorded must not decide which images an image is compared with."""
     exam = f"x{band.exam_code_id}" if band is not None and band.exam_code_id else \
         f"a{_clean((event.anatomy if event is not None else None) or '?').upper()}"
     proj = (band.projection if band is not None and band.projection else None) or \
@@ -71,11 +86,12 @@ def baseline_keys(device_id: int, event, band, size_class: str | None) -> tuple[
     size = None
     if band is not None:
         if band.name_kind:
-            size = f"{band.name_kind}{band.name_lo:g}-{'' if band.name_hi is None else f'{band.name_hi:g}'}"
-        elif band.weight_eu:
-            size = f"w{band.weight_eu}"
-        elif band.age_eu:
-            size = f"a{band.age_eu}"
+            size = size_label(band.name_kind, band.name_lo, band.name_hi)
+        elif kind in ("weight", "age") and bands:
+            key = band.weight_eu if kind == "weight" else band.age_eu
+            got = bands.get(kind, {}).get(key) if key else None
+            if got:
+                size = size_label(kind, got[0], got[1])
     if size is None and size_class:
         size = f"c{size_class}"
     return f"{coarse}|{_clean(size)}", coarse

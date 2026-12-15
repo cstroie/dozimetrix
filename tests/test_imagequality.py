@@ -397,6 +397,22 @@ def test_baseline_keys_fall_back_to_anatomy_and_view():
     assert coarse == "d2|aKNEE_JOINT|AP" and fine == coarse + "|cMEDIUM_PEDIATRIC"
 
 
+def test_baseline_size_band_one_label_whatever_the_source():
+    class B:
+        exam_code_id, projection, name_kind, name_lo, name_hi = 7, "PA", "weight", 50.0, 80.0
+        weight_eu, age_eu = "50-80kg", "18y+"
+    info = {"weight": {"50-80kg": (50.0, 80.0, "")}, "age": {"18y+": (216.0, float("inf"), "")}}
+    named, _ = score.baseline_keys(1, None, B(), None, "weight", info)
+    B.name_kind = None
+    patient, _ = score.baseline_keys(1, None, B(), None, "weight", info)
+    assert named == patient == "d1|x7|PA|kg50-80"
+    # a head exam goes by age; open-ended band
+    assert score.baseline_keys(1, None, B(), None, "age", info)[0] == "d1|x7|PA|mo216-"
+    # a body exam without a recorded weight does not fall back to the age band
+    B.weight_eu = None
+    assert score.baseline_keys(1, None, B(), None, "weight", info)[0] == "d1|x7|PA|_"
+
+
 # ----------------------------------------------------------------------------------- cache
 
 

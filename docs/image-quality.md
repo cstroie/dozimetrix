@@ -108,7 +108,10 @@ On the Discovery: about 0.3-0.6 s and 150 MB per image.
 
 - **Baseline**: the scored images of the same physical device, exam code (else anatomy),
   projection (else view) and size band. The size band is the one the protocol states, else the
-  weight or age band, else GE's size class. When that group has fewer than 20 images, the same
+  patient's band of the exam's type (ICRP 135: head exams by age, the rest by weight; a band of
+  the other type is never used, so whether a weight was recorded does not move an image), else
+  GE's size class. A band gets one label whatever its source (`kg50-80`, `mo132-180`).
+  `dozimetrix iq --relevel` computes every image's keys again before scoring. When that group has fewer than 20 images, the same
   group without the size band is used.
 - **Sub-scores** (0-100) for noise, sharpness, contrast, processing (halo) and framing.
   - Each measure is read as a robust z against the baseline: (value − median) / max(1.4826·MAD,
