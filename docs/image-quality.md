@@ -117,7 +117,9 @@ On the Discovery: about 0.3-0.6 s and 150 MB per image.
     outside the usual spread is marked down. Plain percentile ranks were tried first: they
     marked down the tail of even a uniform group.
 - **Exposure** is absolute:
-  - the DI's TG-116 action (target 100, over 75, under 55, excessive 35, repeat 10);
+  - the DI's TG-116 action (target 100, over 75, under 55, excessive 35, repeat 10). The
+    bands are TG-116's; the points are our own weights, used only to make the level. The
+    study page shows the DI and its band, never these points;
   - detector clipping;
   - without any DI, the noise residual: how much noisier the image is than its baseline's
     log(noise)-log(mAs) line predicts. This catches under-exposure that the processing hid.

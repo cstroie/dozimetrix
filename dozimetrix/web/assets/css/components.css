@@ -473,6 +473,7 @@ dx-data-grid > .panel-head > .count-line { margin-right: auto; }
 .iq-panel .iq-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .iq-panel .iq-subs { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 2px 16px; margin-top: 6px; }
 .iq-panel .iq-sub { display: grid; grid-template-columns: 76px 1fr 28px; gap: 6px; align-items: center; }
+.iq-panel .iq-sub.iq-exp { grid-template-columns: 76px 1fr auto; }
 .iq-panel .iq-bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
 .iq-panel .iq-bar .fill { display: block; height: 100%; }
 .iq-panel .iq-bar .fill.ok { background: var(--ok); }

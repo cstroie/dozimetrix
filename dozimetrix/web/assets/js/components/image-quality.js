@@ -74,7 +74,7 @@ export function iqPanel(s, events) {
   const body = iq.images.length ? iq.images.map((r) => imageCard(s, r, no.get(r.event_uid), iq))
     : [h('p', { class: 'muted small iq-empty' }, waiting(iq) ? loading('Evaluating…') : 'No image scored yet.')];
   return panel('Image quality', { sub: status(iq), cls: 'iq-panel', actions: evaluateButton(s) }, ...body,
-    h('p', { class: 'muted small iq-note' }, 'Relative to the baseline: this device\'s scored images of the same exam, projection and size. Sub-scores 100 = as good as most; the level is not a diagnosis (readers\' grades will anchor it). Noise is read at mid-grey of the display; DI by AAPM TG-116.'));
+    h('p', { class: 'muted small iq-note' }, 'Relative to the baseline: this device\'s scored images of the same exam, projection and size. Sub-scores 100 = as good as most; exposure is the DI and its band; the level is not a diagnosis (readers\' grades will anchor it). Noise is read at mid-grey of the display; DI by AAPM TG-116.'));
 }
 
 function imageCard(s, r, no, iq) {
@@ -84,11 +84,13 @@ function imageCard(s, r, no, iq) {
     r.overall != null ? h('span', { class: 'mono small' }, `${num(r.overall, 0)}/100`) : null,
     r.status !== 'done' ? h('span', { class: 'tag warn', title: r.reason || '' }, r.status) : null,
     r.level == null && r.status === 'done' ? h('span', { class: 'muted small' }, `baseline building: ${r.baseline.n}/${r.baseline.min} comparable images`) : null,
-    r.di != null ? h('span', { class: 'mono small', title: DI_SRC[r.di_source] || '' }, `DI ${num(r.di, 1)}${r.di_source === 'ge_dei' ? ' (GE)' : ''}${r.di_action ? ` · ${r.di_action}${r.di_confirmed === false ? ' (not borne out by the noise)' : ''}` : ''}`)
+    r.subscores.exposure != null && r.di != null && r.di_action && r.di_confirmed !== false ? null // shown in the Exposure row
+      : r.di != null ? h('span', { class: 'mono small', title: DI_SRC[r.di_source] || '' }, `DI ${num(r.di, 1)}${r.di_source === 'ge_dei' ? ' (GE)' : ''}${r.di_action ? ` · ${r.di_action}${r.di_confirmed === false ? ' (not borne out by the noise)' : ''}` : ''}`)
       : (r.ei != null ? h('span', { class: 'mono small', title: 'Exposure index without a target (none configured on the device): compared with this exam\'s usual EI on this room' },
         `EI ${num(r.ei, 0)}${r.ei_rel ? ` · ${num(10 ** (r.ei_rel.db / 10), 1)}× usual (median ${num(r.ei_rel.median, 0)})` : ' · no target'}`) : null));
   const subs = h('div', { class: 'iq-subs' }, SUBS.filter(([k]) => r.subscores[k] != null).map(([k, label]) => {
     const v = r.subscores[k];
+    if (k === 'exposure') return exposureRow(r, label);
     return h('div', { class: 'iq-sub' }, h('span', { class: 'small' }, label),
       h('span', { class: 'iq-bar', title: `${label}: ${v}/100` }, h('span', { class: `fill ${v < 30 ? 'alert' : v < 50 ? 'warn' : 'ok'}`, style: { width: `${v}%` } })),
       h('span', { class: 'mono small r' }, String(v)));
@@ -117,6 +119,30 @@ function imageCard(s, r, no, iq) {
     h('span', { class: 'iq-legend' }, LEGEND.map(([c, t, tip]) => h('span', { title: tip }, h('i', { class: c }), t))))
     : (iq.preview_hidden ? null : h('div', { class: 'iq-preview none muted small' }, 'Image no longer cached'));
   return h('div', { class: 'iq-image', id: `iq-${r.id}` }, img, h('div', { class: 'iq-text' }, head, subs, sug, gradeLine(s, r, iq), details));
+}
+
+const BAND_TAG = { target: 'ok', over: 'warn', under: 'warn', excessive: 'alert', repeat: 'alert' };
+
+/** Exposure in its own terms, not as points: the DI and its AAPM TG-116 band; without a trusted
+ *  DI, the noise against what the mAs predicts; and burned-out anatomy. */
+function exposureRow(r, label) {
+  const parts = [];
+  let tag = null;
+  if (r.di != null && r.di_action && r.di_confirmed !== false) {
+    parts.push(`DI ${r.di > 0 ? '+' : ''}${num(r.di, 1)}`);
+    tag = [BAND_TAG[r.di_action], t(`iq.band_${r.di_action}`)];
+  } else if (r.noise_z != null) {
+    parts.push(`${t('iq.noise_vs_mas')} ${r.noise_z > 0 ? '+' : ''}${num(r.noise_z, 1)} SD`);
+    tag = r.noise_z > 1 ? ['warn', t('iq.noisier')] : ['ok', t('iq.as_expected')];
+  }
+  const clip = r.measures?.clip_raw;
+  if (clip > 0.002) {
+    parts.push(`${t('iq.burned_out')} ${num(clip * 100, 1)} %`);
+    if (!tag || tag[0] === 'ok') tag = ['warn', t('iq.burned_out')];
+  }
+  return h('div', { class: 'iq-sub iq-exp', title: t('iq.exposure_tip') }, h('span', { class: 'small' }, label),
+    h('span', { class: 'mono small' }, parts.join(' · ')),
+    tag ? h('span', { class: `tag ${tag[0]} r` }, tag[1]) : h('span', {}));
 }
 
 const GRADE_WORD = { 5: 'Excellent', 4: 'Good', 3: 'Acceptable', 2: 'Limited', 1: 'Not diagnostic', 0: 'Not gradeable' };

@@ -50,6 +50,7 @@ def study_block(session: Session, study_id: int, data_dir: Path | str) -> dict |
             "di_confirmed": (m.get("score") or {}).get("di_confirmed"),
             "ei": (m.get("indicator") or {}).get("ei"),
             "ei_rel": (m.get("score") or {}).get("ei_rel"),
+            "noise_z": (m.get("score") or {}).get("noise_z"),
             "di_limits": (m.get("indicator") or {}).get("di_limits"),
             "size_class": (m.get("indicator") or {}).get("size_class"),
             "baseline": {"key": ((r.metrics or {}).get("score") or {}).get("baseline")
