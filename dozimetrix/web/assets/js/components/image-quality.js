@@ -79,7 +79,7 @@ export function iqPanel(s, events) {
 
 function imageCard(s, r, no, iq) {
   const head = h('div', { class: 'iq-head' },
-    h('strong', {}, no ? `Exposure ${no}` : 'Image'),
+    h('strong', { title: no ? t('iq.card_tip') : null }, no ? `${t('iq.card')} ${no}` : t('iq.card')),
     r.level != null ? h('span', { class: `tag ${LEVEL_TAG[r.level]}` }, r.label) : null,
     r.overall != null ? h('span', { class: 'mono small' }, `${num(r.overall, 0)}/100`) : null,
     r.status !== 'done' ? h('span', { class: 'tag warn', title: r.reason || '' }, r.status) : null,
