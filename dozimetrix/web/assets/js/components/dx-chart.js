@@ -128,7 +128,9 @@ class DtChart extends HTMLElement {
 
   downloadCSV(name = 'chart') {
     if (!this.csv) return;
-    const esc = (v) => (/[",\n;]/.test(String(v ?? '')) ? `"${String(v).replace(/"/g, '""')}"` : String(v ?? ''));
+    // 12 significant digits drop binary leftovers (8.200000000000001 -> 8.2), never real precision
+    const cell = (v) => (typeof v === 'number' && Number.isFinite(v) ? String(Number(v.toPrecision(12))) : String(v ?? ''));
+    const esc = (v) => { const t = cell(v); return /[",\n;]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
     const text = this.csv.map((r) => r.map(esc).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob(['﻿', text], { type: 'text/csv;charset=utf-8' }));
     h('a', { href: url, download: `${name}.csv` }).click();
