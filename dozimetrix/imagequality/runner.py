@@ -484,7 +484,8 @@ def rekey(session: Session, say=print) -> int:
         size_class = ((row.metrics or {}).get("indicator") or {}).get("size_class")
         fine, coarse = keys_for(session, phys.get(dev, 0) if dev is not None else 0, ev, band,
                                 size_class, _exam(session, band), d)
-        if row.baseline_key != fine or (row.metrics or {}).get("keys") != [fine, coarse]:
+        keys = (row.metrics or {}).get("keys")  # a failed image keeps none
+        if row.baseline_key != fine or (keys is not None and keys != [fine, coarse]):
             row.baseline_key = fine
             if row.metrics is not None and "keys" in row.metrics:
                 row.metrics = {**row.metrics, "keys": [fine, coarse]}
