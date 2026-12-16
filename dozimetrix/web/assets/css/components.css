@@ -514,6 +514,8 @@ dx-data-grid > .panel-head > .count-line { margin-right: auto; }
   .iqg { grid-template-columns: minmax(0, 1fr); }
   .iqg-stage { height: 70vh; }
   .iqg-side { position: static; }
+  /* the grades below the image: side by side, one row when there is room */
+  .iqg-grades { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
 }
 @media (max-width: 575.98px) {
   /* a phone: the image as tall as leaves the grades a thumb's reach below; tap targets 36 px */
