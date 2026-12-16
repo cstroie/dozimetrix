@@ -451,9 +451,9 @@ dx-data-grid > .panel-head > .count-line { margin-right: auto; }
 
 /* Buttons (docs/design-rules.md, 2026-12-10): a group is right-aligned and the main button is the
    rightmost. .actions-end holds a group (secondary, ghost, then the main one); a row or toolbar of
-   filters ending in its primary button pushes that button to the right edge. */
+   filters ending in its primary button pushes that button to the right edge (not in a .jc-end row, whose buttons already sit together on the right). */
 .actions-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); margin-left: auto; }
-:is(.row, .toolbar) > .btn.primary:last-child { margin-left: auto; }
+:is(.row, .toolbar):not(.jc-end) > .btn.primary:last-child { margin-left: auto; }
 /* the study title bar's buttons stay one group on one line: when they do not fit beside the badge or
    the unit switch, the whole group takes the next line */
 .head-acts { flex-wrap: nowrap; }
