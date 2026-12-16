@@ -53,7 +53,7 @@ def header(ds, *, study_uid, sop_uid, modality, patient_id="P1", birth="20180101
     ds.SeriesInstanceUID = sop_uid + ".9"
     ds.Modality = modality
     ds.PatientID = patient_id
-    ds.PatientName = "TEST^PATIENT"
+    ds.PatientName = "SYNTHETIC^PATIENT"  # not "TEST": that marks a test record (demographics)
     ds.PatientBirthDate = birth
     ds.PatientSex = "F"
     ds.StudyDate, ds.StudyTime = study_date, "100000"
