@@ -164,7 +164,7 @@ export function iqViewer() {
     } else {
       const k = drag.touch ? 2 : 1;  // a finger travels less than a mouse
       win = { w: Math.min(2 * FULL, Math.max(256, drag.win.w * Math.exp((dx * k) / 200))),
-        c: Math.min(FULL, Math.max(0, drag.win.c - dy * k * 150)) };
+        c: Math.min(FULL, Math.max(0, drag.win.c + dy * k * 150)) };
       lutDirty = true;
     }
     redraw();
