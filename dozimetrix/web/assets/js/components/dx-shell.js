@@ -4,7 +4,7 @@
 // the context bar; everything else goes into the work area. Also owns the global shortcuts
 // (Ctrl K and "/" open the command palette) and the theme / language buttons.
 
-import { h, icon, section, toast } from '../core/dom.js';
+import { append, h, icon, section, toast } from '../core/dom.js';
 import { t, lang } from '../core/i18n.js';
 import { prefs } from '../core/prefs.js';
 import './dx-command-palette.js';
@@ -217,7 +217,8 @@ function drawAppearance(menu, back) {
   const redraw = () => drawAppearance(menu, back);
   const mode = prefs.get('theme');
   const current = prefs.get('palette') || 'film';
-  menu.replaceChildren(
+  menu.replaceChildren();
+  append(menu, [
     back ? h('button', { class: 'menu-item appearance-view', type: 'button', onclick: back }, icon('back', 16, 1.8), t('shell.back')) : null,
     h('div', { class: 'seg appearance-mode appearance-view', role: 'group', 'aria-label': t('shell.appearance') },
       ['dark', 'light'].map((m) => h('button', { type: 'button', 'aria-pressed': String(m === mode),
@@ -228,7 +229,7 @@ function drawAppearance(menu, back) {
       'aria-checked': String(key === current), onclick: () => { setPalette(key); redraw(); } },
       h('span', { class: 'swatch', 'aria-hidden': 'true', style: { background: `linear-gradient(135deg, ${bg} 0 50%, ${accent} 50% 100%)` } }),
       h('span', { class: 'menu-text' }, h('span', {}, name), h('span', { class: 'muted small' }, t(`palette.${key}`))),
-      key === current ? h('span', { class: 'menu-end' }, icon('check', 14, 2.2)) : null)));
+      key === current ? h('span', { class: 'menu-end' }, icon('check', 14, 2.2)) : null))]);
 }
 
 // Appearance (as in Reporion): dark / light, then the palettes with a swatch; a choice
