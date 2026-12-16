@@ -13,8 +13,9 @@ import { confirmDialog } from '../core/confirm.js';
 import { live } from '../core/live.js';
 import { applyFlagColors } from '../core/flags.js';
 
-// Overview is on the logo in the context bar. Doses, Analysis and Registers carry their own tab bars.
+// Overview: first on the rail on wider screens; on a phone, on the logo in the context bar. Doses, Analysis and Registers carry their own tab bars.
 const NAV = [
+  ['overview', 'index.html', 'overview', 'rail-wide'],
   ['studies', 'studies.html', 'studies'],
   ['charts', 'charts.html', 'charts'],
   ['drl', 'drl.html', 'drl'],
@@ -44,7 +45,7 @@ class DtShell extends HTMLElement {
 
     const rail = h('nav', { class: 'rail', 'aria-label': 'Main' },
       h('a', { class: 'logo', href: 'index.html', 'aria-label': `Dozimetrix · ${t('nav.overview')}`, title: t('nav.overview'), 'aria-current': page === 'overview' ? 'page' : false }, icon('logo', 26, 2)),
-      NAV.map(([key, href, ic]) => h('a', { href, 'aria-current': key === page ? 'page' : false, title: t(`nav.${key}`) },
+      NAV.map(([key, href, ic, cls]) => h('a', { href, class: cls, 'aria-current': key === page ? 'page' : false, title: t(`nav.${key}`) },
         key === 'alerts' ? h('span', { class: 'dot', 'aria-hidden': 'true' }) : null,
         icon(ic, 20), t(`nav.${key}.short`))));
 
