@@ -9,37 +9,51 @@ from __future__ import annotations
 
 import datetime as dt
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from . import nationalid
 from .db.models import AgePrecision, Patient, Study
 
 # A patient whose family or given name is exactly "test" (TEST^SIEMENS, SIM2^TEST, any case)
-# is a test or phantom record. Names that only contain the letters (Bertesteanu, Testa,
-# test100) are not.
+# is a test record; one with the word "fantoma" or "phantom" in either (FANTOMA^CALIBRARE,
+# COLOANA^FANTOMA) is a phantom. Names that only contain the letters (Bertesteanu, Testa,
+# test100, Fantomescu) are not.
 TEST_REASON = "first or last name is 'test'"
+PHANTOM_REASON = "name says phantom ('fantoma')"
+PHANTOM_WORDS = frozenset({"fantoma", "phantom"})
+
+
+def test_name_reason(name: str | None) -> str | None:
+    """Why the name marks a test or phantom record, or None."""
+    parts = [p.strip().lower() for p in (name or "").split("^")[:2]]  # DICOM PN: family^given^...
+    if "test" in parts:
+        return TEST_REASON
+    if any(w in PHANTOM_WORDS for p in parts for w in p.split()):
+        return PHANTOM_REASON
+    return None
 
 
 def is_test_name(name: str | None) -> bool:
-    parts = (name or "").split("^")[:2]  # DICOM PN: family^given^middle^prefix^suffix
-    return any(p.strip().lower() == "test" for p in parts)
+    return test_name_reason(name) is not None
 
 
 def mark_test(pat: Patient) -> bool:
     """Flag the patient as a test record when the name says so; never clears a flag set
     by hand or by another source. True when it changed."""
-    if pat.is_test or not is_test_name(pat.name):
+    reason = None if pat.is_test else test_name_reason(pat.name)
+    if reason is None:
         return False
-    pat.is_test, pat.test_reason = True, pat.test_reason or TEST_REASON
+    pat.is_test, pat.test_reason = True, pat.test_reason or reason
     return True
 
 
 def backfill_test_names(session: Session) -> int:
     """Flag the stored patients whose names mark them as tests. Returns how many."""
     n = 0
-    q = select(Patient).where(Patient.is_test.is_not(True),
-                              func.lower(Patient.name).contains("test"))
+    name = func.lower(Patient.name)
+    q = select(Patient).where(Patient.is_test.is_not(True), or_(
+        name.contains("test"), *(name.contains(w) for w in PHANTOM_WORDS)))
     for pat in session.scalars(q):
         n += mark_test(pat)
     session.flush()

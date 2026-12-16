@@ -106,12 +106,24 @@ def test_test_names():
         assert not demographics.is_test_name(n), n
 
 
+def test_phantom_names():
+    for n in ("FANTOMA^CALIBRARE", "COLOANA^FANTOMA", "Fantoma cap^", "PHANTOM^CT", "X^cap fantoma"):
+        assert demographics.test_name_reason(n) == demographics.PHANTOM_REASON, n
+    for n in ("FANTOMESCU^ION", "POPESCU^FANTOMAS", "A^B^FANTOMA"):
+        assert not demographics.is_test_name(n), n
+    assert demographics.test_name_reason("TEST^FANTOMA  CAP") == demographics.TEST_REASON
+
+
 def test_backfill_test_names(session):
     hit = Patient(pseudo_id="P-T1", name="TEST^CANON")
     miss = Patient(pseudo_id="P-T2", name="GASTESTEANU^DAN")
     manual = Patient(pseudo_id="P-T3", name="TEST^X", is_test=True, test_reason="by hand")
     session.add_all([hit, miss, manual])
     session.flush()
-    assert demographics.backfill_test_names(session) == 1
+    phantom = Patient(pseudo_id="P-T4", name="FANTOMA^CALIBRARE")
+    session.add(phantom)
+    session.flush()
+    assert demographics.backfill_test_names(session) == 2
+    assert phantom.is_test and phantom.test_reason == demographics.PHANTOM_REASON
     assert hit.is_test and hit.test_reason == demographics.TEST_REASON
     assert not miss.is_test and manual.test_reason == "by hand"
