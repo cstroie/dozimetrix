@@ -226,9 +226,19 @@ table.grid.svc-table { width: 100%; min-width: 0; table-layout: auto; }
 .kv dd { margin: 0; text-align: right; }
 
 /* ---------- study detail ---------- */
-.detail { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-start; }
+.detail { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-start; container-type: inline-size; }
 .detail .side { flex: 1 1 300px; max-width: 380px; display: flex; flex-direction: column; gap: var(--sp-3); }
 .detail .main { flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
+/* wrapped (the side no longer fits beside the main column: 300 + 12 + 640 px): the side spans the
+   width, its panels in two columns that fill from the top, as in print */
+@container (max-width: 951.98px) {
+  .detail > .side { flex-basis: 100%; max-width: none; display: block; columns: 300px 2; column-gap: var(--sp-3); }
+  .detail > .side > * { break-inside: avoid; margin: 0 0 var(--sp-3); }
+}
+/* the devices inspector, likewise, once it drops below the table (760 + 12 + 320 px) */
+@container (max-width: 1091.98px) {
+  .detail > .inspector { flex-basis: 100%; max-width: none; }
+}
 .readout { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 9px 12px; border-top: 1px solid var(--line); align-items: baseline; }
 .readout:first-child { border-top: 0; }
 .readout .l { color: var(--muted); font-size: var(--fs-sm); }
