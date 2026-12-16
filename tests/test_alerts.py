@@ -945,3 +945,14 @@ def test_alerts_of_a_ct_awaiting_its_dose_report_are_held(session, world):
     before.source_kind = "ct_header"
     session.flush()
     assert devices.awaiting_dose_report(session, [s.id], NOW) == set()
+
+
+def test_test_patients_raise_no_alerts(session, world):
+    dev, _ = world
+    phantom = Patient(pseudo_id="P-AL-T", name="TEST^PHANTOM", is_test=True)
+    session.add(phantom)
+    session.flush()
+    s = _study(session, dev, phantom, "al.test", NOW, modality="XA", total_rp_dose=6.0,
+               total_dap=60.0, age_days=4000)
+    stats = alerts.evaluate(session, [s.id])
+    assert _alerts(session, s) == {} and stats["new"] == 0

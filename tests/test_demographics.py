@@ -96,3 +96,22 @@ def test_refresh_ages(session):
     assert demographics.refresh_ages(session, [pat.id]) == [st.id]
     assert st.age_precision == AgePrecision.exact
     assert demographics.refresh_ages(session, [pat.id]) == []
+
+
+def test_test_names():
+    for n in ("TEST^SIEMENS", "SIM2^TEST", "test^fantoma cap", "TEST", " Test ^X"):
+        assert demographics.is_test_name(n), n
+    for n in ("BERTESTEANU^ION", "POPESCU^TESTA ION", "test100", "TESTDSA", "TEST SIEMENS",
+              "A^B^TEST", "", None):
+        assert not demographics.is_test_name(n), n
+
+
+def test_backfill_test_names(session):
+    hit = Patient(pseudo_id="P-T1", name="TEST^CANON")
+    miss = Patient(pseudo_id="P-T2", name="GASTESTEANU^DAN")
+    manual = Patient(pseudo_id="P-T3", name="TEST^X", is_test=True, test_reason="by hand")
+    session.add_all([hit, miss, manual])
+    session.flush()
+    assert demographics.backfill_test_names(session) == 1
+    assert hit.is_test and hit.test_reason == demographics.TEST_REASON
+    assert not miss.is_test and manual.test_reason == "by hand"

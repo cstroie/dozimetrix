@@ -9,11 +9,41 @@ from __future__ import annotations
 
 import datetime as dt
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import nationalid
 from .db.models import AgePrecision, Patient, Study
+
+# A patient whose family or given name is exactly "test" (TEST^SIEMENS, SIM2^TEST, any case)
+# is a test or phantom record. Names that only contain the letters (Bertesteanu, Testa,
+# test100) are not.
+TEST_REASON = "first or last name is 'test'"
+
+
+def is_test_name(name: str | None) -> bool:
+    parts = (name or "").split("^")[:2]  # DICOM PN: family^given^middle^prefix^suffix
+    return any(p.strip().lower() == "test" for p in parts)
+
+
+def mark_test(pat: Patient) -> bool:
+    """Flag the patient as a test record when the name says so; never clears a flag set
+    by hand or by another source. True when it changed."""
+    if pat.is_test or not is_test_name(pat.name):
+        return False
+    pat.is_test, pat.test_reason = True, pat.test_reason or TEST_REASON
+    return True
+
+
+def backfill_test_names(session: Session) -> int:
+    """Flag the stored patients whose names mark them as tests. Returns how many."""
+    n = 0
+    q = select(Patient).where(Patient.is_test.is_not(True),
+                              func.lower(Patient.name).contains("test"))
+    for pat in session.scalars(q):
+        n += mark_test(pat)
+    session.flush()
+    return n
 
 
 def _norm_sex(v) -> str | None:

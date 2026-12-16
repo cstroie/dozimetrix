@@ -33,6 +33,7 @@ from .db.models import (
     CodeSystem,
     Device,
     Event,
+    Patient,
     SizeSource,
     Study,
 )
@@ -449,8 +450,12 @@ def evaluate(session: Session, study_ids: Iterable[int],
     ids = sorted(set(study_ids))
     for i in range(0, len(ids), BATCH):
         chunk = ids[i:i + BATCH]
-        studies = list(session.scalars(select(Study).where(Study.id.in_(chunk))
-                                       .order_by(Study.study_datetime, Study.id)))
+        # test and phantom records raise no alerts
+        studies = list(session.scalars(
+            select(Study).where(Study.id.in_(chunk), or_(
+                Study.patient_id.is_(None),
+                Study.patient_id.not_in(select(Patient.id).where(Patient.is_test.is_(True)))))
+            .order_by(Study.study_datetime, Study.id)))
         events: dict[int, list[Event]] = defaultdict(list)
         for e in session.scalars(select(Event).where(Event.study_id.in_(chunk))):
             events[e.study_id].append(e)

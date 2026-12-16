@@ -143,7 +143,10 @@ def zero_doses_as_missing(session: Session) -> int:
 
 
 def recompute_all(session: Session, secret: bytes | None = None) -> list[str]:
-    out = [f"studies with zero doses set to missing: {zero_doses_as_missing(session)}",
+    from . import demographics
+
+    out = [f"patients flagged as tests by name: {demographics.backfill_test_names(session)}",
+           f"studies with zero doses set to missing: {zero_doses_as_missing(session)}",
            f"PET/CT and SPECT/CT studies filed as CT, relabelled: {relabel_hybrid(session)}",
            f"CT studies updated: {recompute_ct_columns(session)}",
            f"studies sharing an administration with another: "

@@ -166,6 +166,7 @@ class Store:
         pat.patient_id = pat.patient_id or pid
         pat.issuer = pat.issuer or p.get("issuer")
         pat.name = pat.name or p.get("name")
+        demographics.mark_test(pat)
         demographics.reconcile(pat, dicom_sex=p.get("sex"), dicom_birth=p.get("birth_date"))
         self.session.flush()
         return pat
