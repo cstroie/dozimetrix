@@ -125,6 +125,19 @@ The web service trusts a proxy only for what it is told to trust:
   `allowed_hosts = ["dose.example.org", "127.0.0.1"]`, the public name and what the proxy
   sends. A non-empty `allowed_hosts` also refuses every other Host header.
 - Set `secure_cookies = true` behind HTTPS.
+- Two-step sign-in (TOTP, any authenticator app). `[security] mfa_required_roles` (default
+  `["admin", "pid"]`: the roles that change the installation or see patient identifiers) must
+  use it: after the password, a user with such a role and no second factor yet is taken to the
+  setup and can use nothing else until it is done. Everyone else can turn it on from the account
+  menu. Setup shows eight single-use recovery codes once. A lost phone: an admin resets the
+  user's second factor (Admin → Users, "Reset 2-step…"); their sessions end. The shared secret is
+  sealed with the site secret, like the HIS password. Every setup, removal, reset and recovery
+  code used is audit-logged; wrong codes count towards the same sign-in throttle.
+  At the code step, "Trust this device" lets that browser skip the code for
+  `[security] trusted_device_days` (default 30; 0 removes the box); the password is still asked.
+  "Sign out everywhere", a new password, changed roles or a reset of the second factor end every
+  trusted browser of that user. Offer it only where workstations are personal: on a shared
+  reporting station the code step is the point.
 
 nginx:
 
@@ -362,6 +375,9 @@ docker compose --profile his up -d his   # HIS worker (needs a HIS server)
   (`restrict,command="rrsync /srv/backups/dozimetrix"` in its `authorized_keys`). Add the host key to
   `known_hosts` first; the script checks it. The mirror deletes what retention removes, so also snapshot that folder if
   you need protection from a compromised production host.
+- Every run warns on stderr, and the services board and Integration page show a warning (not an
+  alert: `/api/health` stays 200), when the backup is unencrypted or has no `DEST`; the script
+  records this in `<data_dir>/backup-last-flags`.
 - Encryption is off by default. `ENCRYPT=age` with `AGE_RECIPIENT` encrypts both archives (`.age`); keep the private key
   off the production host, or the backups cannot be restored. The site secret is inside the archive: without encryption it
   is as exposed as the database.

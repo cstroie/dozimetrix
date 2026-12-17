@@ -47,9 +47,12 @@ function backupSection(bk) {
     : bk.state === 'stale' ? h('span', { class: 'tag alert' }, `last backup ${Math.round(bk.age_h)} h ago`)
     : h('span', { class: 'tag warn' }, 'no backup recorded');
   const when = bk.last_ok ? `${new Date(bk.last_ok).toLocaleString()} · ${ago(Math.round(bk.age_h * 3600))}` : '';
+  const flagText = { unencrypted: 'not encrypted: the archives hold identifiers and the site secret (set ENCRYPT=age)',
+                     'local-only': 'kept on this host only (set DEST)' };
+  const flags = (bk.flags || []).map(f => h('div', null, h('span', { class: 'tag warn' }, flagText[f] || f)));
   return section('Backups', {
     sub: `Expected at least every ${bk.max_hours || 26} h. Read-only: the schedule, destination and encryption are set in backup.conf on the server (docs/deploy.md, “Backup and restore”).` },
-    h('div', { class: 'panel', style: { padding: 'var(--sp-3)' } }, tag, ' ', h('span', { class: 'muted small' }, when)));
+    h('div', { class: 'panel', style: { padding: 'var(--sp-3)' } }, tag, ' ', h('span', { class: 'muted small' }, when), ...flags));
 }
 
 async function render() {

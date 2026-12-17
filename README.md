@@ -163,7 +163,8 @@ are covered in **[INSTALL.md](INSTALL.md)**, with sizing in
 Dozimetrix runs every day on a hospital's live data, and new features land weekly. It is
 **not a certified medical device**. It supports dose monitoring and optimisation, but must not be
 the only basis for a clinical decision about a patient. Check its numbers against the modality
-before acting on them.
+before acting on them. [docs/compliance.md](docs/compliance.md) has the draft intended purpose,
+the GDPR material for your DPO (data map, DPIA and Art. 30 templates) and the security measures.
 
 ## Contributing
 

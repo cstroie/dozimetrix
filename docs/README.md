@@ -8,6 +8,7 @@ Start with the [project README](../README.md) for what Dozimetrix does, and
 | Document | What it covers |
 |---|---|
 | [INSTALL.md](../INSTALL.md) | The installer, choosing generic or a country pack, rootless and Docker installs, updating, troubleshooting |
+| [compliance.md](compliance.md) | GDPR and Romanian law: legal bases, data map, security measures, data subjects' rights, identifier retention, DPIA and Art. 30 templates, NIS2, and the medical device (MDR) status |
 | [deploy.md](deploy.md) | Production: services, reverse proxy, OpenRC, backups, maintenance, HIS/RIS, DICOM nodes, image quality, local DRLs, GDPR subject access |
 | [hardware-requirements.md](hardware-requirements.md) | Sizing by number of studies and rooms, measured on a 600k-study database |
 | [country-packs.md](country-packs.md) | The generic core, the Romanian pack, the population setting, and how to add a country |

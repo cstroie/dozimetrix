@@ -131,11 +131,24 @@ if [ -n "${DEST:-}" ]; then
     rsync -a --delete --exclude=".work.*" --chmod=F600,D700 -e "$SSH" "$STAGING/" "$DEST/"
 fi
 
-# ---- 6. marker for `dozimetrix migrate` -------------------------------------------------------------
+# ---- 6. warnings: what makes this backup weaker than it should be ----------------------------------
+FLAGS=""
+if [ "$ENCRYPT" != age ]; then
+    FLAGS="$FLAGS unencrypted"
+    echo "WARNING: backup is not encrypted (ENCRYPT=$ENCRYPT): the archives hold patient identifiers and the site secret, which undoes the pseudonyms. Set ENCRYPT=age and AGE_RECIPIENT." >&2
+fi
+if [ -z "${DEST:-}" ]; then
+    FLAGS="$FLAGS local-only"
+    echo "WARNING: backup is kept only on this host (DEST is empty): a lost disk or host loses the backups too. Set DEST." >&2
+fi
+FLAGS=${FLAGS# }
+
+# ---- 7. markers for `dozimetrix migrate` and the services board ------------------------------------
+# a timestamp and a flag word list only: world-readable, or the web app (another user) cannot read them
 if [ "$MODE" = docker ]; then
-    dc exec -T web sh -c 'date +%s >/var/lib/dozimetrix/backup-last-ok' || true
+    dc exec -T web sh -c 'date +%s >/var/lib/dozimetrix/backup-last-ok; printf "%s\n" "$1" >/var/lib/dozimetrix/backup-last-flags' _ "$FLAGS" || true
 else
-    # a timestamp only: world-readable, or the web app (another user) reports "no backup recorded"
-    { date +%s >"$DATA_DIR/backup-last-ok" && chmod 644 "$DATA_DIR/backup-last-ok"; } 2>/dev/null || true
+    { date +%s >"$DATA_DIR/backup-last-ok" && chmod 644 "$DATA_DIR/backup-last-ok"
+      printf '%s\n' "$FLAGS" >"$DATA_DIR/backup-last-flags" && chmod 644 "$DATA_DIR/backup-last-flags"; } 2>/dev/null || true
 fi
 echo "backup $STAMP done: $(ls "$STAGING" | grep -c "$STAMP") files in $STAGING${DEST:+, copied to $DEST}"

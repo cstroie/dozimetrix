@@ -14,6 +14,10 @@ session_hours = 12
 secure_cookies = true                        # force Secure cookies (HTTPS-only logins);
                                              # without it they are Secure whenever the
                                              # request arrived over HTTPS
+mfa_required_roles = ["admin", "pid"]        # these roles must use two-step sign-in (TOTP);
+                                             # [] makes it optional for everyone
+trusted_device_days = 30                     # "trust this device" at the code step skips it
+                                             # this long (password still asked); 0 = never
 
 [web]
 host = "127.0.0.1"                           # 0.0.0.0 to listen on every interface

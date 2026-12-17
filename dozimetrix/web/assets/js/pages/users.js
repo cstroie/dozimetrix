@@ -6,7 +6,7 @@ import { confirmDialog, promptDialog } from '../core/confirm.js';
 import '../components/dx-shell.js';
 import { adminTabs } from '../components/admin-tabs.js';
 import { h, clear, append, section, toast } from '../core/dom.js';
-import { users, createUser, updateUser, deleteUser } from '../core/api.js';
+import { users, createUser, updateUser, deleteUser, resetTotp } from '../core/api.js';
 
 const page = document.getElementById('page');
 
@@ -40,6 +40,11 @@ async function render() {
       if (!pw) return;
       try { await updateUser(u.username, { password: pw }); toast(`Password of ${u.username} changed`); } catch (err) { toast(err.message); }
     });
+    const totpReset = u.totp ? h('button', { class: 'btn xs ghost', type: 'button', title: 'A lost phone: remove the second factor and end the sessions' }, 'Reset 2-step…') : null;
+    totpReset?.addEventListener('click', async () => {
+      if (!(await confirmDialog(`Remove the second factor of ${u.username}? Their sessions end. If their roles need one, they set up a new one at the next sign-in.`, { title: 'Reset two-step sign-in', label: 'Reset', danger: true }))) return;
+      try { await resetTotp(u.username); toast(`Second factor of ${u.username} removed`); render(); } catch (err) { toast(err.message); }
+    });
     const remove = h('button', { class: 'btn xs ghost danger', type: 'button', disabled: u.roles.includes('admin'),
       title: u.roles.includes('admin') ? 'Take away the admin role first' : 'Remove this account' }, 'Remove…');
     remove.addEventListener('click', async () => {
@@ -49,7 +54,8 @@ async function render() {
     body.append(h('tr', { class: u.active ? '' : 'muted' },
       h('td', {}, uname), h('td', {}, name), h('td', {}, roles), h('td', {}, active),
       h('td', { class: 'mono small' }, u.last_login ? u.last_login.replace('T', ' ') : 'never'),
-      h('td', {}, save, ' ', reset, ' ', remove)));
+      h('td', { class: 'small' }, u.totp ? 'yes' : u.totp_required ? h('span', { class: 'tag warn' }, 'required, not set up') : 'no'),
+      h('td', {}, save, ' ', reset, ' ', totpReset, totpReset ? ' ' : null, remove)));
   }
   const nu = { username: h('input', { class: 'input mono w-140', placeholder: 'username' }),
     name: h('input', { class: 'input w-160', placeholder: 'full name' }),
@@ -65,7 +71,7 @@ async function render() {
   });
   append(clear(page), [adminTabs('users.html'),
     h('div', { class: 'panel' }, h('div', { class: 'grid-scroll' }, h('table', { class: 'grid' },
-      h('thead', {}, h('tr', {}, ['User', 'Name', 'Roles', 'Active', 'Last login', ''].map((c) => h('th', {}, c)))), body))),
+      h('thead', {}, h('tr', {}, ['User', 'Name', 'Roles', 'Active', 'Last login', '2-step', ''].map((c) => h('th', {}, c)))), body))),
     section('New user', { sub: Object.entries(data.roles).map(([r, help]) => `${r}: ${help}`).join(' · ') },
       h('div', { class: 'toolbar' }, nu.username, nu.name, nu.password, nu.roles, add))]);
 }

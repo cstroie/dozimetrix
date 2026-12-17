@@ -8,7 +8,8 @@ import { append, h, icon, section, toast } from '../core/dom.js';
 import { t, lang } from '../core/i18n.js';
 import { prefs } from '../core/prefs.js';
 import './dx-command-palette.js';
-import { me, logout, changePassword } from '../core/api.js';
+import { me, logout, changePassword, totpDisable } from '../core/api.js';
+import { totpSetupInto } from '../core/mfa.js';
 import { confirmDialog } from '../core/confirm.js';
 import { live } from '../core/live.js';
 import { applyFlagColors } from '../core/flags.js';
@@ -139,6 +140,8 @@ function userMenu() {
           h('span', { class: 'muted small' }, `${u.username} · ${u.roles.join(', ')}`))),
       h('button', { class: 'menu-item', type: 'button', role: 'menuitem', onclick: () => { close(); passwordDialog(); } },
         icon('key', 16, 1.8), t('shell.password')),
+      u.mfa ? h('button', { class: 'menu-item', type: 'button', role: 'menuitem', onclick: () => { close(); totpDialog(u.mfa); } },
+        icon('key', 16, 1.8), t('mfa.menu'), h('span', { class: 'menu-end muted small' }, t(u.mfa.enrolled ? 'mfa.on' : 'mfa.off'))) : null,
       u.roles.includes('admin') ? h('a', { class: 'menu-item', role: 'menuitem', href: 'devices.html',
         'aria-current': document.querySelector('dx-shell')?.getAttribute('page') === 'admin' ? 'page' : false }, icon('admin', 16, 1.8), t('nav.admin')) : null,
       u.roles.includes('reader') || u.roles.includes('admin') ? h('a', { class: 'menu-item', role: 'menuitem', href: 'grading.html',
@@ -181,6 +184,35 @@ export function setPalette(name) {
 async function signOutEverywhere() {
   const yes = await confirmDialog(t('shell.signoutAll.msg'), { title: t('shell.signoutAll'), label: t('shell.signoutAll.ok'), cancel: t('shell.pw.cancel') });
   if (yes) logout(true);
+}
+
+// Two-step sign-in: set it up, or (when the roles do not need it) remove it with a current code.
+function totpDialog(state) {
+  const body = h('div');
+  const dlg = h('dialog', { class: 'pw-dialog' }, section(t('mfa.menu').replace('…', ''), {}, body));
+  const close = () => dlg.close();
+  if (!state.enrolled) {
+    totpSetupInto(body, { cancel: close, onDone: () => { close(); toast(t('mfa.enrolled')); location.reload(); } });
+  } else if (state.required) {
+    body.append(h('p', { class: 'small' }, t('mfa.status.required')),
+      h('div', { class: 'row jc-end' }, h('button', { class: 'btn', type: 'button', onclick: close }, t('shell.pw.cancel'))));
+  } else {
+    const err = h('p', { class: 'error small', role: 'alert' });
+    const code = h('input', { class: 'input mono', name: 'code', autocomplete: 'one-time-code', maxlength: '32', required: true, 'aria-label': t('mfa.code') });
+    const form = h('form', {}, h('p', { class: 'small' }, t('mfa.status.on')),
+      h('label', { class: 'pw-field' }, h('span', { class: 'muted small' }, t('mfa.code')), code), err,
+      h('div', { class: 'row jc-end' }, h('button', { class: 'btn', type: 'button', onclick: close }, t('shell.pw.cancel')),
+        h('button', { class: 'btn primary danger', type: 'submit' }, t('mfa.disable'))));
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try { await totpDisable(code.value); close(); toast(t('mfa.disabled')); location.reload(); }
+      catch (ex) { err.textContent = ex.message; }
+    });
+    body.append(form);
+  }
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
 }
 
 function passwordDialog() {

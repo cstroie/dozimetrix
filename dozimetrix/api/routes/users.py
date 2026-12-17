@@ -42,7 +42,11 @@ def register(app, h) -> dict:
     def user_list(user: User = Depends(admin_user), session: Session = Depends(db)):
         from ... import users
 
-        return {"users": users.listing(session), "roles": users.ROLE_HELP}
+        rows = users.listing(session)
+        need = set(h.settings.mfa_required_roles)
+        for r in rows:
+            r["totp_required"] = bool(need & set(r["roles"]))
+        return {"users": rows, "roles": users.ROLE_HELP}
 
     @app.post("/api/users")
     def user_create(body: UserIn, request: Request, user: User = Depends(admin_user),
