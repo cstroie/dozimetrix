@@ -78,6 +78,7 @@ follow-ups (see `qa.py`). Not built: a PDF digest, organ dose. Unchecked: no CT 
 14. **SSDE from images.** Water-equivalent diameter from the localizer or axial images, so SSDE
     covers every scanner, not only RDSR Dw cases (Radimetrics). Needs image retrieval (C-GET of
     the localizer), which is heavy on the PACS.
+    *Built for one calibrated scanner (Siemens Emotion 16): `topogram.py`, `event.wed_topo_mm` / `wed_topo_method`, QR step after the dose report (`[ingest] topogram_dw`, off by default; new studies only, no backfill). Dw from the topogram row integral, k per kV fitted against axial Dw (AAPM 220). Held-out: 15/15 accepted exams within ±10 % (bias +1.8 %, SD 3.5 %); about 40 % of exams accepted, the rest refused (topogram at 120 mA, partial coverage, limbs, uncalibrated kV). Shown per study with † and "estimated from the topogram"; kept out of statistics, alerts and surveys; never exported as the RDSR's measured Dw. Other scanners need their own calibration.*
 15. **Patient centering in CT.** Isocentre offset from the localizer; off-centre patients get
     wrong tube current modulation. Needs images too.
     *Built, **unverified**: `centering.py`, `ct_centering`, `/api/reports/centering`, CLI `centering FILE`. Off by default (`[ingest] measure_centering`); tested only on a synthetic phantom; no PACS retrieval added. Check it on a phantom placed off the isocentre before turning it on.*
