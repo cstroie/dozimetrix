@@ -90,7 +90,7 @@ f.addEventListener('submit', async (ev) => {
   } catch { /* the server cannot be reached: r stays null */ }
   if (r && r.ok) {
     const body = await r.json().catch(() => ({}));
-    if (body.mfa === 'code') { setBusy(false); show('code'); return; }
+    if (body.mfa === 'code') { trustDays = body.trust_days || 0; setBusy(false); show('code'); return; }
     if (body.mfa === 'enrol') { setBusy(false); show('enrol'); return; }
     location.replace(safeNext(params.get('next')));
     return;
@@ -108,12 +108,17 @@ const err2 = document.getElementById('err2');
 const go2 = document.getElementById('go2');
 const enrol = document.getElementById('enrol');
 const done = () => location.replace(safeNext(params.get('next')));
+let trustDays = 0;  // the server's [security] trusted_device_days; 0 hides the box
 
 function show(which) {
   f.hidden = which !== 'password';
   f2.hidden = which !== 'code';
   enrol.hidden = which !== 'enrol';
-  if (which === 'code') f2.elements.code.focus();
+  if (which === 'code') {
+    document.getElementById('trust-row').hidden = !trustDays;
+    document.getElementById('trust-label').textContent = t('mfa.trust').replace('{n}', Math.round(trustDays));
+    f2.elements.code.focus();
+  }
   if (which === 'enrol') totpSetupInto(document.getElementById('enrol-body'), { onDone: done });
 }
 
@@ -123,7 +128,7 @@ f2.addEventListener('submit', async (ev) => {
   err2.textContent = '';
   let r = null;
   try {
-    r = await fetch('/api/login/totp', { method: 'POST', body: JSON.stringify({ code: f2.elements.code.value }),
+    r = await fetch('/api/login/totp', { method: 'POST', body: JSON.stringify({ code: f2.elements.code.value, trust: f2.elements.trust.checked }),
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' } });
   } catch { /* unreachable: r stays null */ }
   go2.disabled = false;

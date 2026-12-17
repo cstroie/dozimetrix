@@ -133,6 +133,11 @@ The web service trusts a proxy only for what it is told to trust:
   user's second factor (Admin → Users, "Reset 2-step…"); their sessions end. The shared secret is
   sealed with the site secret, like the HIS password. Every setup, removal, reset and recovery
   code used is audit-logged; wrong codes count towards the same sign-in throttle.
+  At the code step, "Trust this device" lets that browser skip the code for
+  `[security] trusted_device_days` (default 30; 0 removes the box); the password is still asked.
+  "Sign out everywhere", a new password, changed roles or a reset of the second factor end every
+  trusted browser of that user. Offer it only where workstations are personal: on a shared
+  reporting station the code step is the point.
 
 nginx:
 

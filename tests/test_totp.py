@@ -85,7 +85,7 @@ def test_policy_setup_and_code_step(app_parts):
     client.cookies.clear()
 
     r = client.post("/api/login", json={"username": "boss", "password": "boss-pass-123"})
-    assert r.json() == {"mfa": "code"}
+    assert r.json()["mfa"] == "code"
     assert client.get("/api/me").status_code == 401  # the password alone is not a session
     assert client.post("/api/login/totp", json={"code": "123456"}).status_code == 401
     # the code used at setup is spent: the next step's code
@@ -152,3 +152,27 @@ def test_expired_pending_step(app_parts, monkeypatch):
     monkeypatch.setattr(time, "time", lambda: real() + 400)
     code = totp.code_at(key, totp.step_of())
     assert client.post("/api/login/totp", json={"code": code}).status_code == 401
+
+
+def test_trusted_device_skips_the_code_until_signed_out_everywhere(app_parts):
+    client, maker = app_parts
+    key, _codes = _enrol(client, "boss", "boss-pass-123")
+    client.post("/api/logout")
+    client.cookies.clear()
+    r = client.post("/api/login", json={"username": "boss", "password": "boss-pass-123"})
+    assert r.json() == {"mfa": "code", "trust_days": 30.0}
+    client.post("/api/login/totp", json={"code": totp.code_at(key, totp.step_of() + 1),
+                                         "trust": True})
+    assert "dt_trust" in client.cookies
+    client.post("/api/logout")  # this browser only: the trust stays
+    r = client.post("/api/login", json={"username": "boss", "password": "boss-pass-123"})
+    assert r.json()["username"] == "boss"  # no code step
+    assert client.post("/api/login", json={"username": "boss", "password": "wrong-pass-12"}
+                       ).status_code == 401  # the password is still needed
+    with maker() as s:
+        detail = s.query(AuditLog).filter_by(action="login").order_by(AuditLog.id.desc()).first().detail
+    assert detail == {"factor": "trusted-device"}
+    client.post("/api/login", json={"username": "boss", "password": "boss-pass-123"})
+    client.post("/api/logout/all")  # ends the trust too
+    r = client.post("/api/login", json={"username": "boss", "password": "boss-pass-123"})
+    assert r.json()["mfa"] == "code"

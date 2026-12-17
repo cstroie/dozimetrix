@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from ... import secretbox, totp
 from ...db.models import User
 from ...security import hash_password, read_token, sign_token, verify_password
-from ..app import MFA_COOKIE, _audit, _me  # imported when create_app() runs
+from ..app import MFA_COOKIE, TRUST_COOKIE, _audit, _me  # imported when create_app() runs
 
 SETUP_COOKIE = "dt_totp_setup"
 SETUP_SECONDS = 600
@@ -18,6 +18,10 @@ SETUP_SECONDS = 600
 
 class CodeIn(BaseModel):
     code: str = Field(min_length=1, max_length=32)
+
+
+class LoginCodeIn(CodeIn):
+    trust: bool = False  # trust this browser: skip the code step for a while
 
 
 def register(app, h) -> dict:
@@ -53,7 +57,7 @@ def register(app, h) -> dict:
         h.set_session_cookie(request, response, user)
 
     @app.post("/api/login/totp")
-    def login_totp(body: CodeIn, request: Request, response: Response,
+    def login_totp(body: LoginCodeIn, request: Request, response: Response,
                    session: Session = Depends(db)):
         """The second step of signing in: the code from the app, or a recovery code."""
         import datetime as dt
@@ -74,11 +78,20 @@ def register(app, h) -> dict:
             raise HTTPException(401, "invalid code")
         h.throttle.clear(request, "totp", user.username, session)
         user.last_login_at = dt.datetime.now()
-        _audit(session, request, user, "login", user.username,
-               {"factor": factor, "recovery_left": len(user.recovery_hashes or [])}
-               if factor == "recovery" else {"factor": factor})
+        trust = body.trust and settings.trusted_device_days > 0
+        detail = {"factor": factor, "trust_device": trust}
+        if factor == "recovery":
+            detail["recovery_left"] = len(user.recovery_hashes or [])
+        _audit(session, request, user, "login", user.username, detail)
         session.commit()
         response.delete_cookie(MFA_COOKIE, path="/api/login")
+        if trust:
+            seconds = int(settings.trusted_device_days * 86400)
+            response.set_cookie(TRUST_COOKIE,
+                                sign_token(secret, "trust", {"uid": user.id, "s": h._stamp(user)},
+                                           seconds),
+                                httponly=True, samesite="strict", max_age=seconds,
+                                path="/api/login", secure=_secure(request))
         h.set_session_cookie(request, response, user)
         return {**_me(user), "recovery_left": len(user.recovery_hashes or [])}
 

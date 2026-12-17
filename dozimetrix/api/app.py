@@ -44,6 +44,7 @@ from ..security import (
     load_or_create_secret,
     login_name_tag,
     read_session_token,
+    read_token,
     session_stamp,
     sign_session,
     sign_token,
@@ -58,6 +59,7 @@ SETUP_HTML = Path(__file__).resolve().parent / "setup.html"
 COOKIE = "dt_session"
 MFA_COOKIE = "dt_mfa"  # between the password and the second factor: 5 minutes, nothing else
 MFA_SECONDS = 300
+TRUST_COOKIE = "dt_trust"  # a browser that skips the code step (routes/mfa.py)
 # what a user whose roles need a second factor, and who has none yet, may still reach
 MFA_ENROL_PATHS = frozenset({"/api/me", "/api/me/totp/setup", "/api/me/totp/confirm",
                              "/api/logout", "/api/logout/all"})
@@ -615,20 +617,29 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
             throttle.clear(request, "login", body.username, session)
         # a name that matches no account may be a password typed in the wrong field: only a tag
         typed = body.username if user else login_name_tag(secret, body.username)
-        _audit(session, request, user if ok else None, "login" if ok else "login_failed", typed)
+        trust = read_token(secret, "trust", request.cookies.get(TRUST_COOKIE)) if ok else None
+        # a browser the user trusted at the code step: the password is enough here. Signing
+        # out everywhere, a new password or a reset of the second factor end the trust.
+        trusted = bool(ok and user.totp_secret and settings.trusted_device_days > 0 and trust
+                       and trust.get("uid") == user.id and trust.get("s") == _stamp(user))
+        if not ok:
+            _audit(session, request, None, "login_failed", typed)
+        elif not user.totp_secret or trusted:  # with a code step, routes/mfa.py writes "login"
+            _audit(session, request, user, "login", typed,
+                   {"factor": "trusted-device"} if trusted else None)
         if locked:  # an address or a name is locked: one row, the refused attempts write none
             _audit(session, request, None, "login_throttled", typed)
         session.commit()
         if not ok:
             raise HTTPException(401, "invalid username or password")
-        if user.totp_secret:
+        if user.totp_secret and not trusted:
             # the password is right; the session waits for the code (POST /api/login/totp)
             response.set_cookie(
                 MFA_COOKIE, sign_token(secret, "mfa", {"uid": user.id, "s": _stamp(user)},
                                        MFA_SECONDS),
                 httponly=True, samesite="strict", max_age=MFA_SECONDS, path="/api/login",
                 secure=settings.secure_cookies or request.url.scheme == "https")
-            return {"mfa": "code"}
+            return {"mfa": "code", "trust_days": settings.trusted_device_days}
         user.last_login_at = dt.datetime.now()
         session.commit()
         set_session_cookie(request, response, user)

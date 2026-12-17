@@ -34,6 +34,9 @@ class Settings:
     secure_cookies: bool = False  # set true behind HTTPS
     # [security] mfa_required_roles: users with any of these roles must use a second factor
     mfa_required_roles: list[str] = field(default_factory=lambda: list(DEFAULT_MFA_ROLES))
+    # [security] trusted_device_days: a browser trusted at the code step skips it this long
+    # (the password is still asked); 0 = never
+    trusted_device_days: float = 30.0
     # web UI / API
     web_host: str = "127.0.0.1"
     web_port: int = 8104
@@ -173,6 +176,8 @@ def load_settings() -> Settings:
                 s.secret_file = Path(sec["secret_file"]).expanduser()
             s.session_hours = float(sec.get("session_hours", s.session_hours))
             s.secure_cookies = bool(sec.get("secure_cookies", s.secure_cookies))
+            s.trusted_device_days = max(0.0, float(sec.get("trusted_device_days",
+                                                           s.trusted_device_days)))
             if "mfa_required_roles" in sec:
                 v = sec["mfa_required_roles"]
                 s.mfa_required_roles = [r.strip() for r in (v.split(",") if isinstance(v, str) else v)
