@@ -60,7 +60,8 @@ export async function totpSetupInto(host, { onDone, cancel } = {}) {
   code.focus();
 }
 
-function showCodes(host, codes, onDone) {
+/** The recovery codes, shown once, with Copy; `onDone()` when the user says they are saved. */
+export function showCodes(host, codes, onDone) {
   const done = h('button', { class: 'btn primary', type: 'button', onclick: () => onDone?.() }, t('mfa.codes.done'));
   const copy = h('button', { class: 'btn', type: 'button', onclick: async () => {
     try { await navigator.clipboard.writeText(codes.join('\n')); copy.textContent = t('mfa.codes.copied'); } catch { /* no clipboard: they can select the text */ }

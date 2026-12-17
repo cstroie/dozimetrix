@@ -74,7 +74,7 @@ def _enrol(client, user, pw):
     codes = client.post("/api/me/totp/confirm",
                         json={"code": totp.code_at(key, totp.step_of())}).json()["recovery_codes"]
     assert client.get("/api/me").json()["mfa"] == {"enrolled": True, "required": True,
-                                                    "enrol_now": False}
+                                                    "enrol_now": False, "recovery_left": 8}
     return key, codes
 
 
@@ -176,3 +176,48 @@ def test_trusted_device_skips_the_code_until_signed_out_everywhere(app_parts):
     client.post("/api/logout/all")  # ends the trust too
     r = client.post("/api/login", json={"username": "boss", "password": "boss-pass-123"})
     assert r.json()["mfa"] == "code"
+
+
+def test_cli_reset_for_a_lone_admin(app_parts, capsys):
+    from dozimetrix import cli
+
+    client, maker = app_parts
+    url = str(client.app.state.settings.database_url)
+    _enrol(client, "boss", "boss-pass-123")
+    assert client.get("/api/me").status_code == 200
+    assert cli.main(["user", "totp-reset", "nobody", "--url", url]) == 2
+    assert cli.main(["user", "list", "--url", url]) == 0
+    assert "2-step" in capsys.readouterr().out
+    assert cli.main(["user", "totp-reset", "boss", "--url", url]) == 0
+    assert client.get("/api/me").status_code == 401  # the session ended
+    with maker() as s:
+        u = s.query(User).filter_by(username="boss").one()
+        assert u.totp_secret is None and u.recovery_hashes is None
+        row = s.query(AuditLog).filter_by(action="user.totp.reset").one()
+        assert row.username.startswith("cli:") and row.target == "user:boss"
+    client.cookies.clear()
+    r = client.post("/api/login", json={"username": "boss", "password": "boss-pass-123"})
+    assert r.json()["mfa"] == "enrol"  # the role still needs one: set up afresh
+    assert cli.main(["user", "totp-reset", "boss", "--url", url]) == 0  # nothing to do
+
+
+def test_new_recovery_codes_need_a_code_from_the_app(app_parts):
+    client, maker = app_parts
+    key, old = _enrol(client, "boss", "boss-pass-123")
+    step = totp.step_of()
+    assert client.post("/api/me/totp/recovery", json={"code": old[0]}).status_code == 400
+    assert client.post("/api/me/totp/recovery",
+                       json={"code": totp.code_at(key, step)}).status_code == 400  # spent at setup
+    r = client.post("/api/me/totp/recovery", json={"code": totp.code_at(key, step + 1)})
+    assert r.status_code == 200
+    new = r.json()["recovery_codes"]
+    assert len(new) == 8 and not set(new) & set(old)
+    assert client.get("/api/me").json()["mfa"]["recovery_left"] == 8
+    assert client.get("/api/me").status_code == 200  # the session stays
+    client.post("/api/logout")
+    client.cookies.clear()
+    client.post("/api/login", json={"username": "boss", "password": "boss-pass-123"})
+    assert client.post("/api/login/totp", json={"code": old[1]}).status_code == 401  # old ones gone
+    assert client.post("/api/login/totp", json={"code": new[0]}).status_code == 200
+    with maker() as s:
+        assert s.query(AuditLog).filter_by(action="user.totp.recovery_new").count() == 1
