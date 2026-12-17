@@ -46,6 +46,11 @@ retrieve = "get"                             # get (C-GET, no PACS setup) | move
 modalities = ["CT", "DX", "CR", "RF", "XA", "MG", "SR"]   # queried one at a time
 # max_results = 500                          # the PACS's C-FIND cap; days are split if hit
 
+[ingest]
+# topogram_dw = false                        # estimate Dw from the topogram when a calibrated CT reports
+#                                            # none, for a per-study SSDE marked as estimated
+#                                            # (topogram.py); one extra image per CT study from the PACS
+
 [qr]
 # the dozimetrix-qr daemon (qr --loop); --days and --interval on the command line override these
 # days = 2                                   # studies of the last N days, re-queried on every run

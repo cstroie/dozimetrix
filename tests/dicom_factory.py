@@ -248,6 +248,37 @@ def ct_series_image(study_uid="1.2.3.600", sop_uid="1.2.3.600.1", series_uid="1.
     return ds
 
 
+def topogram(study_uid="1.2.3.700", sop_uid="1.2.3.700.1", series_uid="1.2.3.700.9",
+             radius_mm=100.0, rows=(100, 400), kvp=130, ma=25, spacing=1.0, z0=0.0, bg=973,
+             per_mm=1.0):
+    """A synthetic lateral topogram of a water cylinder: in the scanned rows each column holds
+    the air background plus ``per_mm`` counts per mm of path (chord of the circle); rows
+    outside ``rows`` are 0, as the scanner writes outside the field. No patient data."""
+    import numpy as np
+
+    ds = ct_image(study_uid, sop_uid, operator=None, physician=None)
+    ds.SeriesInstanceUID = series_uid
+    ds.ImageType = ["ORIGINAL", "PRIMARY", "LOCALIZER", "CT_SOM5 TOP"]
+    ds.KVP, ds.XRayTubeCurrent = kvp, ma
+    ds.PixelSpacing = [spacing, spacing]
+    ds.ImagePositionPatient = [0, -256.0, z0]
+    ds.ImageOrientationPatient = [0, 1, 0, 0, 0, -1]
+    x = (np.arange(512) - 255.5) * spacing
+    chord = 2 * np.sqrt(np.clip(radius_mm ** 2 - x ** 2, 0, None))
+    a = np.zeros((512, 512), np.uint16)
+    a[rows[0]:rows[1], :] = (bg + per_mm * chord).astype(np.uint16)
+    ds.Rows = ds.Columns = 512
+    ds.BitsAllocated, ds.BitsStored, ds.HighBit, ds.PixelRepresentation = 16, 12, 11, 0
+    ds.SamplesPerPixel, ds.PhotometricInterpretation = 1, "MONOCHROME2"
+    ds.RescaleSlope, ds.RescaleIntercept = 1, -1024
+    ds.PixelData = a.tobytes()
+    from pydicom.dataset import FileMetaDataset
+    from pydicom.uid import ExplicitVRLittleEndian
+    ds.file_meta = FileMetaDataset()
+    ds.file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
+    return ds
+
+
 def pet_image(study_uid="1.2.3.500", sop_uid="1.2.3.500.1", mbq=185.0, agent="Fluorodeoxyglucose"):
     ds = header(Dataset(), study_uid=study_uid, sop_uid=sop_uid, modality="PT")
     ds.SOPClassUID = PET
