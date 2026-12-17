@@ -167,6 +167,10 @@ class GlandularityIn(BaseModel):
     percent: float | None = None  # 0..100, None removes it
 
 
+class PhantomIn(BaseModel):
+    phantom: bool | None  # True / False for this study; None follows the patient's flag
+
+
 class IndicationIn(BaseModel):
     code: str | None = None
 

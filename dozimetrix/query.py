@@ -177,6 +177,21 @@ def _test_patients():
     return select(Patient.id).where(Patient.is_test.is_(True))
 
 
+def test_study() -> ColumnElement:
+    """The study is a test or phantom: its own flag (set by an admin) when set, otherwise its
+    patient's (the name rules). Never NULL, so ``not_()`` of it is the complement."""
+    return or_(Study.is_test.is_(True),
+               and_(Study.is_test.is_(None), Study.patient_id.is_not(None),
+                    Study.patient_id.in_(_test_patients())))
+
+
+def is_test_study(study: Study, patient: Patient | None) -> bool:
+    """``test_study()`` for a loaded study."""
+    if study.is_test is not None:
+        return bool(study.is_test)
+    return bool(patient is not None and patient.is_test)
+
+
 def _indication(v: str) -> ColumnElement:
     """Studies coded with one of the indication codes (``TRA-*``: a whole chapter);
     suggestions that nobody confirmed don't count."""
@@ -321,8 +336,7 @@ def conditions(tokens: list[Token], now: dt.datetime,
             continue
         if t.key == "phantom":  # also lifts the default exclusion below
             phantom_allowed = phantom_allowed or not t.neg
-            is_test = and_(Study.patient_id.is_not(None), Study.patient_id.in_(_test_patients()))
-            conds.append(not_(is_test) if t.neg else is_test)
+            conds.append(not_(test_study()) if t.neg else test_study())
             continue
         build = BUILDERS.get(t.key)
         if build is None:
@@ -330,8 +344,7 @@ def conditions(tokens: list[Token], now: dt.datetime,
         c = build(t.value, now, overrides)
         conds.append(not_(c) if t.neg else c)
     if not phantom_allowed:
-        conds.append(or_(Study.patient_id.is_(None),
-                         Study.patient_id.not_in(_test_patients())))
+        conds.append(not_(test_study()))
     return conds
 
 

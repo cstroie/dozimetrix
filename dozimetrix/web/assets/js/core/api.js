@@ -716,6 +716,8 @@ export const createUser = (u) => send('POST', '/api/users', u);
 export const updateUser = (username, patch) => send('PATCH', `/api/users/${encodeURIComponent(username)}`, patch);
 export const deleteUser = (username) => send('DELETE', `/api/users/${encodeURIComponent(username)}`);
 /** PUT /api/patients/{pseudo}/dispute (admin): note = text opens a dispute, null closes it */
+/** PUT /api/studies/{id}/phantom {phantom: true|false|null} (admin): null follows the patient's flag. */
+export const setPhantom = (id, phantom) => send('PUT', `/api/studies/${id}/phantom`, { phantom });
 export const setDispute = (pseudo, note) => send('PUT', `/api/patients/${encodeURIComponent(pseudo)}/dispute`, { note });
 export const resetTotp = (username) => send('POST', `/api/users/${encodeURIComponent(username)}/totp/reset`);
 

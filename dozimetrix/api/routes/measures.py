@@ -8,9 +8,16 @@ from sqlalchemy.orm import Session
 
 from ... import devices as device_registry
 from ... import query as querylang
-from ...db.models import Study, User
+from ...db.models import Alert, Study, User
 from .. import data
-from ..app import ActionIn, GlandularityIn, IndicationIn, IndicationMapIn, _audit  # imported when create_app() runs
+from ..app import (  # imported when create_app() runs
+    ActionIn,
+    GlandularityIn,
+    IndicationIn,
+    IndicationMapIn,
+    PhantomIn,
+    _audit,
+)
 
 
 def register(app, h) -> dict:
@@ -145,6 +152,36 @@ def register(app, h) -> dict:
                {"from": before, "to": body.percent})
         session.commit()
         return {"study_id": study_id, "glandularity_pct": st.glandularity_pct}
+
+    @app.put("/api/studies/{study_id}/phantom")
+    def study_phantom(study_id: int, body: PhantomIn, request: Request,
+                      user: User = Depends(admin_user), session: Session = Depends(db)):
+        """Mark a study as a test or phantom one (or not): ``null`` follows the patient's flag
+        again. A test study is left out of lists, statistics and DRLs and raises no alerts: its
+        open alerts are acknowledged; a study that stops being one gets them back open (those
+        acknowledged by the marking, not by a person) and is checked again."""
+        from ... import alerts
+
+        st = session.get(Study, study_id)
+        if st is None:
+            raise HTTPException(404, "study not found")
+        was, before = data.test_state(st, st.patient)["is"], st.is_test
+        st.is_test = body.phantom
+        session.flush()
+        now = data.test_state(st, st.patient)["is"]
+        stats = {"acknowledged": 0, "reopened": 0, "new_alerts": 0}
+        if now and not was:
+            ids = list(session.scalars(select(Alert.id).where(
+                Alert.study_id == study_id, Alert.status == "open")))
+            stats["acknowledged"] = alerts.acknowledge(session, ids, user.username,
+                                                       alerts.TEST_STUDY_ACK, clock())
+        elif was and not now:  # undo what marking did, then check it as any study
+            stats["reopened"] = alerts.reopen_test_acks(session, study_id)
+            stats["new_alerts"] = alerts.evaluate(session, [study_id])["new"]
+        _audit(session, request, user, "study.phantom", f"study:{study_id}",
+               {"from": before, "to": body.phantom, "test": now, **stats})
+        session.commit()
+        return {"study_id": study_id, "test_state": data.test_state(st, st.patient), **stats}
 
     @app.put("/api/patients/{pseudo}/dispute")
     def patient_dispute(pseudo: str, request: Request, body: dict = Body(...),  # noqa: B008

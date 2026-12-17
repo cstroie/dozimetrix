@@ -13,7 +13,7 @@ import { h, toast, loading, esc, panelHead, pageHead } from '../core/dom.js';
 import { hisPanel, weightNote } from '../components/his-panel.js';
 import { t } from '../core/i18n.js';
 import { num, dap, dapUnit, mgy, mmss, clock, DAP_UNITS } from '../core/format.js';
-import { rdsrUrl, doseStatementHref, study, studyLabel, isSample, identifyStudy, ackAlert, skinDose, dropCache, me, setDispute } from '../core/api.js';
+import { rdsrUrl, doseStatementHref, study, studyLabel, isSample, identifyStudy, ackAlert, skinDose, dropCache, me, setDispute, setPhantom } from '../core/api.js';
 import { renderStudy, onUnitChange } from './study-generic.js';
 import { live } from '../core/live.js';
 import { prefs } from '../core/prefs.js';
@@ -231,6 +231,41 @@ export function identityLink(s, pseudo) {
       wrap.append(' ', btn);
     }).catch(() => {});
   }
+  wrap.append(' ', phantomControl(s));
+  return wrap;
+}
+
+const tf = (key, vars) => Object.entries(vars).reduce((x, [k, v]) => x.replaceAll(`{${k}}`, v), t(key));
+
+/** Test / phantom state of the study: a tag when it is one, and for an admin the button that
+ *  turns it over. The study keeps its own choice only where it differs from the patient's flag
+ *  (the name rules), so marking back to the patient's state means "follow the patient" again. */
+export function phantomControl(s) {
+  const st = s.test_state || { is: false, set: null, patient: false, by: null };
+  const source = st.by === 'name' ? t('study.phantom.byname') : t('study.phantom.byimport');
+  const why = st.set === null ? (st.patient ? source : '')
+    : st.is ? t('study.phantom.byadmin') : (st.patient ? `${t('study.phantom.override')} ${source}` : '');
+  const wrap = h('span', {},
+    st.is ? h('span', { class: 'tag warn', title: `${t('study.phantom.tag.title')} ${why}`.trim() }, t('study.phantom.tag')) : null);
+  if (isSample) return wrap;
+  me().then((u) => {
+    if (!u.roles.includes('admin')) return;
+    const mark = !st.is;
+    const k = mark ? 'mark' : 'unmark';
+    const btn = h('button', { class: 'btn xs ghost no-print', type: 'button',
+      title: `${t(`study.phantom.${k}.title`)}${why ? ` ${why}` : ''}` }, t(`study.phantom.${k}`));
+    btn.addEventListener('click', async () => {
+      if (!(await confirmDialog(t(`study.phantom.${k}.confirm`), { title: t(`study.phantom.${k}.head`), label: t(`study.phantom.${k}.label`) }))) return;
+      btn.disabled = true;
+      try {
+        const r = await setPhantom(s.id, mark === st.patient ? null : mark);
+        if (r.acknowledged) toast(tf('study.phantom.acked', { n: r.acknowledged }));
+        else if (r.new_alerts) toast(tf('study.phantom.alerts', { n: r.new_alerts }));
+        dropCache(); setTimeout(() => location.reload(), r.acknowledged || r.new_alerts ? 600 : 0);
+      } catch (err) { toast(err.message); btn.disabled = false; }
+    });
+    wrap.append(st.is ? ' ' : '', btn);
+  }).catch(() => {});
   return wrap;
 }
 

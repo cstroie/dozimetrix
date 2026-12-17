@@ -23,7 +23,7 @@ from ..devices import label as device_label
 from ..hybrid import label as modality_label
 from ..patient_age import format_age
 from ..qa import Factors, factor_at
-from ..query import QueryError, checked_conditions, conditions, parse, refuse_errors
+from ..query import QueryError, checked_conditions, conditions, is_test_study, parse, refuse_errors
 from ..reports.exposure import stored_di
 from ..stats import plausible_di
 
@@ -420,6 +420,20 @@ def _patient_summary(s: Study, p: Patient | None) -> dict:
             "identifiers_removed": bool(p and p.patient_id is None and p.legacy_sha256 is None)}
 
 
+def test_state(s: Study, p: Patient | None) -> dict:
+    """Whether the study is a test or phantom one (left out of lists, statistics and alerts),
+    and why: ``set`` is the admin's choice for this study (None: follow the patient),
+    ``patient`` the patient's flag and ``by`` what set it: ``name`` (the name rules) or
+    ``import`` (another source). The stored reason itself is never sent: an imported one
+    may quote the name."""
+    from ..demographics import PHANTOM_REASON, TEST_REASON
+
+    flagged = bool(p and p.is_test)
+    by = (None if not flagged else "name" if p.test_reason in (TEST_REASON, PHANTOM_REASON)
+          else "import")
+    return {"is": is_test_study(s, p), "set": s.is_test, "patient": flagged, "by": by}
+
+
 def _study_row(s: Study, d: Device | None, p: Patient | None, protocol: str | None,
                names: dict[int, str], technique: dict | None = None,
                flags: list[dict] | None = None) -> dict:
@@ -442,7 +456,7 @@ def _study_row(s: Study, d: Device | None, p: Patient | None, protocol: str | No
         "acq_dap": _r(s.total_acq_dap), "kar_total": _r(s.total_rp_dose),
         "psd": _r(s.psd_mgy, 1), "agd_left": _r(s.agd_left, 2), "agd_right": _r(s.agd_right, 2),
         "activity": _r(s.admin_activity_mbq, 1), **tech, "flags": flags or [],
-        "test": bool(p.is_test) if p else False,
+        "test": is_test_study(s, p),
     }
 
 
@@ -513,6 +527,7 @@ def study(session: Session, study_id: int) -> dict | None:
         "physician": s.performing_physician, "operator": s.operator_name,
         "requested_procedure": s.requested_procedure, "procedure": s.procedure_name,
         "glandularity_pct": s.glandularity_pct,
+        "test_state": test_state(s, p),
         "patient": {**_patient_summary(s, p),
                     "age_display": format_age(s.age_days) if s.age_days is not None else None,
                     "height_cm": round(s.height_m * 100) if s.height_m else None,
