@@ -40,6 +40,17 @@
         <p class="login-err" id="err" role="alert"></p>
         <button class="btn primary" type="submit" id="go" data-i18n="login.submit">Sign in</button>
       </form>
+      <form id="f2" class="login-form" hidden>
+        <p class="small" data-i18n="mfa.login.intro">Enter the 6-digit code from your authenticator app, or one of your recovery codes.</p>
+        <label class="field"><span data-i18n="mfa.code">Code</span>
+          <input class="input mono" name="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="32" required></label>
+        <p class="login-err" id="err2" role="alert"></p>
+        <button class="btn primary" type="submit" id="go2" data-i18n="mfa.login.submit">Verify</button>
+      </form>
+      <div id="enrol" class="login-form" hidden>
+        <p class="login-notice" data-i18n="mfa.enrol.notice">Your account needs two-step sign-in. Set it up once to go on.</p>
+        <div id="enrol-body"></div>
+      </div>
     </section>
   </div>
 </main>

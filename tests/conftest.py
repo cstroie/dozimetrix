@@ -63,6 +63,18 @@ def session(engine):
     conn.close()
 
 
+@pytest.fixture(autouse=True, scope="session")
+def _no_mfa_policy():
+    """The suite signs in with passwords only; tests of the second factor set
+    ``Settings(mfa_required_roles=...)`` themselves. Session scope: it must hold before the
+    module-scoped clients are built."""
+    from dozimetrix import config
+
+    saved, config.DEFAULT_MFA_ROLES = config.DEFAULT_MFA_ROLES, ()
+    yield
+    config.DEFAULT_MFA_ROLES = saved
+
+
 @pytest.fixture(autouse=True)
 def _no_explicit_config():
     """`dozimetrix --config` sets a process-wide path: never let one test's leak into the next."""

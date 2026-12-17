@@ -36,9 +36,15 @@ function remember(url, promise) {
  * changed): back to the sign-in page, which says so and returns here afterwards. */
 let leaving = false;
 function sessionGone(r, body) {
-  if (MODE === 'sample' || r.status !== 401 || body?.error !== 'login required' || leaving) return false;
-  leaving = true;
+  if (MODE === 'sample' || leaving) return false;
   const here = `${location.pathname}${location.search}`;
+  if (r.status === 403 && body?.error === 'second factor required') {  // the roles need one: set it up first
+    leaving = true;
+    location.href = `/login?next=${encodeURIComponent(here)}`;
+    return true;
+  }
+  if (r.status !== 401 || body?.error !== 'login required') return false;
+  leaving = true;
   location.href = `/login?expired=1&next=${encodeURIComponent(here)}`;
   return true;
 }
@@ -709,6 +715,14 @@ export function users() { return isSample ? serverOnly('Users') : remote('/api/u
 export const createUser = (u) => send('POST', '/api/users', u);
 export const updateUser = (username, patch) => send('PATCH', `/api/users/${encodeURIComponent(username)}`, patch);
 export const deleteUser = (username) => send('DELETE', `/api/users/${encodeURIComponent(username)}`);
+export const resetTotp = (username) => send('POST', `/api/users/${encodeURIComponent(username)}/totp/reset`);
+
+/* ---------------- one's own second factor (routes/mfa.py) ---------------- */
+/** → { secret, uri }: nothing is stored until totpConfirm */
+export const totpSetup = () => send('POST', '/api/me/totp/setup');
+/** → { recovery_codes }: shown once */
+export const totpConfirm = (code) => send('POST', '/api/me/totp/confirm', { code });
+export const totpDisable = (code) => send('POST', '/api/me/totp/disable', { code });
 /** GET /api/audit?limit=&action=&user_name=&text=&since=&before_id= → { rows, actions, more } */
 export function auditLog(params = {}) { return isSample ? serverOnly('Audit log') : remote('/api/audit', params); }
 

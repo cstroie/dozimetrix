@@ -46,6 +46,7 @@ from ..security import (
     read_session_token,
     session_stamp,
     sign_session,
+    sign_token,
     verify_password,
 )
 from . import admin, data
@@ -55,6 +56,11 @@ WEB = Path(__file__).resolve().parent.parent / "web"
 LOGIN_HTML = Path(__file__).resolve().parent / "login.html"
 SETUP_HTML = Path(__file__).resolve().parent / "setup.html"
 COOKIE = "dt_session"
+MFA_COOKIE = "dt_mfa"  # between the password and the second factor: 5 minutes, nothing else
+MFA_SECONDS = 300
+# what a user whose roles need a second factor, and who has none yet, may still reach
+MFA_ENROL_PATHS = frozenset({"/api/me", "/api/me/totp/setup", "/api/me/totp/confirm",
+                             "/api/logout", "/api/logout/all"})
 PAGES = {"": "index.html", "index.html": "index.html", "studies.html": "studies.html",
          "study.html": "study.html", "charts.html": "charts.html",
          "devices.html": "devices.html", "drl.html": "drl.html", "drl-sets.html": "drl-sets.html",
@@ -440,10 +446,21 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
             secure=settings.secure_cookies or request.url.scheme == "https",
             max_age=int(settings.session_hours * 3600), path="/")
 
+    def mfa_required(user: User) -> bool:
+        return bool(set(settings.mfa_required_roles) & user.role_set())
+
+    def mfa_state(user: User) -> dict:
+        enrolled = bool(user.totp_secret)
+        required = mfa_required(user)
+        return {"enrolled": enrolled, "required": required, "enrol_now": required and not enrolled}
+
     def current_user(request: Request, session: Session = Depends(db)) -> User:
         user = session_user(request, session)
         if user is None:
             raise HTTPException(401, "login required")
+        if (not user.totp_secret and mfa_required(user)
+                and request.url.path not in MFA_ENROL_PATHS):
+            raise HTTPException(403, "second factor required")
         return user
 
     def admin_only(user: User) -> None:
@@ -603,10 +620,18 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         session.commit()
         if not ok:
             raise HTTPException(401, "invalid username or password")
+        if user.totp_secret:
+            # the password is right; the session waits for the code (POST /api/login/totp)
+            response.set_cookie(
+                MFA_COOKIE, sign_token(secret, "mfa", {"uid": user.id, "s": _stamp(user)},
+                                       MFA_SECONDS),
+                httponly=True, samesite="strict", max_age=MFA_SECONDS, path="/api/login",
+                secure=settings.secure_cookies or request.url.scheme == "https")
+            return {"mfa": "code"}
         user.last_login_at = dt.datetime.now()
         session.commit()
         set_session_cookie(request, response, user)
-        return _me(user)
+        return {**_me(user), "mfa": "enrol" if mfa_required(user) else None}
 
     @app.post("/api/logout")
     def logout(request: Request, response: Response, session: Session = Depends(db)):
@@ -638,7 +663,8 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         from .. import siteconf
 
         # the site's alert flag colours: every page draws flags
-        return {**_me(user), "alert_colors": siteconf.stored(session).get("alert_colors") or {}}
+        return {**_me(user), "mfa": mfa_state(user),
+                "alert_colors": siteconf.stored(session).get("alert_colors") or {}}
 
     # a user's own settings on the server (chart workspaces, saved study queries), small
     # a workspace keeps its name as the user wrote it ("My audit · CT 2026 H2"): any printable text
@@ -993,6 +1019,11 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
     _got = _r_users.register(app, shared(locals()))
     shared(_got)
 
+    from .routes import mfa as _r_mfa
+
+    _got = _r_mfa.register(app, shared(locals()))
+    shared(_got)
+
     from .routes import dicom as _r_dicom
 
     _got = _r_dicom.register(app, shared(locals()))
@@ -1064,7 +1095,9 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
     def login_page(request: Request, session: Session = Depends(db)):
         if first_run.needs_admin(session):
             return RedirectResponse("/setup", status_code=303)
-        if session_user(request, session) is not None:  # signed in already
+        signed_in = session_user(request, session)
+        # signed in already; but one who still has to set up a second factor does it here
+        if signed_in is not None and not (mfa_required(signed_in) and not signed_in.totp_secret):
             return RedirectResponse("/", status_code=303)
         # the site's name, so users see which installation this is (shown before sign-in)
         site = (first_run.site_name(session) or "").strip()
@@ -1145,6 +1178,7 @@ _DUMMY_HASH = hash_password(secrets.token_urlsafe(16))  # verified against for u
 # audited, but they change no data: the cached answers stay valid
 # (a reader's grade changes no cached answer either)
 _READ_ONLY_ACTIONS = {"login", "login_failed", "login_throttled", "logout", "logout_all",
+                      "user.totp.enrol", "user.totp.disable", "user.totp.reset",
                       "identify", "export", "report", "iq.image", "iq.grade"}
 
 

@@ -125,6 +125,14 @@ The web service trusts a proxy only for what it is told to trust:
   `allowed_hosts = ["dose.example.org", "127.0.0.1"]`, the public name and what the proxy
   sends. A non-empty `allowed_hosts` also refuses every other Host header.
 - Set `secure_cookies = true` behind HTTPS.
+- Two-step sign-in (TOTP, any authenticator app). `[security] mfa_required_roles` (default
+  `["admin", "pid"]`: the roles that change the installation or see patient identifiers) must
+  use it: after the password, a user with such a role and no second factor yet is taken to the
+  setup and can use nothing else until it is done. Everyone else can turn it on from the account
+  menu. Setup shows eight single-use recovery codes once. A lost phone: an admin resets the
+  user's second factor (Admin → Users, "Reset 2-step…"); their sessions end. The shared secret is
+  sealed with the site secret, like the HIS password. Every setup, removal, reset and recovery
+  code used is audit-logged; wrong codes count towards the same sign-in throttle.
 
 nginx:
 

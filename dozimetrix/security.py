@@ -137,6 +137,33 @@ def read_session(secret: bytes, token: str | None, now: float | None = None) -> 
     return claims[0] if claims else None
 
 
+def sign_token(secret: bytes, purpose: str, payload: dict, seconds: float,
+               now: float | None = None) -> str:
+    """A short-lived signed token for one purpose (e.g. "mfa": the step between the password
+    and the second factor). Signed under its own prefix: it is never a session token."""
+    body = _b64(json.dumps({**payload, "exp": int((now or time.time()) + seconds)},
+                           separators=(",", ":")).encode())
+    mac = hmac.new(secret, f"{purpose}:".encode() + body.encode(), hashlib.sha256).digest()
+    return f"{body}.{_b64(mac)}"
+
+
+def read_token(secret: bytes, purpose: str, token: str | None,
+               now: float | None = None) -> dict | None:
+    if not token or "." not in token or len(token) > 1024:
+        return None
+    body, mac = token.rsplit(".", 1)
+    expected = hmac.new(secret, f"{purpose}:".encode() + body.encode(), hashlib.sha256).digest()
+    try:
+        if not hmac.compare_digest(_unb64(mac), expected):
+            return None
+        payload = json.loads(_unb64(body))
+        if not isinstance(payload, dict) or payload.get("exp", 0) < (now or time.time()):
+            return None
+        return payload
+    except (ValueError, TypeError):
+        return None
+
+
 # ---------------------------------------------------------------------- sign-in names
 
 

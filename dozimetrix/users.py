@@ -38,7 +38,7 @@ class UserError(ValueError):
 
 def as_dict(u: User) -> dict:
     return {"username": u.username, "name": u.display_name, "roles": sorted(u.role_set()),
-            "active": u.is_active,
+            "active": u.is_active, "totp": bool(u.totp_secret),
             "last_login": u.last_login_at.isoformat(timespec="minutes") if u.last_login_at
             else None,
             "created": u.created_at.isoformat(timespec="minutes") if u.created_at else None}

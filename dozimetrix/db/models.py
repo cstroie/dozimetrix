@@ -576,6 +576,11 @@ class User(TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     last_login_at: Mapped[dt.datetime | None] = mapped_column(DateTime)
     session_epoch: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # +1 at sign-out
+    # second factor (totp.py): the shared secret sealed with the site secret (secretbox), the
+    # time step used last (no replay) and the scrypt hashes of the unused recovery codes
+    totp_secret: Mapped[str | None] = mapped_column(AsciiId(255))
+    totp_last_step: Mapped[int | None] = mapped_column(Integer)
+    recovery_hashes: Mapped[list | None] = mapped_column(JSONType)
 
     def role_set(self) -> set[str]:
         return {r.strip() for r in (self.roles or "").split(",") if r.strip()}

@@ -18,6 +18,10 @@ from pathlib import Path
 DEFAULT_DB_URL = "sqlite:///dozimetrix.sqlite3"
 
 
+# the roles that see patient identifiers or change the installation (the test suite clears this)
+DEFAULT_MFA_ROLES: tuple[str, ...] = ("admin", "pid")
+
+
 @dataclass
 class Settings:
     database_url: str = DEFAULT_DB_URL
@@ -28,6 +32,8 @@ class Settings:
     session_hours: float = 12.0
     iq_hold_days: float = 14.0  # [image_quality] hold_days: images served to a reader are kept
     secure_cookies: bool = False  # set true behind HTTPS
+    # [security] mfa_required_roles: users with any of these roles must use a second factor
+    mfa_required_roles: list[str] = field(default_factory=lambda: list(DEFAULT_MFA_ROLES))
     # web UI / API
     web_host: str = "127.0.0.1"
     web_port: int = 8104
@@ -167,6 +173,10 @@ def load_settings() -> Settings:
                 s.secret_file = Path(sec["secret_file"]).expanduser()
             s.session_hours = float(sec.get("session_hours", s.session_hours))
             s.secure_cookies = bool(sec.get("secure_cookies", s.secure_cookies))
+            if "mfa_required_roles" in sec:
+                v = sec["mfa_required_roles"]
+                s.mfa_required_roles = [r.strip() for r in (v.split(",") if isinstance(v, str) else v)
+                                        if str(r).strip()]
             sp = raw.get("specs", {})
             if "dir" in sp:
                 s.specs_dir = Path(sp["dir"]).expanduser()
