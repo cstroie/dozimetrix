@@ -340,6 +340,7 @@ class SettingsIn(BaseModel):
     code: str | None = None
     base_url: str | None = None  # "" = back to the toml's [notify] base_url
     spool_retention_days: int | None = None  # null = back to the toml's value
+    identifier_retention_years: int | None = None  # 0 / null = off
     alert_colors: dict[str, str | None] | None = None  # category -> #rrggbb; empty = default
 
 

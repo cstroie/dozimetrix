@@ -160,6 +160,13 @@ class Store:
         h = patient_key(pid)
         pat = self.session.scalar(select(Patient).filter_by(legacy_sha256=h))
         if pat is None:
+            # a patient whose identifiers retention removed comes back: the keyed pseudonym
+            # still links the new study to the old ones
+            pat = self.session.scalar(select(Patient).filter_by(
+                pseudo_id=pseudonym(self.secret, h), legacy_sha256=None))
+            if pat is not None:
+                pat.legacy_sha256 = h
+        if pat is None:
             pat = Patient(legacy_sha256=h, pseudo_id=pseudonym(self.secret, h))
             self.session.add(pat)
             self.stats["patients_new"] += 1
@@ -335,6 +342,8 @@ class Store:
             study.device_id = device.id
         if study.patient_id is None and patient is not None:
             study.patient_id = patient.id
+        if patient is not None and patient.dispute_at is not None:  # disputes.py
+            study.drl_exclusion = "disputed"
         birth = patient.birth_date if patient is not None else None
         if not demographics.exact_age(study, birth) and study.age_days is None:
             days, precision = age_from(s, obj.patient)

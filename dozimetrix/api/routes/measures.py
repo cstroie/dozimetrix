@@ -146,6 +146,34 @@ def register(app, h) -> dict:
         session.commit()
         return {"study_id": study_id, "glandularity_pct": st.glandularity_pct}
 
+    @app.put("/api/patients/{pseudo}/dispute")
+    def patient_dispute(pseudo: str, request: Request, body: dict = Body(...),  # noqa: B008
+                        user: User = Depends(admin_user), session: Session = Depends(db)):
+        """Open (``{"note": ...}``) or close (``{"note": null}``) a dispute over a patient's
+        data: GDPR Art. 16 / 18 (disputes.py)."""
+        from ... import disputes
+        from ...db.models import Patient
+
+        p = session.scalar(select(Patient).filter_by(pseudo_id=pseudo.upper()))
+        if p is None:
+            raise HTTPException(404, "patient not found")
+        note = body.get("note")
+        try:
+            n = (disputes.set_dispute(session, p, note) if note is not None
+                 else disputes.clear_dispute(session, p))
+        except disputes.DisputeError as e:
+            raise HTTPException(400, str(e)) from e
+        _audit(session, request, user, "patient.dispute", f"patient:{p.pseudo_id}",
+               {"open": note is not None, "studies": n})  # the note may hold personal data
+        session.commit()
+        return {"pseudo_id": p.pseudo_id, "open": note is not None, "studies": n}
+
+    @app.get("/api/patients/disputed")
+    def patients_disputed(user: User = Depends(admin_user), session: Session = Depends(db)):
+        from ... import disputes
+
+        return {"patients": disputes.listing(session)}
+
     @app.put("/api/studies/{study_id}/indication")
     def study_indication(study_id: int, body: IndicationIn, request: Request,
                          user: User = Depends(admin_user), session: Session = Depends(db)):

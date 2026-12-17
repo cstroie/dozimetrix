@@ -20,11 +20,13 @@ function editable(s) {
   const code = h('input', { class: 'input mono', type: 'text', maxlength: 32, value: s.site.code || '' });
   const url = h('input', { class: 'input', type: 'text', value: s.base_url.value || '', placeholder: 'the address people use to open Dozimetrix' });
   const days = h('input', { class: 'input num-input', type: 'number', min: 0, max: 3650, step: 1, value: s.spool_retention_days.value ?? 0 });
+  const idYears = h('input', { class: 'input num-input', type: 'number', min: 0, max: 100, step: 1, value: s.identifier_retention_years?.value ?? 0 });
   const save = h('button', { class: 'btn primary', type: 'button' }, 'Save');
   save.addEventListener('click', async () => {
     save.disabled = true;
     try {
-      const body = { name: name.value, code: code.value, base_url: url.value, spool_retention_days: days.value === '' ? null : Number(days.value) };
+      const body = { name: name.value, code: code.value, base_url: url.value, spool_retention_days: days.value === '' ? null : Number(days.value),
+        identifier_retention_years: idYears.value === '' ? 0 : Number(idYears.value) };
       const r = await saveSiteSettings(body);
       toast(Object.keys(r.changes).length ? `Saved: ${Object.keys(r.changes).join(', ')}` : 'No change');
       render();
@@ -36,7 +38,9 @@ function editable(s) {
       field('Site code', code, 'up to 32 letters or digits, no spaces'),
       field('Web address', url, `${from(s.base_url) || 'not set'}: where people open Dozimetrix; notifications link to a study here`, 'wide'),
       field('Keep failed and archived DICOM objects (days)', days,
-        `0 keeps everything · ${from(s.spool_retention_days, `${s.spool_retention_days.toml} days`)} · the receiver prunes hourly`, 'wide')),
+        `0 keeps everything · ${from(s.spool_retention_days, `${s.spool_retention_days.toml} days`)} · the receiver prunes hourly`, 'wide'),
+      field('Remove patient identifiers after (years without a new study)', idYears,
+        '0 keeps them · 5 to 100 · the nightly maintenance removes the ID, name, birth date and accession numbers; doses, age, sex and the pseudonym stay. The period is the controller’s decision under national law (docs/compliance.md).', 'wide')),
     h('div', { class: 'row' }, save));
 }
 

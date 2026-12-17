@@ -178,6 +178,9 @@ class Patient(TimestampMixin, Base):
     # where sex / birth date came from (cnp / his / dicom) and any disagreement seen
     demo_source: Mapped[str | None] = mapped_column(AsciiId(8))
     demo_conflict: Mapped[str | None] = mapped_column(Text(255))
+    # the patient (or someone for them) contests the data: GDPR Art. 16 / 18 (disputes.py)
+    dispute_note: Mapped[str | None] = mapped_column(Text(255))
+    dispute_at: Mapped[dt.datetime | None] = mapped_column(DateTime)
 
     studies: Mapped[list[Study]] = relationship(back_populates="patient")
 

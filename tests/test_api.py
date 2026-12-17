@@ -1699,3 +1699,20 @@ def test_patient_studies_endpoint(client):
     assert client.get("/api/studies/9999/patient-studies").status_code == 404
     client.cookies.clear()
     assert client.get("/api/studies/1/patient-studies").status_code == 401
+
+
+def test_patient_dispute_is_admin_only_and_audited(client):
+    from dozimetrix.db.models import AuditLog
+
+    login(client, "viewer", "viewer-pass-1")
+    assert client.put("/api/patients/P-ABCDE-12345/dispute", json={"note": "x"}).status_code == 403
+    login(client, "boss", "boss-pass-123")
+    r = client.put("/api/patients/p-abcde-12345/dispute", json={"note": "weight contested"})
+    assert r.status_code == 200 and r.json()["open"] is True
+    assert client.get("/api/patients/disputed").json()["patients"][0]["note"] == "weight contested"
+    assert client.put("/api/patients/P-ABCDE-12345/dispute", json={"note": None}).json()["open"] is False
+    assert client.get("/api/patients/disputed").json()["patients"] == []
+    url = str(client.app.state.settings.database_url)
+    with make_sessionmaker(make_engine(url))() as s:
+        rows = list(s.scalars(select(AuditLog).filter_by(action="patient.dispute")))
+    assert len(rows) == 2 and "weight" not in str([r.detail for r in rows])

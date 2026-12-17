@@ -3,7 +3,7 @@
 // Clicking an event bar selects the row in the table, and selecting a row highlights the bar.
 
 import '../components/dx-skin3d.js';
-import { confirmDialog } from '../core/confirm.js';
+import { confirmDialog, promptDialog } from '../core/confirm.js';
 import '../components/dx-shell.js';
 import { indicationRow } from '../components/indication.js';
 import '../components/dx-data-grid.js';
@@ -13,7 +13,7 @@ import { h, toast, loading, esc, panelHead, pageHead } from '../core/dom.js';
 import { hisPanel, weightNote } from '../components/his-panel.js';
 import { t } from '../core/i18n.js';
 import { num, dap, dapUnit, mgy, mmss, clock, DAP_UNITS } from '../core/format.js';
-import { rdsrUrl, doseStatementHref, study, studyLabel, isSample, identifyStudy, ackAlert, skinDose, dropCache } from '../core/api.js';
+import { rdsrUrl, doseStatementHref, study, studyLabel, isSample, identifyStudy, ackAlert, skinDose, dropCache, me, setDispute } from '../core/api.js';
 import { renderStudy, onUnitChange } from './study-generic.js';
 import { live } from '../core/live.js';
 import { prefs } from '../core/prefs.js';
@@ -202,7 +202,36 @@ export function identityLink(s, pseudo) {
       link.removeAttribute('href'); link.removeAttribute('role'); link.removeAttribute('title');
     } catch (err) { toast(err.message.includes('pid') ? 'Your account does not have the identified-data (pid) role.' : err.message); }
   });
-  return link;
+  const p = s.patient || {};
+  if (p.identifiers_removed) {
+    link.removeAttribute('href'); link.removeAttribute('role');
+    link.title = 'The identifiers were removed after the retention period (Admin → Settings); doses and the pseudonym stay';
+  }
+  const wrap = h('span', {}, link, p.identifiers_removed ? h('span', { class: 'muted small' }, ' · identifiers removed') : null);
+  if (p.dispute) wrap.append(' ', h('span', { class: 'tag warn', title: `${p.dispute.note} (since ${p.dispute.since.replace('T', ' ')})` }, 'disputed: out of DRL statistics'));
+  if (!isSample && pseudo) {
+    me().then((u) => {
+      if (!u.roles.includes('admin')) return;
+      const btn = h('button', { class: 'btn xs ghost no-print', type: 'button',
+        title: p.dispute ? 'The patient’s objection is settled: the studies return to the DRL statistics' : 'The patient contests these data (GDPR Art. 16 / 18): keep their studies out of the DRL statistics until settled' },
+      p.dispute ? 'Close dispute…' : 'Dispute…');
+      btn.addEventListener('click', async () => {
+        try {
+          if (p.dispute) {
+            if (!(await confirmDialog(`Close the dispute? “${p.dispute.note}”`, { title: 'Close dispute', label: 'Close' }))) return;
+            await setDispute(pseudo, null);
+          } else {
+            const note = await promptDialog('What is contested, and who asked (no names or IDs: the pseudonym already identifies the record). Recorded in the audit log.', { title: 'Open a dispute', label: 'Open' });
+            if (!note) return;
+            await setDispute(pseudo, note);
+          }
+          dropCache(); location.reload();
+        } catch (err) { toast(err.message); }
+      });
+      wrap.append(' ', btn);
+    }).catch(() => {});
+  }
+  return wrap;
 }
 
 /** The study's documents: the patient dose statement and the dose SR (nothing for sample data). */

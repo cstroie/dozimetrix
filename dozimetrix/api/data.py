@@ -413,7 +413,11 @@ def _patient_summary(s: Study, p: Patient | None) -> dict:
             "weight_source": str(s.weight_source) if s.weight_source else None,
             "weight_estimated": s.weight_source == SizeSource.estimated_reference,
             "weight_reported": s.weight_reported_kg,
-            "pseudo_id": p.pseudo_id if p else None}
+            "pseudo_id": p.pseudo_id if p else None,
+            "dispute": {"note": p.dispute_note, "since": p.dispute_at.isoformat(timespec="minutes")}
+            if p and p.dispute_at else None,
+            # retention.py removed the identifiers: nothing left to show to the pid role
+            "identifiers_removed": bool(p and p.patient_id is None and p.legacy_sha256 is None)}
 
 
 def _study_row(s: Study, d: Device | None, p: Patient | None, protocol: str | None,

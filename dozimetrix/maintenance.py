@@ -336,6 +336,15 @@ def _prune_sign_in(session) -> dict:
     return {"failures": prune_failures(session), "revoked": prune_revoked(session)}
 
 
+def _identifier_retention(session) -> dict:
+    from . import retention, siteconf
+
+    years = siteconf.stored(session).get("identifier_retention_years")
+    if not years:
+        return {"skipped": "off (Admin → Settings)"}
+    return retention.apply(session, int(years))
+
+
 def run_periodic(maker, days: int = 90, full: bool = False, progress=None) -> dict:
     """The tasks, each in its own transaction (one failing does not stop the others):
 
@@ -350,7 +359,8 @@ def run_periodic(maker, days: int = 90, full: bool = False, progress=None) -> di
     6. **review counts**: the coverage figures and unclassified texts of Admin → Protocol
        mappings, which the page reads from storage (counting them takes 10 s);
     7. **sign-in records**: drop the throttle's old failure counts and the revoked sessions
-       that have expired anyway.
+       that have expired anyway;
+    8. **identifier retention** (``retention.py``), when Admin → Settings sets a period.
 
     Returns ``{"mode", "tasks": {name: {"ok", "detail", "seconds"}}, ...}`` and records it in
     ``app_setting`` ``maintenance.status`` (Admin pages can show it)."""
@@ -430,6 +440,7 @@ def run_periodic(maker, days: int = 90, full: bool = False, progress=None) -> di
     task("device-counters", devices)
     task("review-counts", review_counts)
     task("sign-in-records", _prune_sign_in)
+    task("identifier-retention", _identifier_retention)
     result["ok"] = all(t["ok"] for t in result["tasks"].values())
     result["seconds"] = round(time.monotonic() - started, 1)
     with maker() as session:
