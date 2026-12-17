@@ -116,7 +116,7 @@ Names are indicative. Every table has an integer `id` primary key, plus `created
 - `birth_date`
 - `sex`
 - `legacy_sha256`: OpenREM-compatible hash used for linking historical data (§8.3)
-- `is_test`: set by the not-patient rules
+- `is_test`: set by the not-patient rules (a study's own `is_test`, when set, overrides it)
 
 **device**: the physical equipment, with a stable identity
 - `id`
@@ -154,6 +154,7 @@ The station name alone is never the identity, because names such as "ct99" are s
 - Patient values at the time of the study: `age_years`, `weight_kg`, `height_m`
 - `physician`, `operator`, `referring`
 - **Totals:** `n_events`, `total_dlp`, `total_ctdivol_sum`, `total_dap`, `total_rp_dose`, `total_fluoro_time`, `total_fluoro_dap`, `total_acq_dap`, `agd_left`, `agd_right`, `admin_activity_mbq`, …
+- `is_test`: a test or phantom study, set by an admin on the study page; NULL follows the patient's `is_test`, true / false override it for this study (lists, statistics, DRLs, alerts and HIS lookups go by the result)
 - `source_kind` (rdsr / header / philips_sc / openrem_import …)
 - `source_json` (optional, compressed)
 

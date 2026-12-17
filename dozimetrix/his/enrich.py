@@ -32,7 +32,7 @@ import time
 from collections import Counter
 from dataclasses import dataclass, field
 
-from sqlalchemy import case, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from .. import demographics
@@ -45,6 +45,7 @@ from ..db.models import (
     Study,
     StudyRequest,
 )
+from ..query import is_test_study
 from . import servers
 from .hippobridge import HisError, HisMatch, HisPatient, HisRequest
 
@@ -190,7 +191,7 @@ def process(session: Session, lookup: HisLookup, server: HisServer, client, ctx:
                 else study.modality)
     pat = session.get(Patient, study.patient_id) if study.patient_id else None
     if policy == "none" or not servers.covers(server, modality) or pat is None \
-            or not pat.patient_id or pat.is_test:
+            or not pat.patient_id or is_test_study(study, pat):
         lookup.status, lookup.detail = "skipped", {"why": "policy" if policy == "none" else
                                                    "modality" if pat is not None else
                                                    "no patient ID"}
@@ -326,10 +327,11 @@ def due(session: Session, server: HisServer, now: dt.datetime, limit: int) -> li
 
 def backfill_candidates(session: Session, since: dt.datetime | None, until: dt.datetime | None,
                         device_ids: list[int] | None = None) -> tuple[list[int], Counter]:
-    """History studies worth a HIS lookup (clear patient ID, not a test patient, device
+    """History studies worth a HIS lookup (clear patient ID, not a test or phantom study, device
     policy not 'none', not yet looked up); returns (study ids, counts)."""
     counts: Counter = Counter()
-    q = (select(Study.id, Study.age_days, Patient.patient_id, Patient.is_test,
+    q = (select(Study.id, Study.age_days, Patient.patient_id,
+                func.coalesce(Study.is_test, Patient.is_test),
                 Device.his_policy, HisLookup.study_id)
          .outerjoin(Patient, Patient.id == Study.patient_id)
          .outerjoin(Device, Device.id == Study.device_id)

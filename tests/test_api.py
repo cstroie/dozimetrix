@@ -1716,3 +1716,30 @@ def test_patient_dispute_is_admin_only_and_audited(client):
     with make_sessionmaker(make_engine(url))() as s:
         rows = list(s.scalars(select(AuditLog).filter_by(action="patient.dispute")))
     assert len(rows) == 2 and "weight" not in str([r.detail for r in rows])
+
+
+def test_study_phantom_is_admin_only_audited_and_hides_the_study(client):
+    from dozimetrix.db.models import AuditLog
+
+    def ids(q=""):
+        return {r["id"] for r in client.get("/api/studies", params={"q": q}).json()["rows"]}
+
+    login(client, "viewer", "viewer-pass-1")
+    assert client.put("/api/studies/1/phantom", json={"phantom": True}).status_code == 403
+    login(client, "boss", "boss-pass-123")
+    assert client.get("/api/studies/1").json()["test_state"] == {
+        "is": False, "set": None, "patient": False, "by": None}
+    assert 1 in ids()
+    assert client.put("/api/studies/9999/phantom", json={"phantom": True}).status_code == 404
+    assert client.put("/api/studies/1/phantom", json={}).status_code == 422  # say it: null or bool
+    r = client.put("/api/studies/1/phantom", json={"phantom": True})
+    assert r.status_code == 200 and r.json()["test_state"]["is"] is True
+    assert 1 not in ids() and 1 in ids("phantom")
+    r = client.get("/api/studies/1")
+    assert r.json()["test_state"]["set"] is True and "POPESCU" not in r.text
+    assert client.put("/api/studies/1/phantom", json={"phantom": None}).json()["test_state"]["is"] is False
+    assert 1 in ids()
+    url = str(client.app.state.settings.database_url)
+    with make_sessionmaker(make_engine(url))() as s:
+        rows = list(s.scalars(select(AuditLog).filter_by(action="study.phantom")))
+    assert [(r.detail["from"], r.detail["to"]) for r in rows] == [(None, True), (True, None)]

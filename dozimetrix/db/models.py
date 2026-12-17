@@ -243,6 +243,9 @@ class Study(TimestampMixin, Base):
     total_acq_dap: Mapped[float | None] = mapped_column(Float)
     # breast glandularity in %, typed in per study (DICOM does not carry it): art. 3(2)
     glandularity_pct: Mapped[float | None] = mapped_column(Float)
+    # a test or phantom study, set by an admin on the study page: NULL follows the patient's
+    # is_test (the name rules), True / False override it for this study alone (query.py)
+    is_test: Mapped[bool | None] = mapped_column(Boolean)
     agd_left: Mapped[float | None] = mapped_column(Float)
     agd_right: Mapped[float | None] = mapped_column(Float)
     admin_activity_mbq: Mapped[float | None] = mapped_column(Float)

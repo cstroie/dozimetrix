@@ -20,7 +20,7 @@ import logging
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, not_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -33,13 +33,13 @@ from .db.models import (
     CodeSystem,
     Device,
     Event,
-    Patient,
     SizeSource,
     Study,
 )
 from .devices import device_names
 from .devices import label as device_label
 from .qa import Factors
+from .query import test_study
 from .stats import DAP_METRICS, METRICS, median
 
 PREFETCH_MIN = 5  # studies in a chunk from which the window rules prefetch
@@ -452,9 +452,7 @@ def evaluate(session: Session, study_ids: Iterable[int],
         chunk = ids[i:i + BATCH]
         # test and phantom records raise no alerts
         studies = list(session.scalars(
-            select(Study).where(Study.id.in_(chunk), or_(
-                Study.patient_id.is_(None),
-                Study.patient_id.not_in(select(Patient.id).where(Patient.is_test.is_(True)))))
+            select(Study).where(Study.id.in_(chunk), not_(test_study()))
             .order_by(Study.study_datetime, Study.id)))
         events: dict[int, list[Event]] = defaultdict(list)
         for e in session.scalars(select(Event).where(Event.study_id.in_(chunk))):
@@ -543,6 +541,22 @@ def acknowledge(session: Session, ids: list[int], username: str, note: str | Non
     for a in session.scalars(select(Alert).where(Alert.id.in_(ids), Alert.status == "open")):
         a.status, a.ack_by, a.ack_at = "acknowledged", username, when
         a.ack_note = (note or "")[:1024] or None
+        n += 1
+    session.flush()
+    return n
+
+
+TEST_STUDY_ACK = "test / phantom study"  # the note of an acknowledgement made by the marking
+
+
+def reopen_test_acks(session: Session, study_id: int) -> int:
+    """Open again the study's alerts acknowledged when it was marked a test or phantom study
+    (``TEST_STUDY_ACK``); those a person acknowledged keep their acknowledgement."""
+    n = 0
+    for a in session.scalars(select(Alert).where(Alert.study_id == study_id,
+                                                 Alert.status == "acknowledged",
+                                                 Alert.ack_note == TEST_STUDY_ACK)):
+        a.status, a.ack_by, a.ack_at, a.ack_note = "open", None, None, None
         n += 1
     session.flush()
     return n

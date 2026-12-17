@@ -956,3 +956,48 @@ def test_test_patients_raise_no_alerts(session, world):
                total_dap=60.0, age_days=4000)
     stats = alerts.evaluate(session, [s.id])
     assert _alerts(session, s) == {} and stats["new"] == 0
+
+
+def test_a_study_marked_phantom_raises_no_alerts_and_the_override_wins(session, world):
+    from dozimetrix import query
+
+    dev, kid = world
+    s = _study(session, dev, kid, "al.ph1", NOW, modality="XA", total_rp_dose=6.0,
+               total_dap=60.0, age_days=4000, is_test=True)
+    assert alerts.evaluate(session, [s.id])["new"] == 0
+    test_pat = Patient(pseudo_id="P-AL-T2", name="FANTOMA^CALIBRARE", is_test=True)
+    session.add(test_pat)
+    session.flush()
+    real = _study(session, dev, test_pat, "al.ph2", NOW, modality="XA", total_rp_dose=6.0,
+                  total_dap=60.0, age_days=4000, is_test=False)  # a patient after all
+    assert alerts.evaluate(session, [real.id])["new"] > 0
+    nobody = Study(study_uid="al.ph3", device_id=dev.id, study_datetime=NOW,
+                   modality="XA", source_kind="test", is_test=True)
+    plain = _study(session, dev, kid, "al.ph4", NOW, modality="XA")
+    follows = _study(session, dev, test_pat, "al.ph5", NOW, modality="XA")  # is_test NULL: the patient's flag
+    session.add(nobody)
+    session.flush()
+    ids = [s.id, real.id, nobody.id, plain.id, follows.id]
+
+    def shown(q):
+        conds = query.conditions(query.parse(q), NOW)
+        return set(session.scalars(select(Study.id).where(Study.id.in_(ids), *conds)))
+
+    assert shown("") == {real.id, plain.id}
+    assert shown("phantom") == {s.id, nobody.id, follows.id}
+    assert shown("-phantom") == {real.id, plain.id}
+
+
+def test_unmarking_a_phantom_reopens_only_the_alerts_the_marking_acknowledged(session, world):
+    dev, kid = world
+    s = _study(session, dev, kid, "al.ph6", NOW, modality="XA", total_rp_dose=6.0,
+               total_dap=60.0, age_days=4000)
+    alerts.evaluate(session, [s.id])
+    raised = _alerts(session, s)
+    assert raised
+    first, *rest = raised.values()
+    alerts.acknowledge(session, [first.id], "phys", "seen, fine", NOW)  # a person's own
+    n = alerts.acknowledge(session, [a.id for a in rest], "boss", alerts.TEST_STUDY_ACK, NOW)
+    assert alerts.reopen_test_acks(session, s.id) == n
+    assert {a.status for a in rest} <= {"open"} and first.status == "acknowledged"
+    assert first.ack_note == "seen, fine"
