@@ -790,7 +790,11 @@ def _event(no: int, e: Event) -> dict:
         "ctdivol": _r(e.ctdivol, 2), "dlp": _r(e.dlp, 1), "phantom_cm": e.ct_phantom_cm,
         "ssde_mgy": _r(e.ssde if e.ssde is not None else e.ssde_calc, 2),
         "ssde_source": "reported" if e.ssde is not None else e.ssde_method,
-        "wed_cm": _r(e.wed_mm / 10, 1) if e.wed_mm else None,
+        # where Dw comes from: the scanner, or an estimate from the topogram (shown as such)
+        "dw_source": "reported" if e.wed_mm else "topogram" if e.wed_topo_mm else None,
+        "wed_cm": _r((e.wed_mm or e.wed_topo_mm) / 10, 1) if (e.wed_mm or e.wed_topo_mm) else None,
+        "dw_refused": (e.wed_topo_method or "")[5:] or None
+        if (e.wed_topo_method or "").startswith("none:") else None,
         "scan_length_mm": _r(e.scan_length_mm, 1), "pitch": _r(e.pitch, 3),
         "contrast_agent": ((e.extra_json or {}).get("contrast") or {}).get("agent"),
         "localizer": e.is_localizer, "exposure_index": _r(e.exposure_index, 1),
