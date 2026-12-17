@@ -125,7 +125,8 @@ The web service trusts a proxy only for what it is told to trust:
   `allowed_hosts = ["dose.example.org", "127.0.0.1"]`, the public name and what the proxy
   sends. A non-empty `allowed_hosts` also refuses every other Host header.
 - Set `secure_cookies = true` behind HTTPS.
-- Two-step sign-in (TOTP, any authenticator app). `[security] mfa_required_roles` (default
+- Two-step sign-in (TOTP, any authenticator app; setup shows a QR code of the key, drawn on
+  the server without a library, and the key as text). `[security] mfa_required_roles` (default
   `["admin", "pid"]`: the roles that change the installation or see patient identifiers) must
   use it: after the password, a user with such a role and no second factor yet is taken to the
   setup and can use nothing else until it is done. Everyone else can turn it on from the account
