@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dozimetrix"
-version = "261216"
+version = "261217"
 description = "Open-source patient radiation exposure monitoring for medical imaging"
 readme = "README.md"
 license = "MIT"

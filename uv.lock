@@ -338,7 +338,7 @@ wheels = [
 
 [[package]]
 name = "dozimetrix"
-version = "261216"
+version = "261217"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
