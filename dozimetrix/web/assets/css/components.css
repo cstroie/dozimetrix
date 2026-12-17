@@ -116,6 +116,8 @@ dx-data-grid[data-density="comfortable"] .grid td { padding: 9px 8px; }
 .account-info svg { color: var(--accent); }
 .pw-dialog { border: 1px solid var(--line-2); border-radius: var(--r-lg); background: var(--panel); color: var(--text); box-shadow: var(--shadow-pop); padding: var(--sp-4); width: min(360px, 90vw); }
 .pw-dialog::backdrop { background: var(--overlay); }
+/* the QR of the 2-step key: the SVG brings its own white and margin, so a camera reads it in any theme */
+.mfa-qr { display: block; margin: var(--sp-2) 0; border-radius: var(--r); image-rendering: pixelated; }
 .pw-form, .pw-form .block { display: grid; gap: var(--sp-2); }
 .pw-field { display: grid; gap: 2px; }
 

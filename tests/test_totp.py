@@ -69,7 +69,9 @@ def _enrol(client, user, pw):
     assert client.get("/api/studies").status_code == 403  # nothing else until it is set up
     assert client.get("/api/me").json()["mfa"]["enrol_now"] is True
     assert client.get("/login", follow_redirects=False).status_code == 200  # the setup is there
-    key = client.post("/api/me/totp/setup").json()["secret"]
+    setup = client.post("/api/me/totp/setup").json()
+    key = setup["secret"]
+    assert setup["qr"].startswith("data:image/svg+xml;base64,")
     assert client.post("/api/me/totp/confirm", json={"code": "000000"}).status_code == 400
     codes = client.post("/api/me/totp/confirm",
                         json={"code": totp.code_at(key, totp.step_of())}).json()["recovery_codes"]

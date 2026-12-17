@@ -7,7 +7,7 @@ from fastapi import Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from ... import secretbox, totp
+from ... import qrcode, secretbox, totp
 from ...db.models import User
 from ...security import hash_password, read_token, sign_token, verify_password
 from ..app import MFA_COOKIE, TRUST_COOKIE, _audit, _me  # imported when create_app() runs
@@ -106,7 +106,8 @@ def register(app, h) -> dict:
                                        SETUP_SECONDS),
                             httponly=True, samesite="strict", max_age=SETUP_SECONDS,
                             path="/api/me/totp", secure=_secure(request))
-        return {"secret": key, "uri": totp.uri(key, user.username)}
+        address = totp.uri(key, user.username)
+        return {"secret": key, "uri": address, "qr": qrcode.data_uri(address)}
 
     @app.post("/api/me/totp/confirm")
     def totp_confirm(body: CodeIn, request: Request, response: Response,

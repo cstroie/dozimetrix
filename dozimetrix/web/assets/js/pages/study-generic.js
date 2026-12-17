@@ -177,16 +177,19 @@ function timelinePanel(kind, events, grid) {
 // DRL (red past it); items without a DRL show their value only. CT: the exam's total DLP,
 // then each series' DLP against the same exam DRL (they add up to the total). DX/CR: DAP per
 // projection, retakes stacked (the DRL applies per projection), then each exposure against
-// that DRL. MG: AGD per breast, views stacked (no DRL here: absolute mGy).
+// that DRL. MG: AGD per breast, views stacked (no DRL here: absolute mGy). The total rows (CT
+// exam DLP, a projection's retakes added up) show only with "Totals" ticked, off by default
+// (2026-12-17): the per-item bars are what is read, the totals are in the readouts above.
+const DRL_TOTALS = 'study.drl.totals';
 function drlPanel(kind, events, grid, unitOf) {
-  const rows = [];  // { label, parts: [{ v, e }], ref, unit, d }
+  let rows = [];  // { label, parts: [{ v, e }], ref, unit, d, total? }
   if (kind === 'ct') {
     const series = events.filter((e) => !e.localizer && e.agent === undefined);
     const ref = series.find((e) => e.drl?.dlp)?.drl;
     const dosed = series.filter((e) => e.dlp);
     // the exam total only when it adds several series (one series: its own row says it all)
     const totalRow = dosed.length > 1
-      ? { label: 'Exam DLP (total)', parts: dosed.map((e, i) => ({ v: e.dlp, e, colour: i })), ref: ref?.dlp, unit: 'mGy·cm', d: 0, code: ref?.code } : null;
+      ? { label: 'Exam DLP (total)', parts: dosed.map((e, i) => ({ v: e.dlp, e, colour: i })), ref: ref?.dlp, unit: 'mGy·cm', d: 0, code: ref?.code, total: true } : null;
     if (totalRow) rows.push(totalRow);
     // each series: its DLP against the same exam DRL, so the series add up to the total bar.
     // A later series is a repeat only with the same name, the same scan range (±10 %) and the
@@ -220,7 +223,7 @@ function drlPanel(kind, events, grid, unitOf) {
     }
     // each projection: its cumulative row (retakes stacked), then every exposure on its own
     for (const r of by.values()) {
-      if (r.parts.length > 1) rows.push({ ...r, label: `${r.label} (total)` });  // one exposure: its row is the total
+      if (r.parts.length > 1) rows.push({ ...r, label: `${r.label} (total)`, total: true });  // one exposure: its row is the total
       for (const p of r.parts) {
         rows.push({ label: `#${p.e.no} ${[p.e.projection, p.e.anatomy].filter(Boolean).join(' · ') || p.e.protocol || 'exposure'}${p.repeat ? ' (retake)' : ''}`,
           parts: [p], ref: r.ref, unit: r.unit, d: r.d, code: r.code,
@@ -235,11 +238,16 @@ function drlPanel(kind, events, grid, unitOf) {
     }
   }
   if (!rows.length) return null;
-  const withRef = rows.some((r) => r.ref);
+  const all = rows;
+  const hasTotals = all.some((r) => r.total);
+  let showTotals = prefs.get(DRL_TOTALS) === true;
+  const pick = () => { rows = showTotals ? all : all.filter((r) => !r.total); };
+  pick();
+  const withRef = all.some((r) => r.ref);
   const isDap = kind === 'rx';
   const f = isDap ? DAP_UNITS[dapUnit()].factor : 1;
   let selected = null;
-  const maxParts = Math.max(...rows.map((r) => r.parts.length));
+  const maxParts = Math.max(...all.map((r) => r.parts.length));
   const option = (th) => {
     const base = baseOption(th);
     const total = (r) => r.parts.reduce((a, p) => a + p.v, 0);
@@ -292,7 +300,8 @@ function drlPanel(kind, events, grid, unitOf) {
       series,
     };
   };
-  const chart = h('dx-chart', { label: 'Dose against the diagnostic reference level, per item', height: String(Math.max(140, 40 + rows.length * 30)) });
+  const heightOf = () => String(Math.max(140, 40 + rows.length * 30));
+  const chart = h('dx-chart', { label: 'Dose against the diagnostic reference level, per item', height: heightOf() });
   let bound = false;
   const draw = () => {
     chart.draw(option);
@@ -312,8 +321,16 @@ function drlPanel(kind, events, grid, unitOf) {
   grid.addEventListener('row-focus', (e) => { if (e.detail?.no !== selected) { selected = e.detail?.no ?? null; draw(); } });
   const title = { ct: 'Dose vs DRL · exam and series DLP', rx: 'Dose vs DRL · DAP per projection and exposure', mg: 'AGD per breast' }[kind];
   const hint = withRef ? 'tick = DRL · red = above it' : 'no DRL for this exam';
+  const totals = hasTotals ? h('label', { class: 'chk no-print', title: t('study.drl.totals.title') },
+    Object.assign(h('input', { type: 'checkbox' }), { checked: showTotals, onchange: (e) => {
+      showTotals = e.target.checked;
+      prefs.set(DRL_TOTALS, showTotals);
+      pick();
+      chart.setAttribute('height', heightOf());
+      draw();
+    } }), ` ${t('study.drl.totals')}`) : null;
   return h('section', { class: 'panel', 'aria-labelledby': 'h-tl' },
-    panelHead(title, { id: 'h-tl' }, h('span', { class: 'spacer' }),
+    panelHead(title, { id: 'h-tl' }, h('span', { class: 'spacer' }), totals,
       h('span', { class: 'muted small' }, `${hint}${kind === 'rx' ? ' · amber = retake (same projection again)' : kind === 'ct' ? ' · colour = series · amber = repeat' : ' · colour = view'} · click a bar to find it in the table`)),
     h('div', { class: 'panel-body' }, chart));
 }
