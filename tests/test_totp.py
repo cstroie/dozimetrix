@@ -74,7 +74,7 @@ def _enrol(client, user, pw):
     codes = client.post("/api/me/totp/confirm",
                         json={"code": totp.code_at(key, totp.step_of())}).json()["recovery_codes"]
     assert client.get("/api/me").json()["mfa"] == {"enrolled": True, "required": True,
-                                                    "enrol_now": False}
+                                                    "enrol_now": False, "recovery_left": 8}
     return key, codes
 
 
@@ -199,3 +199,25 @@ def test_cli_reset_for_a_lone_admin(app_parts, capsys):
     r = client.post("/api/login", json={"username": "boss", "password": "boss-pass-123"})
     assert r.json()["mfa"] == "enrol"  # the role still needs one: set up afresh
     assert cli.main(["user", "totp-reset", "boss", "--url", url]) == 0  # nothing to do
+
+
+def test_new_recovery_codes_need_a_code_from_the_app(app_parts):
+    client, maker = app_parts
+    key, old = _enrol(client, "boss", "boss-pass-123")
+    step = totp.step_of()
+    assert client.post("/api/me/totp/recovery", json={"code": old[0]}).status_code == 400
+    assert client.post("/api/me/totp/recovery",
+                       json={"code": totp.code_at(key, step)}).status_code == 400  # spent at setup
+    r = client.post("/api/me/totp/recovery", json={"code": totp.code_at(key, step + 1)})
+    assert r.status_code == 200
+    new = r.json()["recovery_codes"]
+    assert len(new) == 8 and not set(new) & set(old)
+    assert client.get("/api/me").json()["mfa"]["recovery_left"] == 8
+    assert client.get("/api/me").status_code == 200  # the session stays
+    client.post("/api/logout")
+    client.cookies.clear()
+    client.post("/api/login", json={"username": "boss", "password": "boss-pass-123"})
+    assert client.post("/api/login/totp", json={"code": old[1]}).status_code == 401  # old ones gone
+    assert client.post("/api/login/totp", json={"code": new[0]}).status_code == 200
+    with maker() as s:
+        assert s.query(AuditLog).filter_by(action="user.totp.recovery_new").count() == 1

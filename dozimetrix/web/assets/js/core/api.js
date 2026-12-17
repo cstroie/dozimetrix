@@ -725,6 +725,8 @@ export const totpSetup = () => send('POST', '/api/me/totp/setup');
 /** → { recovery_codes }: shown once */
 export const totpConfirm = (code) => send('POST', '/api/me/totp/confirm', { code });
 export const totpDisable = (code) => send('POST', '/api/me/totp/disable', { code });
+/** → { recovery_codes }: eight new ones replace the old; needs a code from the app */
+export const totpRecovery = (code) => send('POST', '/api/me/totp/recovery', { code });
 /** GET /api/audit?limit=&action=&user_name=&text=&since=&before_id= → { rows, actions, more } */
 export function auditLog(params = {}) { return isSample ? serverOnly('Audit log') : remote('/api/audit', params); }
 

@@ -156,6 +156,29 @@ def register(app, h) -> dict:
         session.commit()
         return {"ok": True}
 
+    @app.post("/api/me/totp/recovery")
+    def totp_recovery(body: CodeIn, request: Request, user: User = Depends(current_user),
+                      session: Session = Depends(db)):
+        """Eight new recovery codes in place of the old ones, shown once. Only a code from the
+        app is taken: a recovery code alone (a slip of paper) must not mint more of them."""
+        u = session.get(User, user.id)
+        if not u.totp_secret:
+            raise HTTPException(400, "no second factor is set up")
+        h.throttle.check(request, "totp", u.username, session)
+        step = totp.verify(secretbox.open_(secret, u.totp_secret), body.code, u.totp_last_step)
+        if step is None:
+            h.throttle.fail(request, "totp", u.username, session)
+            session.commit()
+            raise HTTPException(400, "invalid code: use the code from the app")
+        h.throttle.clear(request, "totp", u.username, session)
+        u.totp_last_step = step
+        codes = totp.new_recovery_codes()
+        with h.scrypt_slots.slot():
+            u.recovery_hashes = [hash_password(c) for c in codes]
+        _audit(session, request, u, "user.totp.recovery_new", f"user:{u.username}")
+        session.commit()
+        return {"recovery_codes": codes}
+
     @app.post("/api/users/{username}/totp/reset")
     def totp_reset(username: str, request: Request, user: User = Depends(admin_user),
                    session: Session = Depends(db)):

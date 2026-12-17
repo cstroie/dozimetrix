@@ -455,7 +455,8 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
     def mfa_state(user: User) -> dict:
         enrolled = bool(user.totp_secret)
         required = mfa_required(user)
-        return {"enrolled": enrolled, "required": required, "enrol_now": required and not enrolled}
+        return {"enrolled": enrolled, "required": required, "enrol_now": required and not enrolled,
+                "recovery_left": len(user.recovery_hashes or []) if enrolled else None}
 
     def current_user(request: Request, session: Session = Depends(db)) -> User:
         user = session_user(request, session)
@@ -1191,6 +1192,7 @@ _DUMMY_HASH = hash_password(secrets.token_urlsafe(16))  # verified against for u
 # (a reader's grade changes no cached answer either)
 _READ_ONLY_ACTIONS = {"login", "login_failed", "login_throttled", "logout", "logout_all",
                       "user.totp.enrol", "user.totp.disable", "user.totp.reset",
+                      "user.totp.recovery_new",
                       "identify", "export", "report", "iq.image", "iq.grade"}
 
 
