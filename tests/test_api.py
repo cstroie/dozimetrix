@@ -826,6 +826,9 @@ def test_health_for_an_outside_monitor(client, tmp_path):
     assert backups.status(tmp_path)["state"] == "ok"
     (tmp_path / "backup-last-ok").write_text(str(int(time.time()) - 30 * 3600))
     assert backups.status(tmp_path)["state"] == "stale"
+    assert backups.status(tmp_path)["flags"] == []
+    (tmp_path / "backup-last-flags").write_text("unencrypted local-only bogus\n")
+    assert backups.status(tmp_path)["flags"] == ["unencrypted", "local-only"]
 
 
 def test_backup_status_is_admin_only(client):

@@ -362,6 +362,9 @@ docker compose --profile his up -d his   # HIS worker (needs a HIS server)
   (`restrict,command="rrsync /srv/backups/dozimetrix"` in its `authorized_keys`). Add the host key to
   `known_hosts` first; the script checks it. The mirror deletes what retention removes, so also snapshot that folder if
   you need protection from a compromised production host.
+- Every run warns on stderr, and the services board and Integration page show a warning (not an
+  alert: `/api/health` stays 200), when the backup is unencrypted or has no `DEST`; the script
+  records this in `<data_dir>/backup-last-flags`.
 - Encryption is off by default. `ENCRYPT=age` with `AGE_RECIPIENT` encrypts both archives (`.age`); keep the private key
   off the production host, or the backups cannot be restored. The site secret is inside the archive: without encryption it
   is as exposed as the database.

@@ -232,10 +232,15 @@ def register(app, h) -> dict:
         from ... import backups
 
         b = backups.status(settings.data_dir)
-        out.append({"key": "backup", "name": "Backup",
-                    "state": {"ok": "ok", "stale": "alert"}.get(b["state"], "warn"),
-                    "detail": "no backup recorded (deploy/backup/dozimetrix-backup)"
-                    if b["state"] == "never" else f"last {b['age_h']:.0f} h ago"})
+        state = {"ok": "ok", "stale": "alert"}.get(b["state"], "warn")
+        detail = ("no backup recorded (deploy/backup/dozimetrix-backup)"
+                  if b["state"] == "never" else f"last {b['age_h']:.0f} h ago")
+        if b["flags"]:  # weaker than it should be: a warning, never a 503
+            state = "warn" if state == "ok" else state
+            detail += " · " + ", ".join({"unencrypted": "not encrypted",
+                                         "local-only": "kept on this host only"}[f]
+                                        for f in b["flags"])
+        out.append({"key": "backup", "name": "Backup", "state": state, "detail": detail})
         return out
 
     @app.get("/api/health")

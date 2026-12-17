@@ -20,7 +20,8 @@ KEEP_WEEKLY=4
 KEEP_MONTHLY=12
 
 # Optional encryption (default none). The private key must NOT be kept on this host.
-ENCRYPT=none                      # none | age
+ENCRYPT=none                      # none | age. Use age: the archives hold patient identifiers
+                                  # and the site secret. With none, every run warns.
 #AGE_RECIPIENT=age1...            # the public key
 
 # Optional: the existing ntfy topic, told when a backup fails
