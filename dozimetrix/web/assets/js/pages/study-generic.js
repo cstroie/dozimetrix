@@ -8,6 +8,19 @@ import { indicationRow } from '../components/indication.js';
 import { h, toast, esc, panelHead, pageHead } from '../core/dom.js';
 import { hisPanel, weightNote } from '../components/his-panel.js';
 import { t } from '../core/i18n.js';
+
+// SSDE: reported (no mark), calculated from a measured Dw (*), or from a Dw estimated on the
+// topogram (†, an approximation the server keeps out of statistics and alerts)
+const ssdeTopo = (e) => e.ssde_source !== 'reported' && e.dw_source === 'topogram';
+export const ssdeMark = (e) => (e.ssde_source === 'reported' ? '' : ssdeTopo(e) ? '†' : '*');
+export const ssdeNote = (e) => (e.ssde_source === 'reported' ? t('study.ssde.reported')
+  : t(ssdeTopo(e) ? 'study.ssde.topo' : 'study.ssde.calculated').replace('{m}', e.ssde_source));
+export function ssdeSub(series) {
+  const top = series.filter((e) => e.ssde_mgy != null).sort((a, b) => b.ssde_mgy - a.ssde_mgy)[0];
+  if (top) return t(ssdeTopo(top) ? 'study.ssde.sub.topo' : 'study.ssde.sub');
+  const why = series.map((e) => e.dw_refused).find(Boolean);
+  return why ? t('study.ssde.none.refused').replace('{why}', why) : t('study.ssde.none');
+}
 import { num, smart, dap, dapUnit, clock, DAP_UNITS } from '../core/format.js';
 import { studyActions } from '../components/study-actions.js';
 import { attachImageQuality, iqColumn, iqPanel } from '../components/image-quality.js';
@@ -364,7 +377,7 @@ function ctColumns() {
     { key: 'ctdivol', label: 'CTDIvol', unit: 'mGy', align: 'right', render: (e) => (e.ctdivol == null ? '' : num(e.ctdivol, 2)) },
     { key: 'phantom_cm', label: 'Ph.', unit: 'cm', align: 'right' },
     { key: 'dlp', label: 'DLP', unit: 'mGy·cm', align: 'right', render: (e) => (e.dlp == null ? '' : num(e.dlp, 1)) },
-    { key: 'ssde_mgy', label: 'SSDE', unit: 'mGy', align: 'right', render: (e) => (e.ssde_mgy == null ? '' : h('span', { title: `${e.ssde_source === 'reported' ? 'reported by the scanner' : `calculated (${e.ssde_source})`}${e.wed_cm ? ` · Dw ${num(e.wed_cm, 1)} cm` : ''}` }, num(e.ssde_mgy, 2), e.ssde_source === 'reported' ? '' : '*')) },
+    { key: 'ssde_mgy', label: 'SSDE', unit: 'mGy', align: 'right', render: (e) => (e.ssde_mgy == null ? '' : h('span', { title: `${ssdeNote(e)}${e.wed_cm ? ` · Dw ${num(e.wed_cm, 1)} cm` : ''}` }, num(e.ssde_mgy, 2), ssdeMark(e))) },
     { key: 'scan_length_mm', label: 'Length', unit: 'cm', align: 'right', render: (e) => (e.scan_length_mm == null ? '' : num(e.scan_length_mm / 10, 1)) },
     { key: 'pitch', label: 'Pitch', align: 'right' },
     { key: 'kvp', label: 'kV', align: 'right' },
@@ -492,7 +505,7 @@ export function renderStudy(page, s, { identityLink, docLinks, ackAlert }) {
     ...(T.activity_mbq != null ? [readout('Administered activity', num(T.activity_mbq, 0), 'MBq')] : []),
     readout('Total DLP', num(T.dlp_mgycm, 1), 'mGy·cm', `${series.length} series + ${ev.filter((e) => e.localizer).length} localizer`),
     readout('Highest CTDIvol', num(T.ctdivol_max, 2), 'mGy', [...new Set(series.map((e) => e.phantom_cm).filter(Boolean))].map((x) => `${x} cm phantom`).join(' · ')),
-    readout('Highest SSDE', ssde.length ? num(Math.max(...ssde), 2) : '—', ssde.length ? 'mGy' : '', ssde.length ? 'size-specific dose estimate' : 'the scanner reported no water-equivalent diameter (Dw): SSDE needs it, weight and height do not give it'),
+    readout('Highest SSDE', ssde.length ? num(Math.max(...ssde), 2) : '—', ssde.length ? 'mGy' : '', ssdeSub(series)),
     drlReadout(topRatio(series, (e) => e.dlp, (e) => e.drl?.dlp), 'DLP'),
     readout('Scan length', lengthCm ? num(lengthCm, 1) : '—', lengthCm ? 'cm' : '', `kV ${range(series, 'kvp') || '—'} · pitch ${range(series, 'pitch', 2) || '—'}`),
     readout('Contrast', { N: 'native', C: 'contrast', NC: 'native + contrast', MF: 'multiphase' }[s.contrast] || '—', '', '', { txt: true }),

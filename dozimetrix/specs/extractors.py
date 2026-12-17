@@ -39,6 +39,7 @@ from ..export.pseudo import (
 )
 from ..indications import USED
 from ..patient_age import band_for_age, band_for_weight
+from ..ssde import aggregate as ssde_aggregate
 from ..stats import load_bands
 from .context import Context
 from .extract import Row, window_conds
@@ -166,7 +167,7 @@ def _survey_ct(fields, base: dict, sc: dict, n: int, e: Event, tolerance: float)
               "scan_length": _r(e.scan_length_mm, 1), "kvp": e.kvp, "mas": _r(e.mas, 2),
               "effective_mas": _r(e.mas / e.pitch, 2) if e.mas and e.pitch else None,
               "pitch": e.pitch, "tcm": e.tcm,
-              "ssde": _r(e.ssde if e.ssde is not None else e.ssde_calc, 3), "exposures": 1,
+              "ssde": _r(ssde_aggregate(e), 3), "exposures": 1,
               "check_dlp": check, "check_phantom": phantom})
     return r
 

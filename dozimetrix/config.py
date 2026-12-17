@@ -77,6 +77,7 @@ class Settings:
     plugins_dir: Path = field(default_factory=lambda: _config_dir() / "plugins")
     source: Path | None = None
     measure_centering: bool = False  # [ingest] measure_centering (centering.py)
+    topogram_dw: bool = False  # [ingest] topogram_dw (topogram.py)
     notify: dict = field(default_factory=dict)  # [notify] table, see dozimetrix/notify.py
 
 
@@ -188,6 +189,7 @@ def load_settings() -> Settings:
             if "plugins_dir" in sp:
                 s.plugins_dir = Path(sp["plugins_dir"]).expanduser()
             s.measure_centering = bool(raw.get("ingest", {}).get("measure_centering", False))
+            s.topogram_dw = bool(raw.get("ingest", {}).get("topogram_dw", False))
             s.iq_hold_days = max(1.0, float(raw.get("image_quality", {}).get("hold_days",
                                                                              s.iq_hold_days)))
             s.notify = dict(raw.get("notify", {}))

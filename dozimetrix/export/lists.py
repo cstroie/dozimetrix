@@ -113,6 +113,8 @@ _EV = [
     ("Pitch", "pitch", 3), ("Collimation [mm]", "collimation_mm", 2),
     ("Rotation time [s]", "rotation_time_s", 3), ("SSDE [mGy]", "ssde", 3),
     ("SSDE calculated [mGy]", "ssde_calc", 3), ("SSDE method", "ssde_method", None),
+    ("Dw [mm]", "wed_mm", 1), ("Dw from topogram [mm]", "wed_topo_mm", 1),
+    ("Dw topogram method", "wed_topo_method", None),
     ("kVp [kV]", "kvp", 1), ("mA", "ma", 2), ("mAs", "mas", 3),
     ("Exposure time [s]", "exposure_time_s", 4), ("DAP [mGy.cm2]", "dap", 5),
     ("Ka,r [mGy]", "rp_dose", 5), ("Fluoroscopy time [s]", "fluoro_time_s", 2),

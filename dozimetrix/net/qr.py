@@ -825,6 +825,76 @@ def fetch_staff(node: Node, study_uid: str, series: list[dict], spool: Spool,
         drain()
 
 
+def topogram_events(session: Session, study_uid: str):
+    """(calibration, events) of a study whose CT reports no Dw and has a topogram calibration
+    (topogram.py), with the events still to estimate; None when there is nothing to do."""
+    from .. import topogram
+
+    st = session.scalar(select(Study).where(Study.study_uid == study_uid))
+    if st is None or st.modality != "CT" or st.device_id is None:
+        return None
+    dev = session.get(Device, st.device_id)
+    cal = dev and topogram.calibration(dev.manufacturer, dev.model_name)
+    if not cal:
+        return None
+    evs = list(session.scalars(select(Event).where(
+        Event.study_id == st.id, Event.is_localizer.is_(False), Event.ctdivol.is_not(None),
+        Event.wed_mm.is_(None), Event.wed_topo_method.is_(None))))
+    return (cal, [(e.id, e.protocol, e.anatomy) for e in evs]) if evs else None
+
+
+def topogram_dw(node: Node, study_uid: str, series: list[dict], session_factory,
+                stats: QRStats) -> None:
+    """Dw estimated from the topogram for a calibrated CT that reports none ([ingest]
+    topogram_dw): the topogram and the first and last image of each matched series, read in
+    memory. A failure leaves the study as it was: the estimate is optional."""
+    from .. import topogram
+    from ..config import load_settings
+
+    if not load_settings().topogram_dw:
+        return
+    with session_factory() as session:
+        todo = topogram_events(session, study_uid)
+    if todo is None:
+        return
+    cal, events = todo
+    try:
+        prof: topogram.Profile | str = "no topogram"
+        for s in [s for s in series if s["modality"] == "CT" and (s["instances"] or 0) in (1, 2)][:4]:
+            sops = series_images(node, study_uid, s["uid"])
+            got = fetch_images(node, study_uid, s["uid"], sops[:1])
+            if got and topogram.is_topogram(got[0]):
+                prof = topogram.profile(got[0])
+                break
+        results: dict[int, tuple[float | None, str]] = {}
+        ranges: dict[str, tuple[float, float] | None] = {}
+        for ev_id, protocol, anatomy in events:
+            if isinstance(prof, str):
+                results[ev_id] = (None, "none:" + prof.replace(" ", "_")[:19])
+                continue
+            s = topogram.match_series(protocol, series)
+            if s is None:
+                results[ev_id] = (None, "none:series")
+                continue
+            if s["uid"] not in ranges:
+                first, last = first_last_instance(node, study_uid, s["uid"])
+                ends = fetch_images(node, study_uid, s["uid"], [x for x in (first, last) if x])
+                zs = [float(d.ImagePositionPatient[2]) for d in ends if d.get("ImagePositionPatient")]
+                ranges[s["uid"]] = (min(zs), max(zs)) if zs else None
+            rng = ranges[s["uid"]]
+            results[ev_id] = (None, "none:series") if rng is None else \
+                topogram.estimate(prof, cal, rng[0], rng[1], anatomy)
+    except Exception as e:  # noqa: BLE001 – the PACS or an image: try again on a later run
+        log.warning("topogram Dw for a study failed: %s", type(e).__name__)
+        stats.add("topogram_dw_failed")
+        return
+    with session_factory() as session:
+        topogram.store(session, study_uid, results)
+        session.commit()
+    stats.add("topogram_dw_estimated", sum(1 for dw, _m in results.values() if dw is not None))
+    stats.add("topogram_dw_refused", sum(1 for dw, _m in results.values() if dw is None))
+
+
 def retrieve_study(node: Node, hit: StudyHit, spool: Spool, drain: Callable[[], int],
                    session_factory, stats: QRStats, max_images: int = 50) -> None:
     series = find_series(node, hit.uid)
@@ -856,6 +926,7 @@ def retrieve_study(node: Node, hit: StudyHit, spool: Spool, drain: Callable[[], 
         fetch_staff(node, hit.uid, series, spool, drain, stats)
     if covered:
         stats.add("studies_by_dose_report")
+        topogram_dw(node, hit.uid, series, session_factory, stats)
         return
     images = [s for s in series if s["modality"] in PROJECTION_IMAGES
               and (s["instances"] is None or s["instances"] <= max_images)]

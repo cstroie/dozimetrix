@@ -304,6 +304,11 @@ class Event(Base):
     # SSDE calculated from wed_mm (ssde.py); ssde above is the scanner-reported value
     ssde_calc: Mapped[float | None] = mapped_column(Float)
     ssde_method: Mapped[str | None] = mapped_column(AsciiId(24))
+    # Dw estimated from the topogram (topogram.py), when the scanner reports none: an
+    # approximation kept apart from wed_mm, which the RDSR export writes as measured (113980).
+    # wed_topo_method: the calibration used, or "none:<reason>" when refused
+    wed_topo_mm: Mapped[float | None] = mapped_column(Float)
+    wed_topo_method: Mapped[str | None] = mapped_column(AsciiId(24))
     # ESAK calculated by the Order 1255/2016 annex 2 method (esak.py); esd is the device's own
     esak_calc: Mapped[float | None] = mapped_column(Float)
     esak_method: Mapped[str | None] = mapped_column(AsciiId(16))
