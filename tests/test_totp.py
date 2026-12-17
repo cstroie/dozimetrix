@@ -176,3 +176,26 @@ def test_trusted_device_skips_the_code_until_signed_out_everywhere(app_parts):
     client.post("/api/logout/all")  # ends the trust too
     r = client.post("/api/login", json={"username": "boss", "password": "boss-pass-123"})
     assert r.json()["mfa"] == "code"
+
+
+def test_cli_reset_for_a_lone_admin(app_parts, capsys):
+    from dozimetrix import cli
+
+    client, maker = app_parts
+    url = str(client.app.state.settings.database_url)
+    _enrol(client, "boss", "boss-pass-123")
+    assert client.get("/api/me").status_code == 200
+    assert cli.main(["user", "totp-reset", "nobody", "--url", url]) == 2
+    assert cli.main(["user", "list", "--url", url]) == 0
+    assert "2-step" in capsys.readouterr().out
+    assert cli.main(["user", "totp-reset", "boss", "--url", url]) == 0
+    assert client.get("/api/me").status_code == 401  # the session ended
+    with maker() as s:
+        u = s.query(User).filter_by(username="boss").one()
+        assert u.totp_secret is None and u.recovery_hashes is None
+        row = s.query(AuditLog).filter_by(action="user.totp.reset").one()
+        assert row.username.startswith("cli:") and row.target == "user:boss"
+    client.cookies.clear()
+    r = client.post("/api/login", json={"username": "boss", "password": "boss-pass-123"})
+    assert r.json()["mfa"] == "enrol"  # the role still needs one: set up afresh
+    assert cli.main(["user", "totp-reset", "boss", "--url", url]) == 0  # nothing to do

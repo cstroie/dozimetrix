@@ -130,7 +130,9 @@ The web service trusts a proxy only for what it is told to trust:
   use it: after the password, a user with such a role and no second factor yet is taken to the
   setup and can use nothing else until it is done. Everyone else can turn it on from the account
   menu. Setup shows eight single-use recovery codes once. A lost phone: an admin resets the
-  user's second factor (Admin → Users, "Reset 2-step…"); their sessions end. The shared secret is
+  user's second factor (Admin → Users, "Reset 2-step…"); their sessions end. An admin cannot
+  reset their own, so the only admin (or every admin) without a phone or a recovery code runs
+  `dozimetrix user totp-reset <username>` on the server; it is audit-logged as `cli:<login>`. The shared secret is
   sealed with the site secret, like the HIS password. Every setup, removal, reset and recovery
   code used is audit-logged; wrong codes count towards the same sign-in throttle.
   At the code step, "Trust this device" lets that browser skip the code for

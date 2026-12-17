@@ -1170,7 +1170,26 @@ def _cmd_user(args: argparse.Namespace) -> int:
         user = session.scalar(select(User).filter_by(username=args.username))
         if args.action == "list":
             for u in session.scalars(select(User).order_by(User.username)):
-                print(f"{u.username:20} {u.roles:30} {'active' if u.is_active else 'disabled'}")
+                print(f"{u.username:20} {u.roles:30} {'active' if u.is_active else 'disabled':9}"
+                      f" {'2-step' if u.totp_secret else ''}".rstrip())
+            return 0
+        if args.action == "totp-reset":
+            # The way back when no other admin can reset it from Admin -> Users (a lone
+            # admin's lost phone and recovery codes): needs a shell on the server.
+            from .db.models import AuditLog
+
+            if user is None:
+                print(f"no user {args.username!r}")
+                return 2
+            if not user.totp_secret:
+                print(f"user {args.username}: no second factor is set up")
+                return 0
+            user.totp_secret = user.totp_last_step = user.recovery_hashes = None
+            user.session_epoch = (user.session_epoch or 0) + 1  # sessions and trusted browsers end
+            session.add(AuditLog(username=f"cli:{getpass.getuser()}", action="user.totp.reset",
+                                 target=f"user:{user.username}"))
+            session.commit()
+            print(f"user {args.username}: second factor removed, sessions ended")
             return 0
         if args.action == "disable":
             if user:
@@ -2049,7 +2068,8 @@ def build_parser() -> argparse.ArgumentParser:
     mt.set_defaults(func=_cmd_maintain)
 
     u = sub.add_parser("user", help="manage users")
-    u.add_argument("action", choices=["set", "disable", "rename", "delete", "list"])
+    u.add_argument("action", choices=["set", "disable", "rename", "delete", "list",
+                                      "totp-reset"])
     u.add_argument("username", nargs="?", default="")
     u.add_argument("--roles", help=f"comma-separated: {', '.join(ROLES)}")
     u.add_argument("--name", help="display name")
