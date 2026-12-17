@@ -527,6 +527,15 @@ def test_ssde_takes_the_highest_series(session, world):
     assert "ct-ssde-50" not in _alerts(session, low)
 
 
+def test_ssde_from_a_topogram_estimate_does_not_alert(session, world):
+    dev, kid = world
+    s = _study(session, dev, kid, "ss.3", NOW, modality="CT", age_days=4000)
+    s.events = [Event(protocol="Abdomen", ssde_calc=80.0, ssde_method="aapm204_body32_topo")]
+    session.flush()
+    alerts.evaluate(session, [s.id])
+    assert "ct-ssde-50" not in _alerts(session, s)
+
+
 def test_room_above_drl_two_quarters(session, world):
     dev, kid = world
     n = 0

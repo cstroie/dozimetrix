@@ -40,6 +40,7 @@ from .devices import device_names
 from .devices import label as device_label
 from .qa import Factors
 from .query import test_study
+from .ssde import aggregate as ssde_aggregate
 from .stats import DAP_METRICS, METRICS, median
 
 PREFETCH_MIN = 5  # studies in a chunk from which the window rules prefetch
@@ -47,7 +48,7 @@ WINDOW_KINDS = ("cumulative", "count", "repeat_exam")  # per patient, over windo
 COPY_GAP = dt.timedelta(minutes=2)  # as quality.possible_duplicate: a copy, not a repeat
 STUDY_METRICS = {k: m.column for k, m in METRICS.items() if m.level == "study"}
 # per-series / per-exposure metrics: a threshold rule takes the study's highest value
-EVENT_VALUE = {"ssde": lambda e: e.ssde if e.ssde is not None else e.ssde_calc}
+EVENT_VALUE = {"ssde": ssde_aggregate}  # a topogram estimate is not alerted on
 UNITS = {"Gy": "Gy", "Gy.cm2": "Gy·cm²", "mGy": "mGy", "mGy.cm": "mGy·cm", "mGy.cm2": "mGy·cm²",
          "s": "s", "MBq": "MBq", "mSv": "mSv"}
 # stored in Gy / Gy·cm² (DICOM); written in mGy / mGy·cm², as the web pages show them

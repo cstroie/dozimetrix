@@ -38,6 +38,7 @@ from .db.models import (
 from .devices import device_names, physical_ids
 from .grid import Grid
 from .qa import Factors
+from .ssde import aggregate_sql as ssde_aggregate_sql
 
 # |DI| above this is not a measurement (EI 1000× off its target): some rooms send placeholders
 # such as −21474836.48 (INT_MIN / 100) or values ×10; reports, charts and lists ignore them.
@@ -70,7 +71,8 @@ METRICS: dict[str, Metric] = {
     "psd": Metric("study", Study.psd_mgy, "mGy", "Peak skin dose (estimate)"),
     "exposures": Metric("study", Study.n_events, "1", "Irradiation events"),
     "dlp": Metric("event", Event.dlp, "mGy.cm", "DLP per series"),
-    "ssde": Metric("event", func.coalesce(Event.ssde, Event.ssde_calc), "mGy",
+    # calculated from a topogram estimate of Dw is left out (ssde.aggregate_sql)
+    "ssde": Metric("event", ssde_aggregate_sql(), "mGy",
                    "SSDE per series (reported, else calculated)"),
     "ctdivol": Metric("event", Event.ctdivol, "mGy", "CTDIvol per series"),
     "scan_length": Metric("event", Event.scan_length_mm, "mm", "Scan length"),
