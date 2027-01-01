@@ -648,7 +648,9 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         user.last_login_at = dt.datetime.now()
         session.commit()
         set_session_cookie(request, response, user)
-        return {**_me(user), "mfa": "enrol" if mfa_required(user) else None}
+        # a trusted browser gets here with a second factor already set up: nothing to enrol
+        enrol = mfa_required(user) and not user.totp_secret
+        return {**_me(user), "mfa": "enrol" if enrol else None}
 
     @app.post("/api/logout")
     def logout(request: Request, response: Response, session: Session = Depends(db)):

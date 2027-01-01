@@ -169,6 +169,7 @@ def test_trusted_device_skips_the_code_until_signed_out_everywhere(app_parts):
     client.post("/api/logout")  # this browser only: the trust stays
     r = client.post("/api/login", json={"username": "boss", "password": "boss-pass-123"})
     assert r.json()["username"] == "boss"  # no code step
+    assert r.json()["mfa"] is None  # and no setup: the second factor is there already
     assert client.post("/api/login", json={"username": "boss", "password": "wrong-pass-12"}
                        ).status_code == 401  # the password is still needed
     with maker() as s:
